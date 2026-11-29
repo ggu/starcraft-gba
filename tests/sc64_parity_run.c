@@ -953,10 +953,12 @@ static int pr_tech_try(int k)
         }
         /* A morph changes the building at the command's own site: that one, finished
            or not (race_skirmish_start_record refuses it until it is ready, and the
-           command is retried), never a neighbour. */
+           command is retried), never a neighbour. The replay places buildings at the
+           halved N64 sites, so the parent stands within 8 px of the command (no two
+           buildings stand that close); an empty site waits for its parent. */
         producer = pr_tech_building_near(tech.x[k], tech.y[k], r->kind == SC64_SK_BUILDING_MORPH ? 2 : 0);
         if (producer >= 0 && r->kind == SC64_SK_BUILDING_MORPH &&
-            (abs(b[producer].x - tech.x[k]) > 32 || abs(b[producer].y - tech.y[k]) > 32)) producer = -1;
+            (abs(b[producer].x - tech.x[k]) > 8 || abs(b[producer].y - tech.y[k]) > 8)) producer = -1;
         if (producer < 0 || !race_skirmish_start_record(SIDE, producer, r)) return 0;
         tech.slot[k] = producer;
         return 1;
