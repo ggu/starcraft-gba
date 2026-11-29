@@ -42,7 +42,7 @@ computer's bank at zero for the whole replay, as for `tech-terran`.
 
 Three Drones come from the starting Larvae, and later Drones from single or grouped Larvae.
 Each Drone is parked beside the Hatchery and selected from there to build. The run lasts
-13,159 source frames, about 44,000 frontend steps, and each capture took about 4 minutes.
+12,396 source frames, about 41,400 frontend steps, and each capture took about 4.5 minutes.
 Both captures have identical hash chains (the golden requires it). The golden is `n64-staged`
 (bank and field edits).
 
@@ -58,7 +58,8 @@ It also makes every Zerg unit but the Infested Terran:
   Defiler.
 - Morphs: Guardian, Devourer, Lurker.
 
-The 30 products the tape marks have one cost each. A unit's cost is measured on a single-Larva
+The tape marks 30 commands, one cost line for each of the 28 products they name (the
+Drone and the Creep Colony are marked twice). A unit's cost is measured on a single-Larva
 morph: a group shares one debit, so its products carry no mark. Lurker Aspect is researched
 only as the Lurker's prerequisite and is not measured (research is phase 3).
 
@@ -71,23 +72,23 @@ Not covered by this lab:
 
 ### Results
 
-`./dev parity --only tech-zerg`: 20 PASS, 36 KNOWN (each line below, accepted in its own
+`./dev parity --only tech-zerg`: 22 PASS, 34 KNOWN (each line below, accepted in its own
 commit), 28 REPORT.
 
 | Check | Result |
 | --- | --- |
-| Mineral cost, 30 products | PASS for all 20 the GBA makes (Drone 50, Hatchery 300, Hive 200, Greater Spire 100, Sunken Colony 50, Scourge 25 …) |
+| Mineral cost, 28 products | PASS for all 22 the GBA makes (Drone 50, Hatchery 300, Hive 200, Greater Spire 100, Sunken and Spore Colony 50, Scourge 25 …) |
 | Gas cost | REPORT; equal wherever both engines made the product |
 | Train time | KNOWN (below) for every unit the GBA makes |
 | Build time | KNOWN (below) for every building the GBA makes |
 
 ### GBA defects (accepted as KNOWN)
 
-1. **Buildings finish 8 ticks early (13 lines).** On the N64 a Zerg building's build timer
+1. **Buildings finish 8 ticks early (15 lines).** On the N64 a Zerg building's build timer
    (`+0xA8`) runs from its table time to 0, and the row finishes 8 ticks later: the Spawning
    Pool's timer reads 1,200 at birth and 0 at 1,200 ticks, and it finishes at 1,208. Morphs
-   take the same 8 ticks: Lair 1,508, Hive 1,808, Sunken Colony 308. The GBA finishes when
-   its timer ends (1,199, 1,499, 299.2 …).
+   take the same 8 ticks: Lair 1,508, Hive 1,808, Sunken and Spore Colony 308. The GBA finishes
+   when its timer ends (1,199, 1,499, 299.2 …).
 2. **Larva products hatch 18 ticks early (7 lines).** On the N64 an Egg's timer runs from the
    unit's table time to 0, and the row turns into the unit 18 ticks later: Drone 318,
    Zergling and Hydralisk 438, Scourge 468, Overlord and Mutalisk 618, Queen 768. The GBA
@@ -96,17 +97,13 @@ commit), 28 REPORT.
 4. **No unit morph (6 lines).** The skirmish catalog lists the Guardian, Devourer and Lurker,
    but the engine has no unit morph: `absent`. On the N64 each Cocoon or Lurker Egg takes 602
    ticks.
-5. **Refused at the N64 site (6 lines).** The GBA never places the second Creep Colony at its
-   halved N64 site, or the Ultralisk Cavern at its site, in the 6,000 steps a command waits:
-   `refused`. The Spore Colony (on that Creep Colony) and the Ultralisk (needing that Cavern)
-   are refused with them. The sites are on the GBA's creep, which reaches 160 GBA px from a
-   finished Hatchery, Lair or Hive. Moving either site by 16 GBA px lets the GBA place it, so
-   the refusal depends on the exact site. Its cause in the GBA placement rule is not yet
-   found.
+5. **Ultralisk refused (2 lines).** The GBA never takes the Ultralisk at the Hive in the 6,000
+   steps a command waits, though its Ultralisk Cavern is finished and supply is free:
+   `refused`. The cause in the GBA's production rule is not yet found.
 
 ### Wall time
 
-`tech-zerg` adds one GBA run of about 11 s of one core (20,532 steps) to `./dev parity`, in the
+`tech-zerg` adds one GBA run of about 9 s of one core (19,578 steps) to `./dev parity`, in the
 worker pool. The full runs are in the PR.
 
 ## Developing a long tape
@@ -117,10 +114,12 @@ Two facts for later labs:
   continuous tape. In stage 5 a cursor approach took 9 more steps in the continuous run, and
   the rows and positions differed from then on. Probes from saved states help, but every row,
   spot and count in the final tape was read from full runs of the whole tape.
-- Each `poke` line takes time. Adding the 48 field edits shifted every later step, so they
-  were added before the rest of the tape was fixed.
+- Each tape line takes time: a `poke`, and an `until` even when it is met at once. Adding the
+  48 field edits, or more checks in a compiled op, shifts every later step, and the cursor's
+  timings then drift by a few steps more. Such changes go in before the rest of the tape is
+  fixed, or the later stages are read again from a full run.
 
 ## Next
 
 `tech-protoss` needs its own spike: Probe warp-in and Pylon power. Then the GBA defects above
-can be fixed toward the N64, and the refused sites diagnosed in the GBA placement rule.
+can be fixed toward the N64, and the Ultralisk refusal traced in the GBA's production rule.
