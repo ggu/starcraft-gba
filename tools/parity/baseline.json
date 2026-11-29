@@ -2901,6 +2901,150 @@
   {
    "key": "tech-terran:tech.train_time:Valkyrie",
    "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Creep Colony",
+   "gba": 299.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Defiler Mound",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Evolution Chamber",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Extractor",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Greater Spire",
+   "gba": 1799.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Hatchery",
+   "gba": 1799.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Hive",
+   "gba": 1799.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Hydralisk Den",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Lair",
+   "gba": 1499.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Nydus Canal",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Queen's Nest",
+   "gba": 899.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Spawning Pool",
+   "gba": 1199.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Spire",
+   "gba": 1799.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Spore Colony",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Sunken Colony",
+   "gba": 299.2
+  },
+  {
+   "key": "tech-zerg:tech.build_time:Ultralisk Cavern",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.cost:Defiler",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.cost:Defiler Mound",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.cost:Devourer",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.cost:Guardian",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.cost:Lurker",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.cost:Spore Colony",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.cost:Ultralisk",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.cost:Ultralisk Cavern",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Defiler",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Devourer",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Drone",
+   "gba": 299.2
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Guardian",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Hydralisk",
+   "gba": 419.2
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Lurker",
+   "gba": -999999
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Mutalisk",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Overlord",
+   "gba": 599.2
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Queen",
+   "gba": 749.6
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Scourge",
+   "gba": 449.6
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Ultralisk",
+   "gba": -999997
+  },
+  {
+   "key": "tech-zerg:tech.train_time:Zergling",
+   "gba": 419.2
   }
  ]
 }
