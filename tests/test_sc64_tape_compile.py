@@ -327,6 +327,23 @@ class CompileTest(unittest.TestCase):
         legacy = lines(scenario([{'op': 'box', 'from': [150, 100], 'to': [225, 182]}], legacy_selection=True))
         self.assertNotIn('until 800C0C00 4 eq 0 1 0 0 0', legacy)
 
+    def test_box_replacing_a_selection(self):
+        # The cartridge cannot clear a selection, so a box may replace one when both its first row
+        # and its count are checked, and the standing selection does not already start with that row.
+        out = lines(scenario([{'op': 'box', 'from': [150, 100], 'to': [225, 182], 'row': '0x802D7798', 'count': 1,
+                               'replace': True}]))
+        self.assertNotIn('until 800C0C00 4 eq 0 1 0 0 0', out)
+        before = out.index('until 800C0C00 4 ne 802d7798 1 0 0 0')
+        self.assertEqual(out[before + 1], f'{tc.PRESS_HOLD} {tc.BUTTONS["a"]} 0 0')   # right before A goes down
+        self.assertIn('until 800C0C00 4 eq 802d7798 30 0 0 0', out)
+        self.assertIn('until 800C0C04 4 eq 0 1 0 0 0', out)                          # exactly one unit
+        for step in ({'row': '0x802D7798'}, {'count': 1}):
+            with self.assertRaisesRegex(tc.ScenarioError, 'needs both "row" and "count"'):
+                lines(scenario([{'op': 'box', 'from': [150, 100], 'to': [225, 182], 'replace': True, **step}]))
+        with self.assertRaisesRegex(tc.ScenarioError, 'replace must be true or false'):
+            lines(scenario([{'op': 'box', 'from': [150, 100], 'to': [225, 182], 'row': '0x802D7798', 'count': 1,
+                             'replace': 1}]))
+
     def test_mark_names_are_unique(self):
         with self.assertRaisesRegex(tc.ScenarioError, 'used twice'):
             lines(scenario([{'op': 'order', 'kind': 'stop', 'mark': 'command'},

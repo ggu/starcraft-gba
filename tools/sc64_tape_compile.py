@@ -588,7 +588,18 @@ def compile_step(tape, step):
         # first corner's side of the far one, so each drag leg runs the intended way.
         if a == b or any(0 < abs(e - s0) <= 2 * REACH for s0, e in zip(a, b)):
             raise ScenarioError(f'a box needs two corners, each moving side longer than {2 * REACH} px')
-        if not tape.legacy_selection:
+        replace = step.get('replace', False)
+        if not isinstance(replace, bool):
+            raise ScenarioError('replace must be true or false')
+        if replace:
+            # The cartridge has no way to clear a selection (B attacks with a unit selected; A on
+            # open ground keeps it). A drag may replace one when the result is checked by both
+            # row and count, and the standing selection does not already start with that row,
+            # so a failed drag can never pass.
+            if 'row' not in step or 'count' not in step:
+                raise ScenarioError('a box with "replace" needs both "row" and "count"')
+            tape.until(SELECTION, 4, 'ne', field_of(f'{step["row"]}:4')[0], 1)
+        elif not tape.legacy_selection:
             # Nothing selected before the drag: a failed drag then leaves an empty selection,
             # never a stale group of the expected size that the checks below would accept.
             tape.until(SELECTION, 4, 'eq', 0, 1)

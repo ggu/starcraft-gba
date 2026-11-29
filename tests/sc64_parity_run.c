@@ -809,7 +809,10 @@ static int pr_launch_match(void)
  *   kind 0  set the human bank to x minerals, y gas (the N64 tape's guest edit)
  *   kind 1  build raw at the halved site x,y with any live human worker
  *   kind 2  train raw at the human building nearest x,y
- *   kind 3  add-on raw at the human building nearest x,y
+ *   kind 3  add-on or in-place building morph (Lair, Hive, Greater Spire,
+ *           Sunken and Spore Colony) raw at the human building nearest x,y
+ *   kind 4  unit morph raw (Guardian, Devourer, Lurker) of the human unit
+ *           nearest x,y: the engine has no unit morph, so it reads absent
  * A command waits until the engine accepts it (prerequisites can finish later
  * here than on the N64), up to PR_TECH_PATIENCE steps; a cartridge id with no
  * engine identity, or with no production path, is reported absent and never
@@ -839,7 +842,7 @@ static int pr_parse_tcmd(const char *text)
     int kind, raw, x, y;
     char tail;
     if (tech.n >= PR_TECH_CAP || sscanf(text, "%ld,%d,%d,%d,%d%c", &step, &kind, &raw, &x, &y, &tail) != 5 ||
-        kind < 0 || kind > 3 || raw < 0 || raw > 65535 || step < 2 || step > 100000000L ||
+        kind < 0 || kind > 4 || raw < 0 || raw > 65535 || step < 2 || step > 100000000L ||
         (kind && (x < 0 || x > 4095 || y < 0 || y > 4095)) || (!kind && (x < 0 || x > 65535 || y < 0 || y > 65535)))
         return 0;
     tech.step[tech.n] = step; tech.kind[tech.n] = kind; tech.raw[tech.n] = raw;
@@ -854,7 +857,15 @@ static int pr_parse_tcmd(const char *text)
 static int pr_tech_placed(int k)
 {
     int w = tech.slot[k], type = sc64_race_building_from_raw(tech.raw[k]), t;
-    if (w < 0 || w >= MAX_UNITS || !u[w].alive) return -1;
+    if (w < 0 || w >= MAX_UNITS) return -1;
+    if (!u[w].alive) {
+        /* A Drone is consumed by the building it starts (race_builder_arrived):
+           still placed when its last order was BUILD on a live building of the
+           command's type at the command's site. */
+        t = u[w].target;
+        return u[w].order == ORDER_BUILD && t >= 0 && t < MAX_BUILDINGS && b[t].alive && b[t].owner == SIDE &&
+               b[t].type == type && race_owner_identity(SIDE) == R_ZERG ? 1 : -1;
+    }
     /* Still this command's own pending build (the worker may since have taken another). */
     if (u[w].order == ORDER_BUILD_PENDING)
         return u[w].target == type && u[w].tx == tech.tx[k] && u[w].ty == tech.ty[k] ? 0 : -1;
@@ -906,9 +917,15 @@ static int pr_tech_try(int k)
         tech.slot[k] = producer;
         return 1;
     }
+    case 4:
+        /* The catalog lists Guardian, Devourer and Lurker as unit morphs, but the
+           engine has no entry point that starts one: no production path. */
+        tech.state[k] = PR_TECH_ABSENT;
+        return 0;
     default: {
         const Sc64SkirmishRecord *r = race_skirmish_build_record(SIDE, raw);
-        if (!r || r->kind != SC64_SK_ADDON || sc64_race_building_from_raw(raw) < 0) {
+        if (!r || (r->kind != SC64_SK_ADDON && r->kind != SC64_SK_BUILDING_MORPH) ||
+            sc64_race_building_from_raw(raw) < 0) {
             tech.state[k] = PR_TECH_ABSENT;
             return 0;
         }

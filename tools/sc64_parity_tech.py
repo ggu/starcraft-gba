@@ -8,9 +8,15 @@ bank at zero (guest edits every 200 steps, so it never builds or attacks), and m
 building, add-on and unit of the human race once. Both engines are measured by the same rules:
 
   build time   a human building row's birth (status bit clear) to its completion (bit set);
-               GBA: a building's birth to its under-construction flag clearing
+               GBA: a building's birth to its under-construction flag clearing. A Zerg building
+               morph (Lair, Hive, Greater Spire, Sunken and Spore Colony) is born in place: on the
+               N64 when the finished row's status bit clears with the target in its queue, on the
+               GBA when the slot's under-construction flag sets again
   train time   a human unit row's birth to its completion; GBA: the producer's queue progress
-               reading 1 to the unit's birth (the bb-train rule, for the human's own rows)
+               reading 1 to the unit's birth (the bb-train rule, for the human's own rows). A Zerg
+               unit is timed from its Egg, Cocoon or Lurker Egg: the row turning into it (the
+               product in its queue) to the same row turning into the product; GBA: the Egg unit's
+               birth (or the unit turning into it) to its type change
   cost         the human bank's debit when the product is paid for, corrected for minerals
                gathered in the same tick: a building or add-on at its birth on the N64 (the worker
                pays when it arrives), a unit when it enters its producer's queue
@@ -29,11 +35,19 @@ import struct
 import sc64_parity_skirmish as skirmish
 
 # scenario id -> (human race letter, computer races, runner profile)
-TECH = {'tech-terran': ('T', ('Z',), 'terran')}
+TECH = {'tech-terran': ('T', ('Z',), 'terran'), 'tech-zerg': ('Z', ('T',), 'zerg-z10')}
 WORKERS = {7: 'T', 41: 'Z', 64: 'P'}
 # Subunits born with their parent (turrets) and products that are not made by a command.
 SUBUNITS = {4, 6, 18, 31}
 ADDONS = {107, 108, 115, 117, 118, 120}   # Comsat, Silo, Control Tower, Covert Ops, Physics Lab, Machine Shop
+# Zerg: in-place building morphs (Lair, Hive, Greater Spire, Spore and Sunken Colony), the rows a unit
+# morphs through (Egg, Cocoon, Lurker Egg) and the Hatchery family that makes Larva products.
+MORPHS = {132, 133, 137, 144, 146}
+EGGS = {36, 59, 97}
+HALLS = {131, 132, 133}
+# Units the Zerg make only through an Egg or Cocoon: timed by that rule alone (a pair's second
+# Zergling or Scourge is a new row born beside the first, never a product of its own).
+EGG_PRODUCTS = {37, 38, 39, 41, 42, 43, 44, 45, 46, 47, 62, 103}
 QUEUE_OFFSET, QUEUE_SLOTS, QUEUE_EMPTY = 0x94, 5, 228
 TIME_TOLERANCE = 2
 UNIT_DEBIT_WINDOW = 12     # frames after a unit's mark within which its queue debit must fall
@@ -85,15 +99,45 @@ def n64_production(cap):
     born, products, queued = {}, [], []
     queues = {}
     debits = []
+    eggs, morphs, morphed = {}, {}, {}   # row -> (product, start sf, x, y); row -> (target, start sf); done key
+    queues_done = set()                  # (row, type) of finished human buildings seen so far
     prev = None
     for record in records:
         rows = record['rows']
         present &= {(i, cap.unit(row, 'type')) for i, row in rows.items()}
         for key in [k for k in born if k[0] not in rows]:
             born.pop(key)   # a row freed before completing: no product
+        for index in [i for i in list(eggs) + list(morphs) if i not in rows]:
+            eggs.pop(index, None); morphs.pop(index, None)
         for index, row in rows.items():
             typ, done = cap.unit(row, 'type'), cap.unit(row, 'status') >> 31
             if cap.unit(row, 'owner') != human:
+                continue
+            head = struct.unpack('>H', bytes(row[QUEUE_OFFSET:QUEUE_OFFSET + 2]))[0]
+            # Zerg unit: the row turns into an Egg or Cocoon holding the product, then into the product.
+            if typ in EGGS:
+                if index not in eggs and head < QUEUE_EMPTY:
+                    eggs[index] = (head, record['sf'], cap.unit(row, 'x'), cap.unit(row, 'y'))
+                    if typ == 36:
+                        queued.append({'raw': head, 'sf': record['sf'], 'egg': (cap.unit(row, 'x'), cap.unit(row, 'y'))})
+                    else:
+                        queued.append({'raw': head, 'sf': record['sf'], 'morph': (cap.unit(row, 'x'), cap.unit(row, 'y'))})
+                continue
+            if index in eggs:
+                raw, sf0, x, y = eggs.pop(index)
+                if typ == raw:
+                    products.append({'raw': raw, 'born': sf0, 'done': record['sf'], 'x': x, 'y': y})
+            # Zerg building morph: a finished building's status bit clears with the target queued.
+            if typ >= 106 and index not in morphs and not done and head in MORPHS and (index, typ) in queues_done:
+                morphs[index] = (head, record['sf'])
+            if index in morphs and typ == morphs[index][0] and done:
+                raw, sf0 = morphs.pop(index)
+                products.append({'raw': raw, 'born': sf0, 'done': record['sf'], 'x': cap.unit(row, 'x'),
+                                 'y': cap.unit(row, 'y')})
+                morphed[(index, raw)] = True
+            if typ >= 106 and done:
+                queues_done.add((index, typ))
+            if typ in EGG_PRODUCTS or (index, typ) in morphed:
                 continue
             if typ >= 106 and done:
                 # Queue entries of a finished building, the start's Command Center included
@@ -214,19 +258,7 @@ def make_measure_n64(scenario_id):
                                    ['banks.gas', 'banks.gas_gathered'],
                                    'gas debited (report only: the gas bank is a candidate field)'))
         # GBA commands at the frame each product was paid for (steps = frames x 5/4).
-        step_of = lambda sf: max(2, (sf * 5 + 3) // 4)
-        cmds.append([2, 0, 0, 10000, 10000])
-        for p in m['products']:
-            if p['raw'] in SUBUNITS or p['raw'] < 106:
-                continue
-            if p['raw'] in ADDONS:
-                parent = nearest_building(m, p)
-                cmds.append([step_of(p['born']), 3, p['raw'], parent[0] // 2, parent[1] // 2])
-            else:
-                cmds.append([step_of(p['born']), 1, p['raw'], p['x'] // 2, p['y'] // 2])
-        for q in m['queued']:
-            cmds.append([step_of(q['sf']), 2, q['raw'], q['x'] // 2, q['y'] // 2])
-        cmds.sort()
+        cmds = gba_commands(m)
         # Long enough for every command to get its whole patience (tests/sc64_parity_run.c).
         gba = {'scenario': 'match', 'profile': profile, 'at_step': 5, 'seed': seed,
                'steps': max(step_of(m['last']) + 400, max(c[0] for c in cmds) + RUNNER_PATIENCE + 10), 'tech_cmds': cmds}
@@ -239,7 +271,54 @@ def make_measure_n64(scenario_id):
     return measure_n64
 
 
+def step_of(sf):
+    """The GBA step of a source frame (steps = frames x 5/4)."""
+    return max(2, (sf * 5 + 3) // 4)
+
+
+def gba_commands(m):
+    """The GBA runner's commands (tests/sc64_parity_run.c --tcmd) for an N64 production record, at the
+    source frame each product was paid for (steps = frames x 5/4), in step order."""
+    cmds = [[2, 0, 0, 10000, 10000]]
+    for p in m['products']:
+        if p['raw'] in SUBUNITS or p['raw'] < 106:
+            continue
+        if p['raw'] in ADDONS:
+            parent = nearest_building(m, p)
+            cmds.append([step_of(p['born']), 3, p['raw'], parent[0] // 2, parent[1] // 2])
+        elif p['raw'] in MORPHS:   # in place: the building at the product's own site
+            cmds.append([step_of(p['born']), 3, p['raw'], p['x'] // 2, p['y'] // 2])
+        else:
+            cmds.append([step_of(p['born']), 1, p['raw'], p['x'] // 2, p['y'] // 2])
+    for q in m['queued']:
+        if 'egg' in q:      # a Larva product: at the Hatchery, Lair or Hive nearest its Egg
+            hall = nearest_hall(m, q)
+            cmds.append([step_of(q['sf']), 2, q['raw'], hall[0] // 2, hall[1] // 2])
+        elif 'morph' in q:  # a unit morph (Guardian, Devourer, Lurker): at the unit's own site
+            cmds.append([step_of(q['sf']), 4, q['raw'], q['morph'][0] // 2, q['morph'][1] // 2])
+        else:
+            cmds.append([step_of(q['sf']), 2, q['raw'], q['x'] // 2, q['y'] // 2])
+    cmds.sort()
+    return cmds
+
+
 ADDON_OFFSET = (96, 16)   # an add-on's centre from its parent's (N64 px)
+
+
+def nearest_hall(m, egg):
+    """A Larva product's producer: the human Hatchery, Lair or Hive nearest its Egg, finished by then
+    (a Lair or Hive keeps its Hatchery's row and site)."""
+    best = None
+    ex, ey = egg['egg']
+    for p in m['products'] + m['start_buildings']:
+        if p['raw'] not in HALLS or p['done'] > egg['sf']:
+            continue
+        d = (p['x'] - ex) ** 2 + (p['y'] - ey) ** 2
+        if best is None or d < best[0]:
+            best = (d, p['x'], p['y'])
+    if best is None:
+        raise SystemExit(f'tech: no finished Hatchery near the Egg of {name_of(egg["raw"])}')
+    return best[1], best[2]
 
 
 def nearest_building(m, product):
@@ -284,13 +363,19 @@ def read_gba(path, gather_path, human, unit_raw, building_raw):
     ends at the step that producer completes its head (progress restarts, the head changes or the
     queue shrinks) and a human unit of that type is born; a birth that more than one producer, or
     none, could have made in that step is left out (the bb-train rule). The runner's gather log
-    is required: a debit is corrected by the minerals and gas gathered in the same step."""
+    is required: a debit is corrected by the minerals and gas gathered in the same step.
+
+    Zerg: a unit is timed from the step its Egg (or Cocoon, Lurker Egg) unit is born, or a unit turns
+    into one, to the step that unit's type changes to the product. A building morph starts when a
+    standing building's under-construction flag sets again and ends when it clears."""
     braw = lambda t: building_raw[t] if 0 <= t < len(building_raw) else -1
     uraw = lambda t: unit_raw[t] if 0 <= t < len(unit_raw) else -1
     done, train, debits = [], [], {}
     bank, step = {}, 0
     state, start, building = {}, {}, {}
     completed, births = {}, {}
+    eggs, uc_of = {}, {}   # unit slot -> step its Egg began; building slot -> last under-construction flag
+    human_units = set()
     with open(path) as handle:
         for line in handle:
             w = line.split()
@@ -301,10 +386,14 @@ def read_gba(path, gather_path, human, unit_raw, building_raw):
                 step = int(w[1])
             elif tag == '+B' and int(w[3]) == human and step > 1:
                 building[int(w[1])] = step
+                uc_of[int(w[1])] = 1
             elif tag == 'B':
                 slot, raw, owner, uc = int(w[1]), braw(int(w[2])), int(w[4]), int(w[11])
                 if owner != human:
                     continue
+                if uc and uc_of.get(slot) == 0 and slot not in building:
+                    building[slot] = step   # an in-place morph of a standing building
+                uc_of[slot] = uc
                 if slot in building and not uc:
                     done.append({'raw': raw, 'born': building.pop(slot), 'done': step})
                 count, progress = int(w[14]), int(w[15])
@@ -318,10 +407,24 @@ def read_gba(path, gather_path, human, unit_raw, building_raw):
                 elif not count:
                     start.pop(slot, None)
                 state[slot] = (count, progress, head)
-            elif tag == 'U' and int(w[4]) == human and int(w[1]) in births.get(step, {}):
-                births[step][int(w[1])] = uraw(int(w[2]))
+            elif tag == 'U':
+                if int(w[4]) == human:
+                    human_units.add(int(w[1]))
+                    if int(w[1]) in births.get(step, {}):
+                        births[step][int(w[1])] = uraw(int(w[2]))
+                else:
+                    human_units.discard(int(w[1]))
+            elif tag == '-U':
+                eggs.pop(int(w[1]), None); human_units.discard(int(w[1]))
             elif tag == '+U' and int(w[3]) == human and step > 1:
-                births.setdefault(step, {})[int(w[1])] = None
+                if uraw(int(w[2])) in EGGS:
+                    eggs[int(w[1])] = step
+                else:
+                    births.setdefault(step, {})[int(w[1])] = None
+            elif tag == 'TU' and int(w[1]) in eggs and uraw(int(w[2])) in EGGS:
+                train.append({'raw': uraw(int(w[3])), 'start': eggs.pop(int(w[1])), 'born': step, 'egg': True})
+            elif tag == 'TU' and uraw(int(w[3])) in EGGS and int(w[1]) in human_units and step > 1:
+                eggs[int(w[1])] = step   # a human unit turning into a Cocoon or Lurker Egg
             elif tag == 'P' and int(w[1]) == human:
                 bank[step] = (int(w[2]), int(w[3]))
     for s in sorted(births):
@@ -387,7 +490,8 @@ def make_measure_gba(scenario_id):
         refused_raw = {c['raw'] for c in tech if c['state'] == 3} - absent_raw
         train, build = {}, {}
         for t in g['train']:
-            train.setdefault(t['raw'], []).append((t['born'] - t['start'] + 1) * 4 / 5)
+            # An Egg is born in its command's step and changes type in its last: no step to add.
+            train.setdefault(t['raw'], []).append((t['born'] - t['start'] + (0 if t.get('egg') else 1)) * 4 / 5)
         for d in g['done']:
             build.setdefault(d['raw'], []).append((d['done'] - d['born']) * 4 / 5)
         cost = gba_costs(tech, g['debits'])
