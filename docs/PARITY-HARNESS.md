@@ -346,10 +346,14 @@ tape writes guest memory (`poke`) is labelled `n64-staged`.
 ## Tech-tree labs
 
 `tech-*` scenarios (phase 2 of the [coverage map](audits/2026-11-27-parity-coverage-map.md);
-results in [`audits/2026-11-27-parity-tech-labs.md`](audits/2026-11-27-parity-tech-labs.md))
+results in [`audits/2026-11-27-parity-tech-labs.md`](audits/2026-11-27-parity-tech-labs.md)
+and [`audits/2026-11-29-parity-tech-zerg.md`](audits/2026-11-29-parity-tech-zerg.md))
 measure what the human's own production costs and takes. The tape edits the human bank
 (10,000 minerals and gas) and zeroes the computer's bank every 200 steps, so the computer
-never builds or attacks; both are guest edits, so the golden is `n64-staged`. Measurement
+never attacks. In `tech-terran` it still made a Drone, a Spawning Pool and four Zerglings
+between edits; `tech-zerg` also empties every mineral field outside the human's own mineral
+line at the start, so its computer never earns again. All are guest edits, so the golden is
+`n64-staged`. Measurement
 is in `tools/sc64_parity_tech.py`, the same rules for both engines:
 
 | Check | N64 | GBA | Band |
