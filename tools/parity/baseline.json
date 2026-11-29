@@ -2956,7 +2956,7 @@
   },
   {
    "key": "tech-zerg:tech.build_time:Spore Colony",
-   "gba": -999997
+   "gba": 299.2
   },
   {
    "key": "tech-zerg:tech.build_time:Sunken Colony",
@@ -2964,7 +2964,7 @@
   },
   {
    "key": "tech-zerg:tech.build_time:Ultralisk Cavern",
-   "gba": -999997
+   "gba": 1199.2
   },
   {
    "key": "tech-zerg:tech.cost:Defiler",
@@ -2987,15 +2987,7 @@
    "gba": -999999
   },
   {
-   "key": "tech-zerg:tech.cost:Spore Colony",
-   "gba": -999997
-  },
-  {
    "key": "tech-zerg:tech.cost:Ultralisk",
-   "gba": -999997
-  },
-  {
-   "key": "tech-zerg:tech.cost:Ultralisk Cavern",
    "gba": -999997
   },
   {
