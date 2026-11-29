@@ -597,11 +597,13 @@ def compile_step(tape, step):
             # open ground keeps it). A drag may replace one when the result is checked by both
             # row and count, and the expected row is in no slot of the standing selection: a
             # failed drag leaves that selection (or what is left of it), which then fails the
-            # row check.
+            # row check. Each check takes a step, and a dead unit's entry compacts toward slot
+            # 0, so the slots are checked from the last down: an entry can only move into a
+            # slot still to be checked.
             if 'row' not in step or 'count' not in step:
                 raise ScenarioError('a box with "replace" needs both "row" and "count"')
             expected = field_of(f'{step["row"]}:4')[0]
-            for slot in range(SELECTION_SLOTS):
+            for slot in reversed(range(SELECTION_SLOTS)):
                 tape.until(SELECTION + 4 * slot, 4, 'ne', expected, 1)
         elif not tape.legacy_selection:
             # Nothing selected before the drag: a failed drag then leaves an empty selection,

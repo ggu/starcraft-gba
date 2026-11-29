@@ -367,15 +367,17 @@ Zerg products (`tech-zerg`) follow the same checks with three more rules, again 
 both engines:
 
 - **Larva products.** A unit is timed from its Egg: on the N64 from the tick a row turns into
-  an Egg (type 36) holding the product in its queue slot 0, to the tick that row turns into the
-  product; on the GBA from the step the Egg unit is born to the step its type changes. A
-  pair's second Zergling or Scourge is a new row and never a product of its own.
+  an Egg (type 36) to the tick that row turns into a unit a Larva makes; on the GBA from the
+  step the Egg unit is born to the step its type changes. A pair's second Zergling or Scourge
+  is a new row and never a product of its own. The rules read types and the status bit only;
+  the queue stays a candidate field.
 - **Unit morphs.** A Guardian or Devourer is timed from its Cocoon (59), a Lurker from its
-  Lurker Egg (97), by the same rule; the GBA runner issues them as unit morphs.
+  Lurker Egg (97), by the same rule (a cancelled one returns to its unit and is no product);
+  the GBA runner issues them as unit morphs.
 - **Building morphs.** A Lair, Hive, Greater Spire, Sunken Colony or Spore Colony is born in
-  place: on the N64 when a finished building's status bit clears with the target in its queue
-  slot 0, on the GBA when a standing building's under-construction flag sets again. Each
-  ends at completion, as any building does.
+  place: on the N64 when a finished building's status bit clears, on the GBA when a standing
+  building's under-construction flag sets again. Each ends when it is finished as another
+  type (a cancelled morph finishes as the same building and is no product).
 
 The GBA run issues each product at the source frame the N64 paid for it: a building at
 the halved site of the N64 building, with any human worker; a unit or add-on at the human

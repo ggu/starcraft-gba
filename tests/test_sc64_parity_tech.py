@@ -175,6 +175,16 @@ class ZergN64Test(unittest.TestCase):
         self.assertEqual([(p['raw'], p['born'], p['done']) for p in m['products']], [(132, 60, 1568)])
         self.assertEqual(m['queued'], [])
 
+    def test_an_egg_hatches_only_into_its_products(self):
+        larva, drone = row(35, HUMAN, 229, 1808, True), row(41, HUMAN, 250, 1940, True)
+        # The queue bytes are not read: an Egg with an empty queue still times its Drone, while a
+        # Cocoon row that turns into something no Cocoon makes is no product.
+        frames = [record(0, {1: drone, 5: larva, 7: row(43, HUMAN, 234, 1440, True)}, 10000),
+                  record(10, {1: drone, 5: row(36, HUMAN, 229, 1808, False), 7: row(59, HUMAN, 234, 1440, False)}, 9850),
+                  record(328, {1: drone, 5: row(41, HUMAN, 229, 1808, False), 7: row(38, HUMAN, 234, 1440, True)}, 9850)]
+        m = tech.n64_production(capture(frames))
+        self.assertEqual([(p['raw'], p['born'], p['done']) for p in m['products']], [(41, 10, 328)])
+
     def test_gba_commands(self):
         cmds = tech.gba_commands(tech.n64_production(self.cap))
         self.assertEqual(cmds, [

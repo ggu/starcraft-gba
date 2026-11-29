@@ -99,7 +99,8 @@ commit), 28 REPORT.
    ticks.
 5. **Ultralisk refused (2 lines).** The GBA never takes the Ultralisk at the Hive in the 6,000
    steps a command waits, though its Ultralisk Cavern is finished and supply is free:
-   `refused`. The cause in the GBA's production rule is not yet found.
+   `refused`. The GBA's unit rule for the Ultralisk names no producer (255), and skirmish
+   admission rejects such a product before supply or cost.
 
 ### Wall time
 
@@ -122,4 +123,4 @@ Two facts for later labs:
 ## Next
 
 `tech-protoss` needs its own spike: Probe warp-in and Pylon power. Then the GBA defects above
-can be fixed toward the N64, and the Ultralisk refusal traced in the GBA's production rule.
+can be fixed toward the N64, starting with the Ultralisk's missing producer.

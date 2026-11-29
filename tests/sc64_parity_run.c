@@ -858,14 +858,16 @@ static int pr_parse_tcmd(const char *text)
 /* A Zerg Drone is consumed by the building it starts (race_builder_arrived), and
  * its slot can be reused in the same update, so its foundation is found by
  * owner, type and site instead: an unfinished human building of the command's
- * type within 32 px of the stored site that no other command has claimed. */
+ * type at exactly the site the engine stored (race_start_build places the
+ * foundation there; only an Extractor's site moves, to its geyser, before it is
+ * stored) that no other command has claimed. */
 static int pr_tech_site_foundation(int k)
 {
     int type = sc64_race_building_from_raw(tech.raw[k]);
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
         int claimed = 0;
         if (!b[i].alive || b[i].owner != SIDE || b[i].type != type || !b[i].under_construction ||
-            abs(b[i].x - tech.tx[k]) > 32 || abs(b[i].y - tech.ty[k]) > 32) continue;
+            b[i].x != tech.tx[k] || b[i].y != tech.ty[k]) continue;
         for (int j = 0; j < tech.n; ++j) claimed |= j != k && tech.found[j] == i;
         if (!claimed) return i;
     }
@@ -891,16 +893,17 @@ static int pr_tech_placed(int k)
     return -1;
 }
 
-static int pr_tech_building_near(int x, int y, int morphing_halls)
+/* The human building nearest x,y. which: 0 finished ones only; 1 also a Hatchery
+ * morphing into a Lair or Hive, which still makes Larva products (as
+ * race_site_creep counts it); 2 any live one, finished or not. */
+static int pr_tech_building_near(int x, int y, int which)
 {
     int best = -1;
     long best_d = 0;
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
         long dx, dy, d;
-        /* A Hatchery morphing into a Lair or Hive still makes Larva products (as
-           race_site_creep counts it), so unit commands may name it. */
-        int hall = morphing_halls && race_mode && (b[i].type == B_LAIR || b[i].type == B_HIVE);
-        if (!b[i].alive || b[i].owner != SIDE || (!building_complete(i) && !hall)) continue;
+        int hall = which == 1 && race_mode && (b[i].type == B_LAIR || b[i].type == B_HIVE);
+        if (!b[i].alive || b[i].owner != SIDE || (!building_complete(i) && !hall && which != 2)) continue;
         dx = b[i].x - x; dy = b[i].y - y; d = dx * dx + dy * dy;
         if (best < 0 || d < best_d) { best = i; best_d = d; }
     }
@@ -948,9 +951,10 @@ static int pr_tech_try(int k)
             tech.state[k] = PR_TECH_ABSENT;
             return 0;
         }
-        producer = pr_tech_building_near(tech.x[k], tech.y[k], 0);
-        /* A morph changes the building at the command's own site: only that one,
-           retried until it is ready (never a farther building of the same type). */
+        /* A morph changes the building at the command's own site: that one, finished
+           or not (race_skirmish_start_record refuses it until it is ready, and the
+           command is retried), never a neighbour. */
+        producer = pr_tech_building_near(tech.x[k], tech.y[k], r->kind == SC64_SK_BUILDING_MORPH ? 2 : 0);
         if (producer >= 0 && r->kind == SC64_SK_BUILDING_MORPH &&
             (abs(b[producer].x - tech.x[k]) > 32 || abs(b[producer].y - tech.y[k]) > 32)) producer = -1;
         if (producer < 0 || !race_skirmish_start_record(SIDE, producer, r)) return 0;

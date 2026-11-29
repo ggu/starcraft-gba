@@ -44,6 +44,8 @@ ADDONS = {107, 108, 115, 117, 118, 120}   # Comsat, Silo, Control Tower, Covert 
 # morphs through (Egg, Cocoon, Lurker Egg) and the Hatchery family that makes Larva products.
 MORPHS = {132, 133, 137, 144, 146}
 EGGS = {36, 59, 97}
+# What each intermediate may turn into: a Larva's Egg, a Mutalisk's Cocoon, a Hydralisk's Lurker Egg.
+HATCHES = {36: {37, 38, 39, 41, 42, 43, 45, 46, 47}, 59: {44, 62}, 97: {103}}
 HALLS = {131, 132, 133}
 # Units the Zerg make only through an Egg or Cocoon: timed by that rule alone (a pair's second
 # Zergling or Scourge is a new row born beside the first, never a product of its own).
@@ -52,7 +54,7 @@ QUEUE_OFFSET, QUEUE_SLOTS, QUEUE_EMPTY = 0x94, 5, 228
 TIME_TOLERANCE = 2
 UNIT_DEBIT_WINDOW = 12     # frames after a unit's mark within which its queue debit must fall
 RUNNER_PATIENCE = 6000     # PR_TECH_PATIENCE in tests/sc64_parity_run.c
-DECODER_REVISION = 2   # 2: Zerg Egg, Cocoon and in-place morph rules
+DECODER_REVISION = 1   # tech-terran decodes exactly as before the Zerg rules (checked)
 FIELDS = ['unit.type', 'unit.owner', 'unit.sprite', 'unit.status', 'unit.x', 'unit.y', 'clock.tick_counter',
           'clock.pause_halfword']
 COST_FIELDS = ['banks.minerals', 'banks.minerals_gathered', 'clock.tick_counter', 'clock.pause_halfword']
@@ -115,6 +117,7 @@ def n64_production(cap):
             typ, done = cap.unit(row, 'type'), cap.unit(row, 'status') >> 31
             prior, last_type[index] = last_type.get(index), typ
             if cap.unit(row, 'owner') != human:
+                eggs.pop(index, None); morphs.pop(index, None)   # a row now owned by another player
                 continue
             # Zerg unit: the row turns into an Egg, Cocoon or Lurker Egg, then into the product.
             if typ in EGGS:
@@ -123,7 +126,7 @@ def n64_production(cap):
                 continue
             if index in eggs:
                 was, sf0, x, y, egg = eggs.pop(index)
-                if typ != was:   # hatched (a cancelled Cocoon or Lurker Egg returns to its unit)
+                if typ in HATCHES[egg]:   # hatched (a cancelled Cocoon or Lurker Egg returns to its unit)
                     products.append({'raw': typ, 'born': sf0, 'done': record['sf'], 'x': x, 'y': y})
                     queued.append({'raw': typ, 'sf': sf0, ('egg' if egg == 36 else 'morph'): (x, y)})
             # Zerg building morph: a finished building's status bit clears; the type changes at completion.
