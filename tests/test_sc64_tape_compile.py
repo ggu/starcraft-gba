@@ -333,8 +333,10 @@ class CompileTest(unittest.TestCase):
         out = lines(scenario([{'op': 'box', 'from': [150, 100], 'to': [225, 182], 'row': '0x802D7798', 'count': 1,
                                'replace': True}]))
         self.assertNotIn('until 800C0C00 4 eq 0 1 0 0 0', out)
-        before = out.index('until 800C0C00 4 ne 802d7798 1 0 0 0')
-        self.assertEqual(out[before + 1], f'{tc.PRESS_HOLD} {tc.BUTTONS["a"]} 0 0')   # right before A goes down
+        # The expected row is in no slot of the standing selection, checked right before A goes down.
+        first = out.index('until 800C0C00 4 ne 802d7798 1 0 0 0')
+        self.assertEqual(out[first:first + 12], [f'until {0x800C0C00 + 4 * k:08X} 4 ne 802d7798 1 0 0 0' for k in range(12)])
+        self.assertEqual(out[first + 12], f'{tc.PRESS_HOLD} {tc.BUTTONS["a"]} 0 0')
         self.assertIn('until 800C0C00 4 eq 802d7798 30 0 0 0', out)
         self.assertIn('until 800C0C04 4 eq 0 1 0 0 0', out)                          # exactly one unit
         for step in ({'row': '0x802D7798'}, {'count': 1}):

@@ -52,7 +52,7 @@ QUEUE_OFFSET, QUEUE_SLOTS, QUEUE_EMPTY = 0x94, 5, 228
 TIME_TOLERANCE = 2
 UNIT_DEBIT_WINDOW = 12     # frames after a unit's mark within which its queue debit must fall
 RUNNER_PATIENCE = 6000     # PR_TECH_PATIENCE in tests/sc64_parity_run.c
-DECODER_REVISION = 1
+DECODER_REVISION = 2   # 2: Zerg Egg, Cocoon and in-place morph rules
 FIELDS = ['unit.type', 'unit.owner', 'unit.sprite', 'unit.status', 'unit.x', 'unit.y', 'clock.tick_counter',
           'clock.pause_halfword']
 COST_FIELDS = ['banks.minerals', 'banks.minerals_gathered', 'clock.tick_counter', 'clock.pause_halfword']
@@ -99,8 +99,10 @@ def n64_production(cap):
     born, products, queued = {}, [], []
     queues = {}
     debits = []
-    eggs, morphs, morphed = {}, {}, {}   # row -> (product, start sf, x, y); row -> (target, start sf); done key
+    # Zerg rules read types and the status bit only (the queue is a candidate field, for commands):
+    eggs, morphs, morphed = {}, {}, {}   # row -> (type before, start sf, x, y, egg type); row -> (type, start sf)
     queues_done = set()                  # (row, type) of finished human buildings seen so far
+    last_type = {}
     prev = None
     for record in records:
         rows = record['rows']
@@ -111,30 +113,28 @@ def n64_production(cap):
             eggs.pop(index, None); morphs.pop(index, None)
         for index, row in rows.items():
             typ, done = cap.unit(row, 'type'), cap.unit(row, 'status') >> 31
+            prior, last_type[index] = last_type.get(index), typ
             if cap.unit(row, 'owner') != human:
                 continue
-            head = struct.unpack('>H', bytes(row[QUEUE_OFFSET:QUEUE_OFFSET + 2]))[0]
-            # Zerg unit: the row turns into an Egg or Cocoon holding the product, then into the product.
+            # Zerg unit: the row turns into an Egg, Cocoon or Lurker Egg, then into the product.
             if typ in EGGS:
-                if index not in eggs and head < QUEUE_EMPTY:
-                    eggs[index] = (head, record['sf'], cap.unit(row, 'x'), cap.unit(row, 'y'))
-                    if typ == 36:
-                        queued.append({'raw': head, 'sf': record['sf'], 'egg': (cap.unit(row, 'x'), cap.unit(row, 'y'))})
-                    else:
-                        queued.append({'raw': head, 'sf': record['sf'], 'morph': (cap.unit(row, 'x'), cap.unit(row, 'y'))})
+                if index not in eggs:
+                    eggs[index] = (prior, record['sf'], cap.unit(row, 'x'), cap.unit(row, 'y'), typ)
                 continue
             if index in eggs:
-                raw, sf0, x, y = eggs.pop(index)
-                if typ == raw:
-                    products.append({'raw': raw, 'born': sf0, 'done': record['sf'], 'x': x, 'y': y})
-            # Zerg building morph: a finished building's status bit clears with the target queued.
-            if typ >= 106 and index not in morphs and not done and head in MORPHS and (index, typ) in queues_done:
-                morphs[index] = (head, record['sf'])
-            if index in morphs and typ == morphs[index][0] and done:
-                raw, sf0 = morphs.pop(index)
-                products.append({'raw': raw, 'born': sf0, 'done': record['sf'], 'x': cap.unit(row, 'x'),
-                                 'y': cap.unit(row, 'y')})
-                morphed[(index, raw)] = True
+                was, sf0, x, y, egg = eggs.pop(index)
+                if typ != was:   # hatched (a cancelled Cocoon or Lurker Egg returns to its unit)
+                    products.append({'raw': typ, 'born': sf0, 'done': record['sf'], 'x': x, 'y': y})
+                    queued.append({'raw': typ, 'sf': sf0, ('egg' if egg == 36 else 'morph'): (x, y)})
+            # Zerg building morph: a finished building's status bit clears; the type changes at completion.
+            if typ >= 106 and not done and index not in morphs and (index, typ) in queues_done:
+                morphs[index] = (typ, record['sf'])
+            if index in morphs and done:
+                was, sf0 = morphs.pop(index)
+                if typ != was:   # completed (a cancelled morph finishes as the same building)
+                    products.append({'raw': typ, 'born': sf0, 'done': record['sf'], 'x': cap.unit(row, 'x'),
+                                     'y': cap.unit(row, 'y')})
+                    morphed[(index, typ)] = True
             if typ >= 106 and done:
                 queues_done.add((index, typ))
             if typ in EGG_PRODUCTS or (index, typ) in morphed:

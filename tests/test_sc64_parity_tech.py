@@ -156,8 +156,24 @@ class ZergN64Test(unittest.TestCase):
         # Units run from the Egg or Cocoon to the row turning into the product (not to the birth's
         # finish 15 frames later); the twin Zergling is no product; the Lair is born in place.
         self.assertEqual(got, [(37, 700, 1138), (41, 10, 328), (44, 600, 1202), (132, 400, 1908), (142, 500, 1708)])
+        # Each is placed for the GBA at its Egg's or Cocoon's start, known once it hatches.
         self.assertEqual([(q['raw'], q['sf'], 'egg' in q, 'morph' in q) for q in m['queued']],
-                         [(41, 10, True, False), (44, 600, False, True), (37, 700, True, False)])
+                         [(41, 10, True, False), (37, 700, True, False), (44, 600, False, True)])
+
+    def test_cancelled_morphs_are_no_products(self):
+        hatch, muta = row(131, HUMAN, 288, 1808, True), row(43, HUMAN, 234, 1440, True)
+        drone = row(41, HUMAN, 250, 1940, True)
+        frames = [record(0, {0: hatch, 1: drone, 7: muta}, 10000),
+                  # A Lair started and cancelled, a Cocoon that returns to its Mutalisk.
+                  record(10, {0: row(131, HUMAN, 288, 1808, False, queue=[132]), 1: drone,
+                              7: row(59, HUMAN, 234, 1440, False, queue=[44])}, 9800),
+                  record(50, {0: hatch, 1: drone, 7: muta}, 10000),
+                  # The Lair started again and completed: timed from the second start only.
+                  record(60, {0: row(131, HUMAN, 288, 1808, False, queue=[132]), 1: drone, 7: muta}, 9850),
+                  record(1568, {0: row(132, HUMAN, 288, 1808, True), 1: drone, 7: muta}, 9850)]
+        m = tech.n64_production(capture(frames))
+        self.assertEqual([(p['raw'], p['born'], p['done']) for p in m['products']], [(132, 60, 1568)])
+        self.assertEqual(m['queued'], [])
 
     def test_gba_commands(self):
         cmds = tech.gba_commands(tech.n64_production(self.cap))
@@ -301,7 +317,7 @@ class GbaTest(unittest.TestCase):
     def test_refused_is_a_marker_in_the_judge(self):
         obs = {'check': 'tech.train_time', 'subject': 'Science Vessel', 'value': 1201, 'lo': 1199, 'hi': 1203,
                'gating': True, 'tolerance': '+-2', 'provenance': 'n64-staged', 'layout_fields': [], 'n_runs': 2}
-        golden = {'observations': [obs], 'gba': {}}
+        golden = {'observations': [obs], 'gba': {}, 'decoder_revision': tech.DECODER_REVISION}
         key = 'tech-terran:tech.train_time:Science Vessel'
         verdict = lambda value, base: sc64_parity.judge('tech-terran', golden, {('tech.train_time', 'Science Vessel'): value},
                                                         {}, base)[0]['verdict']

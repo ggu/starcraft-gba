@@ -428,8 +428,9 @@ or `"row"` (the first one), and nothing selected before the drag, so a
 failed drag never leaves a stale group that passes. The cartridge has no
 way to clear a selection (B attacks with units selected, and A on open
 ground keeps it), so a box with `"replace": true` may be drawn over one:
-it needs both `row` and `count`, and the standing selection must not
-already start with that row. Scenarios written before this rule set
+it needs both `row` and `count`, and the expected row must be in no
+slot of the standing selection, so a failed drag (which leaves that
+selection, or what is left of it) still fails the row check. Scenarios written before this rule set
 `"legacy_selection": true`, which keeps their recorded tapes unchanged and
 only checks that something is selected. A `sc64-tape-scenario/1` file
 with a `select` lacking `row`, or a `box` lacking `row` and `count`,
