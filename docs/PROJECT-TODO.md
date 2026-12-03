@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier render headroom.** Clear only the world rows and let the
+  HUD paint its two bands. The three-CPU Transit Yard Team replay
+  drops from two late updates to zero. Across both maps and both
+  opponent modes, all 66,924 measured gameplay updates present within
+  two VBlanks. Continue with physical GBA SP timing and busier lineups
+  to extend pacing coverage. [Coverage and render timings](audits/2026-12-03-frontier-world-clear.md)
+
 - **Frontier walkability rebuilds.** Stamp new building footprints into
   an already-current walk grid and pack cold route rows four tiles at a
   time. All 44,459 gameplay updates in three stress replays present

@@ -9,7 +9,7 @@ static const u8 frontier_minimap_sample[24] = {
 static void
 frontier_minimap_draw_terrain(int x, int y)
 {
-    static u8 raster[24 * 24];
+    _Alignas(u32) static u8 raster[24 * 24];
     for (int row = 0; row < 24; ++row) {
         int base = frontier_minimap_sample[row] * MAP_COLS;
         for (int col = 0; col < 24; ++col) {

@@ -12767,7 +12767,11 @@ draw_hud_commands_body(void)
 {
     int i, n = selected_count();
     gfx_fill_rows(121, 39, C_PANEL);
+#ifdef SC_FRONTIER_WORLD_CLEAR
+    gfx_fill_rows(120, 1, C_EDGE);
+#else
     gfx_line(0, 120, 240, 120, C_EDGE);
+#endif
 #ifdef SC_COMMAND_RING
     if (command_ring_draw_hud()) return;
 #endif
@@ -13337,6 +13341,13 @@ game_render(void)
 #endif
     if (screen == SCREEN_TITLE) gfx_begin(C_BLACK);
     else gfx_begin_preserve();
+#elif defined(SC_FRONTIER_WORLD_CLEAR)
+    if (screen == SCREEN_TITLE) gfx_begin(C_BLACK);
+    else {
+        /* The HUD replaces rows 0–11 and 120–159 after world drawing. */
+        gfx_begin_preserve();
+        gfx_fill_rows(12, 108, C_BLACK);
+    }
 #else
     gfx_begin(C_BLACK);
 #endif

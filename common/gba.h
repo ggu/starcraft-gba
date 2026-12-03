@@ -38,7 +38,7 @@ u16 gfx_get_clip_y(void);
  * Preserve-mode begin leaves that count unchanged for reusable pixel bands. */
 u8 gfx_backbuffer_index(void);
 u32 gfx_clear_generation(u8 buffer_index);
-#if defined(SC64_NO_FRAME_CLEAR) || defined(GBA_HOST)
+#if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
 void gfx_begin_preserve(void);
 #endif
 void gfx_end(void);

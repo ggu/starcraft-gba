@@ -491,7 +491,7 @@ void gfx_begin(u8 color) {
 }
 /* Select the next backbuffer without clearing it. Only renderers proven to
  * overwrite every pixel may use this; partial scenes need gfx_begin(). */
-#if defined(SC64_NO_FRAME_CLEAR) || defined(GBA_HOST)
+#if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
 void gfx_begin_preserve(void) {
 #ifdef GBA_SCENE_CLIP
  gfx_clip_top=0; gfx_clip_bottom=160;
