@@ -83,7 +83,7 @@ void gfx_blit_sprite(int x,int y,int width,int height,const u8 *indexed_pixels);
 void gfx_reverse_bytes(u8 *dst,const u8 *src,unsigned n);
 void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *strengths,
                             const u8 *lookup,unsigned rows);
-#ifdef SC64_UNIT_WORD_SPRITES
+#if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
 /* Optional phase-aligned unit raster metadata. Each phase contains one
  * {color, alpha-byte-mask} word per four destination pixels, row-major.
  * Transparent lanes in each color word must be zero. */
@@ -105,6 +105,9 @@ void gfx_rect(int x,int y,int w,int h,u8 color);
 void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bottom,u8 color);
 #ifdef SC_ORIGINAL_SKIRMISH
 void gfx_frontier_unit_ring(int x, int y, u8 color);
+#ifdef SC_FRONTIER_PACKED_ACTORS
+void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill);
+#endif
 #endif
 
 /* Opaque meter row with a black divider at the first pixel of each cell. */

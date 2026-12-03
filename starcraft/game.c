@@ -4176,6 +4176,9 @@ unit_step_clear(const Unit *q, int nx, int ny)
 #endif
 }
 
+#ifdef SC_FRONTIER_STEERING
+#include "frontier_steering.h"
+#endif
 #ifdef SC64_RACES
 /* Keep fact lookup and endpoint arithmetic in ROM: large campaign profiles
  * have very little spare IWRAM. The path/collision loops remain hot. */
@@ -4331,7 +4334,7 @@ move_toward(Unit * q, int tx, int ty)
 	static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
 	static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
 	int best = -1;
-#if !defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST)
+#if !defined(SC_FRONTIER_STEERING) && (!defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST))
 	int i, best_cost = 0x7fffffff;
 #endif
 	int from_cell = q->x / 16 + (q->y / 16) * MAP_COLS;
@@ -4358,6 +4361,8 @@ move_toward(Unit * q, int tx, int ty)
 	    }
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
+#elif defined(SC_FRONTIER_STEERING)
+	best = frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,
@@ -11407,6 +11412,9 @@ static int sc64_cocoon_world_visible(int x,int y)
 #endif
 
 #include "sc64_actor_draw_view.h"
+#ifdef SC_FRONTIER_PACKED_ACTORS
+#include "frontier_body_words.h"
+#endif
 
 #ifdef SC64_PROJECTILE_DEPTH
 static void sc64_draw_attacker_images(unsigned first, const u8 *next, unsigned part);
@@ -11587,21 +11595,33 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
     int feet = y;
     y = body_y;
     if (IS_WORKER(q->type)) {
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[3][q->owner != SIDE]);
+#else
 	gfx_rect(x - 3, y - 2, 7, 5, col);
 	gfx_pixel(x + 2, y - 3, C_SILVER);
 	gfx_pixel(x - 3, y + 3, C_GOLD);
+#endif
 	if (walk) sc64_walk_treads(x, feet + 3, walk, C_SHADOW);
     } else if (q->type == U_MARINE) {
 #ifdef SC_FRONTIER_FACTION
         int fighter = frontier_owner_faction(q->owner);
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[fighter][q->owner != SIDE]);
+#else
         frontier_fighter_glyph(fighter, x, y, col);
+#endif
         if (walk && fighter == FRONTIER_ROVERS)
             gfx_pixel(x - 5, y + 1, (walk & 1) ? C_ORANGE : C_CYAN);
         else if (walk) sc64_walk_legs(x, feet + 4, walk, C_SILVER);
 #else
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[0][q->owner != SIDE]);
+#else
 	gfx_rect(x - 2, y - 4, 5, 8, col);
 	gfx_rect(x - 3, y - 5, 6, 2, C_SILVER);
 	gfx_line(x + 1, y, x + 5, y - 2, C_SILVER);
+#endif
 	if (walk) sc64_walk_legs(x, feet + 4, walk, C_SILVER);
 #endif
     } else if (q->type == U_FIREBAT) {
@@ -11660,6 +11680,9 @@ after_unit_body:
     if (!q->selected) return;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
     if (actor_flags & SC64_GAME_ACTOR_INVINCIBLE) return;
+#endif
+#ifdef SC_FRONTIER_PACKED_ACTORS
+    if (frontier_draw_unit_meter(x, sprite_y + sprite_h + 3, q->hp, q->maxhp)) return;
 #endif
     int maxenergy, energy = sc64_unit_energy(q, &maxenergy);
     draw_actor_vitals(x, sprite_y + sprite_h + 3, sprite_w + 4, q->hp, q->maxhp,

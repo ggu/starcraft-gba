@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Independently authored battle maps and the deterministic standalone bot AI.
 FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE -DSC_FRONTIER_PACKED_BFS -DSC_FRONTIER_ROUTE_BIT_SPANS -DSC_FRONTIER_ROUTE_DETOUR -DSC_FRONTIER_ROUTE_SEPARATOR
-ORIGINAL_SKIRMISH_FLAGS := -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE -DSC_FRONTIER_TARGET_GRID $(FRONTIER_ROUTE_CACHE_FLAGS)
+ORIGINAL_SKIRMISH_FLAGS := -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE -DSC_FRONTIER_TARGET_GRID -DSC_FRONTIER_STEERING -DSC_FRONTIER_PACKED_ACTORS $(FRONTIER_ROUTE_CACHE_FLAGS)
 .PHONY: original-skirmish test-original-skirmish
 original-skirmish: build/Frontier-Skirmish-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier
@@ -94,3 +94,17 @@ build/test-frontier-ring: tests/frontier_ring_fixture.c common/gba.c $(COMMON_HE
 test-frontier-ring: build/test-frontier-ring
 	./build/test-frontier-ring
 test: test-frontier-target-grid test-frontier-ring
+
+.PHONY: test-frontier-steering
+build/test-frontier-steering: tests/frontier_steering_fixture.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-steering: build/test-frontier-steering
+	./$<
+test: test-frontier-steering
+
+.PHONY: test-frontier-packed-actors
+build/test-frontier-packed-actors: tests/frontier_packed_actors.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -DGBA_SCENE_CLIP -Icommon $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=0 $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-packed-actors: build/test-frontier-packed-actors
+	./$<
+test: test-frontier-packed-actors
