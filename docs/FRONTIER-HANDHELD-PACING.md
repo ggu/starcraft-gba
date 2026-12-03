@@ -20,7 +20,7 @@ To rebuild the shorter ROM with the exact benchmark snapshot included in
 the test bundle, pass its path at build time.
 
 ```sh
-make frontier-pacing-probe FRONTIER_PACING_SAVE=/path/to/benchmark.sav
+make -B frontier-pacing-probe FRONTIER_PACING_SAVE=/path/to/benchmark.sav
 ```
 
 The warm snapshot was created through the regular pause menu. The warm
@@ -37,11 +37,12 @@ screen reports the measured input updates, including short menu pauses
 where the battlefield's simulation tick holds. The regular play ROMs
 and the self-timing probe have separate build targets.
 
-The release's cold-boot free-for-all improved from five to two late
-updates on each faction cartridge in mGBA. Stone Gardens Team and
-Transit Yard Team held at zero. Paired game and AI state, both bitmap
-pages, palette, and display control matched at 5,457 input boundaries.
-The probe was checked in mGBA. Physical GBA SP timing remains open.
+The cold free-for-all probe recorded 604 two-VBlank updates in mGBA,
+or 29.86 updates per second. The warm probe recorded one three-VBlank
+update immediately after loading the snapshot and two VBlanks on each
+of the other 603 inputs, or 29.84 updates per second for the window.
+All 604 tracked world samples agree between the cold and warm probes.
+Physical GBA SP timing remains open.
 
 [Free-for-all replay](audits/2026-12-04-frontier-stone-gardens-ffa.md) ·
-[Prior pacing measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
+[Sight-mask measurements](audits/2026-12-04-frontier-sight-masks.md)

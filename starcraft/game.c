@@ -9926,6 +9926,9 @@ mark_explored_circle(int c, int r, int radius, const u8 *span)
     }
 }
 
+#ifdef SC_FRONTIER_PHASE_SIGHT
+#include "frontier_sight_stamp.h"
+#else
 static void GBA_HOT
 mark_visible_circle(int x, int y, int radius, int tile_extent)
 {
@@ -9964,6 +9967,7 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
     }
 #endif
 }
+#endif
 #endif
 
 static void GBA_HOT

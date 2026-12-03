@@ -32,11 +32,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   pool for 57 frames. Reusing collision and target lookups, sharing CPU
   planning scans, and drawing fewer HUD pixels cut late updates from
   44 to five on each faction cartridge. The formation offset and
-  command panel changes bring this to two. Profile the remaining
-  intervals at game ticks 24,081 and 24,357 and measure the full-pool
-  probe on a physical GBA SP.
+  command panel changes brought this to two. Precomputed sight footprints
+  remove both remaining late updates on all three cartridges. Measure the
+  cold and warm probes on a physical GBA SP and profile the first
+  simulation update after loading the dense warm snapshot.
   [Handheld pacing guide](FRONTIER-HANDHELD-PACING.md)
-  [Paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
+  [Sight-mask measurements](audits/2026-12-04-frontier-sight-masks.md)
+  [Earlier paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
 
 - **Frontier near-capacity team pacing.** On Stone Gardens, the same
   90–95-unit battle went from 142 to 54 to 11 three-VBlank updates in
@@ -1426,8 +1428,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 - **Fresh N64 gameplay verification.** Pinned ares cold boots reached
   Wasteland's opening after two briefings and a four-side Blood Bath match.
-  Record the human slot and play to a result in a future normal-input lobby
-  capture. [December 4 native opening checks](audits/2026-12-04-frontier-campaign-progression.md#n64-reference-observations)
+  A later cold boot confirmed the Zerg human slot and reached defeat after
+  the last registered structure was destroyed. A opened the four-player
+  result overview. Sample surviving mobile units at the defeat boundary
+  in additional matches and verify a normal-input victory.
+  [Blood Bath cold-boot defeat](audits/2026-12-04-native-blood-bath-cold-defeat.md)
   The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)
   reaches the Protoss mineral line against Zerg from reset. Four of five
   frame captures match the retained ordinary-input reference. Allow for
