@@ -66,6 +66,8 @@ frontier_campaign_pause_draw(int mission)
         gfx_text(32, 60, "MARKED SITE / HOLD 30 SEC", C_DIM);
     else if (mission == FRONTIER_EXPANSION_MISSION)
         gfx_text(32, 60, "DELIVER 32 ORE AT EAST BASE", C_DIM);
+    else if (mission == FRONTIER_SPLIT_MISSION)
+        gfx_text(32, 60, "GUARD BOTH MARKERS / 14 SEC", C_DIM);
     gfx_text(32, 72, "A RESUME      R RESTART", C_CYAN);
     gfx_text(32, 81, "B MISSIONS", C_CYAN);
     gfx_text(32, 104, "D-PAD CURSOR   B COMMAND", C_DIM);
@@ -86,6 +88,9 @@ frontier_campaign_result_draw(int won, int has_next)
         status = frontier_relay_started ? "RELAY DEPOT DESTROYED" : "RELAY DEADLINE MISSED";
     else if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION)
         status = "ORIGINAL COMMAND CENTER LOST";
+    else if (frontier_campaign_selected == FRONTIER_SPLIT_MISSION &&
+             has_building(SIDE, B_COMMAND))
+        status = "TWO-FRONT DEADLINE MISSED";
     gfx_text(32, 67, status, C_WHITE);
     gfx_text(32, 88, won ? (has_next ? "A NEXT    B MISSIONS" : "A/B MISSIONS")
                         : "A RETRY   B MISSIONS", C_CYAN);
