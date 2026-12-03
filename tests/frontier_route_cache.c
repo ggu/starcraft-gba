@@ -255,8 +255,59 @@ static void check_small_grids(void)
 
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_DETOUR
+static void check_bounded_detours(void)
+{
+    /* Equal-length paths above and below the start choose down, matching
+     * the forward queue even when the start tile is blocked. Test longer
+     * detours and the fallback beyond the supported length separately. */
+    for (int depth = 1; depth <= FRONTIER_DETOUR_EXCESS / 2 + 1; ++depth) {
+        invalidate_path_grid();
+        memset(path_walkable, 0, sizeof path_walkable);
+        for (int y = 20 - depth; y <= 20 + depth; ++y) {
+            SC64_GRID_SET(path_walkable, 2 + y * MAP_COLS, 1);
+            SC64_GRID_SET(path_walkable, 56 + y * MAP_COLS, 1);
+        }
+        for (int x = 2; x <= 56; ++x) {
+            SC64_GRID_SET(path_walkable, x + (20 - depth) * MAP_COLS, 1);
+            SC64_GRID_SET(path_walkable, x + (20 + depth) * MAP_COLS, 1);
+        }
+        SC64_GRID_SET(path_walkable, 2 + 20 * MAP_COLS, 0);
+        path_grid_valid = 1;
+        PointRoute ref = reference_route(40, 328, 904, 328);
+        int expected_step = 2 * depth <= FRONTIER_DETOUR_EXCESS ? 2 + 21 * 256 : -1;
+        if (!ref.found || ref.x != 40 || ref.y != 344 ||
+            frontier_detour_step(2, 20, 56, 20) != expected_step) {
+            fprintf(stderr, "detour depth %d: shortest path or bound differs\n", depth);
+            exit(9);
+        }
+        check_route(40, 328, 904, 328, ref);
+    }
+
+    /* The blocked center's nearest projected tile is closed. The two
+     * eligible terminals are equally close, so down wins the route tie. */
+    invalidate_path_grid();
+    memset(path_walkable, 0, sizeof path_walkable);
+    for (int x = 2; x <= 37; ++x) {
+        SC64_GRID_SET(path_walkable, x + 19 * MAP_COLS, 1);
+        SC64_GRID_SET(path_walkable, x + 21 * MAP_COLS, 1);
+    }
+    path_grid_valid = 1;
+    PointRoute ref = reference_route(40, 328, 616, 328);
+    if (!ref.found || ref.x != 40 || ref.y != 344 ||
+        frontier_detour_step(2, 20, 38, 20) != 2 + 21 * 256) {
+        fputs("blocked goal: nearest eligible terminals differ\n", stderr);
+        exit(10);
+    }
+    check_route(40, 328, 616, 328, ref);
+}
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_DETOUR
+    check_bounded_detours();
+#endif
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
     check_row_closure();
     check_small_grids();
