@@ -35,11 +35,13 @@ int main(void)
         for (unsigned o = 0; o < sizeof(origins) / sizeof(origins[0]); ++o) {
             int x = origins[o][0], y = origins[o][1];
             gfx_begin(C_PURPLE);
+            if (sample & 1) gfx_set_clip_y(133, 148);
             gfx_rect(x, y, 24, 24, C_BLACK);
             reference(x, y);
             for (int py = 0; py < 160; ++py) for (int px = 0; px < 240; ++px)
                 expected[py * 240 + px] = gfx_test_pixel(px, py);
             gfx_begin(C_PURPLE);
+            if (sample & 1) gfx_set_clip_y(133, 148);
             gfx_rect(x, y, 24, 24, C_BLACK);
             frontier_minimap_draw_terrain(x, y);
             for (int py = 0; py < 160; ++py) for (int px = 0; px < 240; ++px)

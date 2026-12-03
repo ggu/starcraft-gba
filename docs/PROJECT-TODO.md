@@ -1,6 +1,6 @@
 # StarCraft GBA goal and prioritized TODOs
 
-Updated: 2026-12-03. This is the living backlog for the race-ROM/N64-parity goal.
+Updated: 2026-12-04. This is the living backlog for the race-ROM/N64-parity goal.
 Historical audits remain evidence snapshots; they are not the current task list.
 
 ## Goal and completion rules
@@ -21,9 +21,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 - **Frontier near-capacity pacing.** A controller tape holds 90–95 of
   96 unit slots for 600 consecutive battle frames. Release `e105f807`
-  has 142 three-VBlank updates on each faction cartridge. Use this
-  reproducible window to focus optimization on the measured draw and
-  orders costs, then qualify equivalent input on a physical GBA SP.
+  has 142 three-VBlank updates on each faction cartridge. Finer target
+  bins and faster HUD and actor drawing bring this to 54 in mGBA.
+  Profile the remaining late inputs and qualify equivalent input on a
+  physical GBA SP.
   [Battle replay and baseline](audits/2026-12-03-frontier-near-capacity.md)
 
 - **Frontier crowded battles.** Share one collision scan across eight

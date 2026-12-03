@@ -46,5 +46,11 @@ frontier_minimap_draw_terrain(int x, int y)
                      frontier_minimap_color(base + 30) << 24);
         }
     }
+#ifdef SC_FRONTIER_FACTION
+    if (x == 197 && y == 129) {
+        gfx_frontier_minimap_blit(raster);
+        return;
+    }
+#endif
     gfx_blit_opaque(x, y, 24, 24, (const u8 *)raster);
 }

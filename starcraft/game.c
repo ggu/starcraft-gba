@@ -4398,7 +4398,7 @@ move_toward(Unit * q, int tx, int ty)
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
     }
 #ifdef SC_FRONTIER_TARGET_GRID
-    if (((q->x ^ nx) | (q->y ^ ny)) >> 6) frontier_target_cross(q, nx, ny);
+    if (((q->x ^ nx) | (q->y ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
 #endif
     q->x = nx;
     q->y = ny;
@@ -9187,6 +9187,9 @@ update_orders(void)
 #ifdef SC64_RACES
     sc64_target_index_end();
 #endif
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_begin();
+#else
     target_lists_valid = 0;
     for (i = 0; i < 5; ++i) target_unit_head[i] = target_building_head[i] = -1;
     for (i = MAX_UNITS - 1; i >= 0; --i) if (u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_HIDDEN(&u[i])) {
@@ -9202,13 +9205,11 @@ update_orders(void)
         target_building_head[owner] = i;
     }
     target_lists_valid = 1;
-#ifdef SC_FRONTIER_TARGET_GRID
-    frontier_target_grid_begin();
+target_lists_unavailable:
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
-    sc64_depot_owner_lists_valid = 1;
+    sc64_depot_owner_lists_valid = target_lists_valid;
 #endif
-target_lists_unavailable:
 #ifdef SC64_DIAGNOSTIC_SETUP
     sc64_setup_lists = gba_clock() - setup_part_start;
     setup_part_start = gba_clock();
@@ -11596,7 +11597,7 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
     y = body_y;
     if (IS_WORKER(q->type)) {
 #ifdef SC_FRONTIER_PACKED_ACTORS
-        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[3][q->owner != SIDE]);
+        frontier_draw_body(3, x, y, q->owner != SIDE);
 #else
 	gfx_rect(x - 3, y - 2, 7, 5, col);
 	gfx_pixel(x + 2, y - 3, C_SILVER);
@@ -11607,7 +11608,7 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
 #ifdef SC_FRONTIER_FACTION
         int fighter = frontier_owner_faction(q->owner);
 #ifdef SC_FRONTIER_PACKED_ACTORS
-        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[fighter][q->owner != SIDE]);
+        frontier_draw_body(fighter, x, y, q->owner != SIDE);
 #else
         frontier_fighter_glyph(fighter, x, y, col);
 #endif
@@ -11616,7 +11617,7 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
         else if (walk) sc64_walk_legs(x, feet + 4, walk, C_SILVER);
 #else
 #ifdef SC_FRONTIER_PACKED_ACTORS
-        gfx_blit_sprite_words(x - 5, y - 5, frontier_bodies[0][q->owner != SIDE]);
+        frontier_draw_body(0, x, y, q->owner != SIDE);
 #else
 	gfx_rect(x - 2, y - 4, 5, 8, col);
 	gfx_rect(x - 3, y - 5, 6, 2, C_SILVER);
@@ -11763,7 +11764,7 @@ static void sc64_hud_bottom_band_invalidate(void);
 #endif
 
 #ifdef SC_FRONTIER_COMMAND_REUSE
-static void frontier_command_invalidate(void);
+#include "frontier_minimap_panel.h"
 #endif
 
 static void
@@ -11771,8 +11772,7 @@ sc64_minimap_dot(int x, int y, u8 color)
 {
     gfx_pixel(x, y, color);
 #ifdef SC_FRONTIER_COMMAND_REUSE
-    if ((unsigned)(x - 181) >= 56u || (unsigned)(y - 124) >= 34u)
-        frontier_command_invalidate();
+    frontier_minimap_panel_note(x, y);
 #endif
 #ifdef SC64_MINIMAP_RASTER_ACTIVE
     /* A mark outside the 24x24 map lands on the cached panel, which only a
@@ -11797,8 +11797,12 @@ draw_minimap(void)
     int row, col, x, y, i;
 #endif
 #ifndef SC64_MINIMAP_RASTER_ACTIVE
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    frontier_minimap_panel_draw();
+#else
     gfx_rect(181, 124, 56, 34, C_BLACK);
     gfx_frame(181, 124, 56, 34, C_EDGE);
+#endif
 #endif
 #ifdef SC64_IMPORTED_MISSION
 #ifdef SC64_MINIMAP_RASTER_ACTIVE

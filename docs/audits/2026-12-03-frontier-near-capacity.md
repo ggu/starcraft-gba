@@ -12,6 +12,36 @@ and 115 camera positions. Each cartridge records 458 two-VBlank
 updates and 142 three-VBlank updates in mGBA. Physical GBA SP timing
 remains open.
 
+## Targeting and display changes
+
+Frontier builds its owner lists and targeting masks in a single pass.
+The masks use 32-pixel sectors. A small cache reuses the same candidate
+sets until the next snapshot or sector crossing. Exact distance, the
+human player's fog, and target liveness are still checked at query time.
+An equal-distance target keeps the original slot priority.
+
+The renderer trims transparent margins from the packed unit bodies.
+A multi-unit command panel can redraw just its health bar when its
+other contents match the displayed page. The minimap reuses its clean
+surround and copies the opaque 24×24 raster with aligned word writes.
+The outer pixels and scene clip retain their previous behavior.
+
+| Foundry cartridge | Mean update cycles | Mean draw cycles | Three-VBlank updates |
+| --- | ---: | ---: | ---: |
+| `e105f807` | 296,935 | 288,398 | 142 |
+| Candidate | 273,440 | 283,297 | 54 |
+
+Every faction cartridge records 54 three-VBlank updates in this window.
+All 600 paired Foundry simulation and display checkpoints match,
+including both bitmap pages. The faster build recovers 114 formerly
+late inputs and adds 26 at other input boundaries as presentation
+timing shifts. The faction ROMs stay at 128 KiB and retain 1,024 bytes
+before the IWRAM guard.
+
+The Bulwark cartridge also reloads the prior near-capacity SRAM and
+replays these 600 ticks with identical sampled actor and camera state.
+After a fresh load, three-VBlank updates drop from 146 to 57.
+
 ## Reproduce the window
 
 ```sh

@@ -15,20 +15,28 @@ static unsigned random_value(void)
 
 static void prepare_lists(void)
 {
+    int unit_head[5], building_head[5];
+    s16 unit_next[MAX_UNITS], building_next[MAX_BUILDINGS];
     for (int owner = 0; owner < 5; ++owner)
-        target_unit_head[owner] = target_building_head[owner] = -1;
+        unit_head[owner] = building_head[owner] = -1;
     for (int i = MAX_UNITS - 1; i >= 0; --i) {
         if (!u[i].alive) continue;
-        target_unit_next[i] = target_unit_head[u[i].owner];
-        target_unit_head[u[i].owner] = i;
+        unit_next[i] = unit_head[u[i].owner];
+        unit_head[u[i].owner] = i;
     }
     for (int i = MAX_BUILDINGS - 1; i >= 0; --i) {
         if (!b[i].alive) continue;
-        target_building_next[i] = target_building_head[b[i].owner];
-        target_building_head[b[i].owner] = i;
+        building_next[i] = building_head[b[i].owner];
+        building_head[b[i].owner] = i;
     }
-    target_lists_valid = 1;
     frontier_target_grid_begin();
+    assert(target_lists_valid);
+    assert(memcmp(unit_head, target_unit_head, sizeof unit_head) == 0);
+    assert(memcmp(building_head, target_building_head, sizeof building_head) == 0);
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive) assert(unit_next[i] == target_unit_next[i]);
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].alive) assert(building_next[i] == target_building_next[i]);
 }
 
 static void check_ties_and_edges(void)
@@ -62,6 +70,14 @@ static void check_ties_and_edges(void)
     u[0].x = 1024;
     prepare_lists();
     assert(!frontier_target_grid_active && nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
+    u[0].owner = 5;
+    frontier_target_grid_begin();
+    assert(!target_lists_valid && !frontier_target_grid_active);
+    assert(nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
+    u[0].owner = ENEMY;
+    u[0].x = 127;
+    prepare_lists();
+    assert(target_lists_valid && frontier_target_grid_active);
 }
 
 int main(void)
