@@ -11741,10 +11741,18 @@ draw_death_vfx(int under)
 static void sc64_hud_bottom_band_invalidate(void);
 #endif
 
+#ifdef SC_FRONTIER_COMMAND_REUSE
+static void frontier_command_invalidate(void);
+#endif
+
 static void
 sc64_minimap_dot(int x, int y, u8 color)
 {
     gfx_pixel(x, y, color);
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    if ((unsigned)(x - 181) >= 56u || (unsigned)(y - 124) >= 34u)
+        frontier_command_invalidate();
+#endif
 #ifdef SC64_MINIMAP_RASTER_ACTIVE
     /* A mark outside the 24x24 map lands on the cached panel, which only a
      * band restore clears; the per-frame panel fill used to do that. */
@@ -13127,6 +13135,9 @@ sc64_hud_changed(void)
 #ifdef SC_FRONTIER_TOP_HUD_REUSE
 #include "frontier_top_hud.h"
 #endif
+#ifdef SC_FRONTIER_COMMAND_REUSE
+#include "frontier_command_hud.h"
+#endif
 
 static void
 draw_hud(void)
@@ -13225,7 +13236,11 @@ draw_hud(void)
 #else
     draw_hud_resources();
 #endif
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    frontier_draw_hud_commands();
+#else
     draw_hud_commands();
+#endif
 #endif
 #ifdef SC64_HUD_PANEL
     hud_panel_bars();
@@ -13352,9 +13367,10 @@ game_render(void)
 #elif defined(SC_FRONTIER_WORLD_CLEAR)
     if (screen == SCREEN_TITLE) gfx_begin(C_BLACK);
     else {
-        /* The HUD replaces rows 0–11 and 120–159 after world drawing. */
         gfx_begin_preserve();
+#ifndef SC_FRONTIER_TERRAIN_BANDS
         gfx_fill_rows(12, 108, C_BLACK);
+#endif
     }
 #else
     gfx_begin(C_BLACK);

@@ -104,9 +104,17 @@ int main(void)
             int row0 = limit(camy / 16, 0, MAP_ROWS - 1);
             int row1 = limit((camy + 108) / 16 + 1, 0, MAP_ROWS);
             gfx_begin(37);
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+            gfx_fill_rows(12, 108, C_BLACK);
+#endif
             scalar(col0, row0, col1, row1);
-            for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x)
+            for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x) {
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+                expected[y * 240 + x] = y >= 12 && y < 120 ? gfx_test_pixel(x, y) : 37;
+#else
                 expected[y * 240 + x] = gfx_test_pixel(x, y);
+#endif
+            }
             gfx_begin(37);
             frontier_draw_terrain(col0, row0, col1, row1);
             for (int y = 0; y < 160; ++y) for (int x = 0; x < 240; ++x)

@@ -1411,6 +1411,32 @@ void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty)
     gfx_meter_span(row, x, middle, right, divider, GFX_TILE_COLOR(empty));
 }
 
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+/* Copy a completed 240-pixel scanline into consecutive framebuffer rows. */
+void gfx_repeat_scanline(int y, int height, const u32 *source)
+{
+    if (!source || y < 0 || height < 1 || height > 160 || y > 160 - height) return;
+#ifdef GBA_SCENE_CLIP
+    int bottom = y + height;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+    if (y < gfx_clip_top) y = gfx_clip_top;
+    height = bottom - y;
+#endif
+    volatile u16 *row = pixels + y * 120;
+    for (int i = 0; i < height; ++i, row += 120) {
+#ifdef GBA_HOST
+        for (int x = 0; x < 120; ++x)
+            row[x] = (u16)(source[x / 2] >> ((x & 1) * 16));
+#else
+        REG32(0x040000d4) = (u32)source;
+        REG32(0x040000d8) = (u32)row;
+        REG32(0x040000dc) = 0x84000000u | 60u;
+        while (REG32(0x040000dc) & 0x80000000u) {}
+#endif
+    }
+}
+#endif
+
 void gfx_fill_rows(int y, int height, u8 color)
 {
 #if defined(GBA_HOST)

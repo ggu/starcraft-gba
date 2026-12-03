@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Independently authored battle maps and the deterministic standalone bot AI.
 FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE -DSC_FRONTIER_PACKED_BFS -DSC_FRONTIER_ROUTE_BIT_SPANS -DSC_FRONTIER_ROUTE_DETOUR -DSC_FRONTIER_ROUTE_SEPARATOR
-ORIGINAL_SKIRMISH_FLAGS := -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TOP_HUD_REUSE $(FRONTIER_ROUTE_CACHE_FLAGS)
+ORIGINAL_SKIRMISH_FLAGS := -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE $(FRONTIER_ROUTE_CACHE_FLAGS)
 .PHONY: original-skirmish test-original-skirmish
 original-skirmish: build/Frontier-Skirmish-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier
@@ -76,3 +76,10 @@ build/test-frontier-visibility-spans: tests/frontier_visibility_spans.c $(STARCR
 test-frontier-visibility-spans: build/test-frontier-visibility-spans
 	./$<
 test: test-frontier-visibility-spans
+
+.PHONY: test-frontier-command-band
+build/test-frontier-command-band: tests/frontier_command_fixture.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=0 $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-command-band: build/test-frontier-command-band
+	./build/test-frontier-command-band
+test: test-frontier-command-band

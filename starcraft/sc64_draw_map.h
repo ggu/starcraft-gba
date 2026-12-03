@@ -1,5 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Included by game.c at the terrain rendering call site. */
+#if defined(SC_FRONTIER_TERRAIN_BANDS) && \
+    (!defined(SC_FRONTIER_WORLD_CLEAR) || !defined(SC_ORIGINAL_SKIRMISH) || \
+     defined(SC64_HAS_TERRAIN_ART) || defined(SC64_SOFT_FOG) || \
+     defined(SC64_IMPORTED_MISSION) || defined(SC64_TILE_RENDERER))
+#error "Frontier terrain bands require the original Mode 4 terrain painter"
+#endif
 #if defined(SC64_TERRAIN_FAST_VALIDATE) && !defined(SC64_IMPORTED_MISSION)
 #error "SC64_TERRAIN_FAST_VALIDATE applies to the imported-mission terrain cache"
 #endif
