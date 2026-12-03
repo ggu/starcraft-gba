@@ -50,7 +50,9 @@ Use `./dev play frontier-foundry`, `./dev play frontier-rovers`, or
 with its own faction selected. The Player row lets you switch factions,
 and you can choose Transit Yard or Stone Gardens with any combination
 of one to three CPU factions. Up/Down selects a row, Left/Right edits
-it, A starts, and B loads.
+it, A starts, and B loads. Select a worker to open **Command Center**
+in the B menu. A new center costs 400 minerals. Friendly workers use the
+closest completed center to their mineral field or refinery.
 
 The Foundry Rifler has the longest reach. The Rovers Skimmer moves and
 fires faster. The Bulwark Warden hits hardest and has the most health,
@@ -61,12 +63,12 @@ cartridges. Foundry also accepts saves from the single-roster build,
 where all crews are treated as Foundry.
 
 Press Select on the setup screen to open the campaign for that cartridge.
-Each faction has three original missions. Train a squad, raid a forward
-post, then build and hold a relay depot. A deploys, B returns to skirmish,
-and the game saves progress when you win. In a campaign mission, Start
+Each faction has four original missions. Train a squad, raid a forward
+post, hold a relay depot and supply a second base. A deploys, B returns to
+skirmish, and the game saves progress when you win. In a campaign mission, Start
 pauses. A resumes, R restarts and B returns to the mission list. A
 skirmish save remains available from the setup screen.
-[Campaign controls and verification](docs/audits/2026-12-04-frontier-relay-defense.md)
+[Campaign controls and verification](docs/audits/2026-12-04-frontier-expansion.md)
 
 With the headless mGBA replay runner, add `--pacing` to
 `tools/frontier_win_replay.py` to record how many VBlanks each gameplay

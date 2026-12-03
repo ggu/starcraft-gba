@@ -407,14 +407,55 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 3,
           "holding the relay records the third win");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_RELAY_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_EXPANSION_MISSION,
+          "relay victory deploys the expansion mission");
+    int home = owner_command_center(SIDE);
+    int patch = FRONTIER_EXPANSION_PATCH_FIRST;
+    int builder = -1;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        if (u[i].alive && u[i].type == U_SCV && u[i].owner == SIDE &&
+            u[i].x == cx && u[i].y == cy) { builder = i; break; }
+    }
+    check(builder >= 0 && home >= 0, "the expansion starts with an engineer and a home depot");
+    int forward = spawn_build(SIDE, B_COMMAND, FRONTIER_EXPANSION_X, FRONTIER_EXPANSION_Y, 1);
+    check(forward >= 0 && frontier_player_depot(m[patch].x, m[patch].y) == home && supply_cap == 36,
+          "a foundation neither receives ore nor provides supply");
+    b[forward].build_progress = building_build_time(B_COMMAND) - 1;
+    u[builder].order = ORDER_BUILD;
+    u[builder].target = forward;
+    game_update(0, 0);
+    check(frontier_expansion_online && frontier_player_depot(m[patch].x, m[patch].y) == forward &&
+          frontier_player_depot(m[0].x, m[0].y) == home && supply_cap == 56,
+          "a completed expansion gains supply and attracts only nearby resource trips");
+    u[builder].order = ORDER_MINE;
+    u[builder].target = patch;
+    u[builder].carry = 8;
+    u[builder].x = b[forward].x + 24;
+    u[builder].y = b[forward].y;
+    game_update(0, 0);
+    check(frontier_expansion_ore == 8 && !u[builder].carry && !won,
+          "one real ore delivery goes to the second command center");
+    destroy_building(forward, ENEMY);
+    game_update(0, 0);
+    check(!frontier_expansion_online && !frontier_expansion_ore && supply_cap == 36 &&
+          frontier_player_depot(m[patch].x, m[patch].y) == home,
+          "a destroyed expansion loses its staged deliveries and falls back to the home depot");
+    forward = spawn_build(SIDE, B_COMMAND, FRONTIER_EXPANSION_X, FRONTIER_EXPANSION_Y, 0);
+    check(forward >= 0, "stage a rebuilt expansion");
+    frontier_expansion_ore = FRONTIER_EXPANSION_ORE - 8;
+    u[builder].carry = 8;
+    game_update(0, 0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 4,
+          "the final delivery records the fourth win");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_EXPANSION_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 3, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 4, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

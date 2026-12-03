@@ -29,15 +29,24 @@ static unsigned ui_built; /* completed friendly structure types, as bits */
 static const char *const ui_command_label[MENU_COUNT] = {
     "MOVE", "ATTACK MOVE", "BARRACKS", "SUPPLY DEPOT", "REFINERY",
     "ACADEMY", "ENG BAY", "WEAPONS", "ARMOR", "STOP"
+#ifdef SC_ORIGINAL_SKIRMISH
+    , "COMMAND CENTER"
+#endif
 };
 static const char *const ui_command_note[MENU_COUNT] = {
     "WALK TO A POINT", "FIGHT ALONG THE WAY", "TRAINS INFANTRY",
     "+8 SUPPLY", "HARVESTS GEYSER GAS", "UNLOCKS FIREBAT MEDIC",
     "UNLOCKS UPGRADES", "+1 INFANTRY DAMAGE", "+1 INFANTRY ARMOR",
     "HALT AND HOLD"
+#ifdef SC_ORIGINAL_SKIRMISH
+    , "TRAINS WORKERS / +10 SUPPLY"
+#endif
 };
 static const u8 ui_command_building[MENU_COUNT] = {
     0, 0, B_BARRACKS, B_DEPOT, B_REFINERY, B_ACADEMY, B_ENG_BAY, 0, 0, 0
+#ifdef SC_ORIGINAL_SKIRMISH
+    , B_COMMAND
+#endif
 };
 
 #include "ui_widgets.h"
@@ -445,9 +454,18 @@ ui_command_state(int command, int *cost)
 static void
 field_ui_draw_command_menu(void)
 {
-    int i, x = 118, y = 14, w = 120;
-    ui_panel(x, y, w, 96, C_GOLD, 0);
-    for (i = 0; i < MENU_COUNT; i++) {
+    int x = 118, y = 14, w = 120;
+#ifdef SC_ORIGINAL_SKIRMISH
+    int count = frontier_menu_count(ui_worker);
+    if (count > MENU_STOP + 1) {
+        x -= 10;
+        w += 10;
+    }
+#else
+    int count = MENU_COUNT;
+#endif
+    ui_panel(x, y, w, 6 + count * 9, C_GOLD, 0);
+    for (int i = 0; i < count; i++) {
         int row = y + 4 + i * 9, cost, state = ui_command_state(i, &cost);
         int short_funds = state == UI_SITE_MINERALS || state == UI_SITE_GAS;
         u8 label = state == UI_SITE_OK || short_funds ? C_SILVER : C_DIM;

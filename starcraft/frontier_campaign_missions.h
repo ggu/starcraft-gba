@@ -16,17 +16,20 @@ frontier_campaign_mission(unsigned mission)
         {
             {"SHIFT CHANGE", "FIELD 6 RIFLERS", 0, FRONTIER_ROVERS, 6, 0},
             {"BREAK THE LINE", "RAZE EAST BARRACKS", 1, FRONTIER_BULWARK, 9, 2},
-            {"FAR SIGNAL", "BUILD AND HOLD A DEPOT", 0, FRONTIER_ROVERS, 8, 5}
+            {"FAR SIGNAL", "BUILD AND HOLD A DEPOT", 0, FRONTIER_ROVERS, 8, 5},
+            {"EASTERN WORKS", "SUPPLY A SECOND BASE", 1, FRONTIER_ROVERS, 8, 3}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
             {"DUST RUN", "RAZE EAST BARRACKS", 0, FRONTIER_FOUNDRY, 9, 4},
-            {"KEEP THE FREQUENCY", "BUILD AND HOLD A DEPOT", 1, FRONTIER_BULWARK, 10, 5}
+            {"KEEP THE FREQUENCY", "BUILD AND HOLD A DEPOT", 1, FRONTIER_BULWARK, 10, 5},
+            {"NEW GROUND", "SUPPLY A SECOND BASE", 0, FRONTIER_BULWARK, 9, 3}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
             {"STONE BREACH", "RAZE EAST BARRACKS", 1, FRONTIER_ROVERS, 6, 4},
-            {"LAST LIGHT", "BUILD AND HOLD A DEPOT", 1, FRONTIER_FOUNDRY, 10, 3}
+            {"LAST LIGHT", "BUILD AND HOLD A DEPOT", 1, FRONTIER_FOUNDRY, 10, 3},
+            {"THE EAST GATE", "SUPPLY A SECOND BASE", 1, FRONTIER_FOUNDRY, 9, 2}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -49,7 +52,11 @@ enum {
     FRONTIER_RELAY_X = 256, FRONTIER_RELAY_Y = 176,
     FRONTIER_RELAY_BUILD_LIMIT = 45 * 30,
     FRONTIER_RELAY_HOLD_TICKS = 30 * 30,
-    FRONTIER_RELAY_REINFORCE = 12 * 30
+    FRONTIER_RELAY_REINFORCE = 12 * 30,
+    FRONTIER_EXPANSION_MISSION = 3,
+    FRONTIER_EXPANSION_X = 320, FRONTIER_EXPANSION_Y = 240,
+    FRONTIER_EXPANSION_ORE = 32,
+    FRONTIER_EXPANSION_PATCH_FIRST = MAX_MINERALS - 4
 };
 
 /* The relay uses an ordinary paid supply depot. The mission tracks when it
@@ -119,12 +126,90 @@ frontier_relay_draw(void)
     gfx_num(99, 17, (limit(ticks, 0, FRONTIER_RELAY_BUILD_LIMIT) + 29) / 30, C_WHITE);
 }
 
+static int frontier_expansion_ore;
+static int frontier_expansion_online;
+static int frontier_expansion_home;
+
+static int
+frontier_expansion_site(int building)
+{
+    return b[building].x == FRONTIER_EXPANSION_X && b[building].y == FRONTIER_EXPANSION_Y;
+}
+
+static void
+frontier_expansion_delivered(const Unit *worker, int depot)
+{
+    if (worker->owner == SIDE && worker->order == ORDER_MINE &&
+        worker->target >= FRONTIER_EXPANSION_PATCH_FIRST && frontier_expansion_site(depot))
+        frontier_expansion_ore += worker->carry;
+}
+
+static void
+frontier_expansion_spawn(const FrontierCampaignMission *setup)
+{
+    frontier_expansion_ore = frontier_expansion_online = 0;
+    frontier_expansion_home = frontier_player_depot(160, 160);
+    minerals = building_cost(B_COMMAND);
+    cx = FRONTIER_EXPANSION_X - 28;
+    cy = FRONTIER_EXPANSION_Y - 18;
+    spawn_unit(SIDE, U_SCV, cx, cy);
+    spawn_unit(SIDE, U_SCV, cx, cy + 14);
+    for (int i = 0; i < setup->fighters; ++i)
+        spawn_unit(SIDE, U_MARINE, cx - 24 - (i % 3) * 16, cy - 26 + (i / 3) * 16);
+    for (int i = 0; i < 4; ++i) {
+        Mineral *patch = &m[FRONTIER_EXPANSION_PATCH_FIRST + i];
+        patch->x = 372 + (i % 2) * 20;
+        patch->y = 248 + (i / 2) * 22;
+        patch->amount = 240;
+    }
+    spawn_build(ENEMY, B_BARRACKS, 416, 200, 0);
+    for (int i = 0; i < setup->guards; ++i) {
+        int x = 377 + (i % 2) * 16, y = 184 + i * 12;
+        int slot = spawn_unit(ENEMY, U_MARINE, x, y);
+        if (slot < 0) break;
+        u[slot].order = ORDER_ATTACK_MOVE;
+        u[slot].tx = x;
+        u[slot].ty = y;
+    }
+}
+
+static void
+frontier_expansion_check(void)
+{
+    int home = frontier_expansion_home;
+    if (!building_complete(home) || b[home].owner != SIDE || b[home].type != B_COMMAND ||
+        b[home].x != 160 || b[home].y != 160) {
+        lost = 1;
+        return;
+    }
+    int depot = frontier_player_depot(FRONTIER_EXPANSION_X, FRONTIER_EXPANSION_Y);
+    frontier_expansion_online = depot >= 0 && frontier_expansion_site(depot);
+    if (!frontier_expansion_online) frontier_expansion_ore = 0;
+    if (frontier_expansion_ore >= FRONTIER_EXPANSION_ORE) won = 1;
+}
+
+static void
+frontier_expansion_draw(void)
+{
+    int x = FRONTIER_EXPANSION_X - camx, y = 12 + FRONTIER_EXPANSION_Y - camy;
+    if (!frontier_expansion_online && x > -19 && x < 259 && y > -7 && y < 139)
+        gfx_frame(x - 19, y - 19, 39, 39, C_CYAN);
+    gfx_rect(4, 15, 100, 12, C_PANEL);
+    gfx_text(8, 17, frontier_expansion_online ? "EAST ORE" : "BUILD ON MARK", C_CYAN);
+    if (frontier_expansion_online) {
+        gfx_num(62, 17, limit(frontier_expansion_ore, 0, FRONTIER_EXPANSION_ORE), C_WHITE);
+        gfx_text(80, 17, "/32", C_WHITE);
+    }
+}
+
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (mission == FRONTIER_RELAY_MISSION) {
+    if (mission == FRONTIER_EXPANSION_MISSION) {
+        frontier_expansion_spawn(setup);
+    } else if (mission == FRONTIER_RELAY_MISSION) {
         frontier_relay_started = 0;
         frontier_relay_depot = -1;
         cx = FRONTIER_RELAY_X;
@@ -153,6 +238,10 @@ static void
 frontier_campaign_check(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
+    if (mission == FRONTIER_EXPANSION_MISSION) {
+        frontier_expansion_check();
+        return;
+    }
     if (!has_building(SIDE, B_COMMAND)) {
         lost = 1;
         return;

@@ -1185,6 +1185,9 @@ enum {
 #ifdef SC64_TERRAN_LATE_RUNTIME
     MENU_LIFT_LAND, MENU_COMMAND_CENTER,
 #endif
+#ifdef SC_ORIGINAL_SKIRMISH
+    MENU_FRONTIER_COMMAND,
+#endif
 #ifdef SC64_ZP_CAMPAIGN_STORAGE
     MENU_ZP_LAIR, MENU_ZP_SPIRE,
 #endif
@@ -3123,6 +3126,10 @@ building_cost(int type)
 	return 150;
     if (type == B_ENG_BAY)
 	return 125;
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (type == B_COMMAND)
+        return 400;
+#endif
     return 0;
 }
 
@@ -3404,204 +3411,7 @@ static inline int sc64_unit_armor_upgrade_level(const Unit *q)
 #endif
 }
 
-static int
-spawn_build(int owner, int type, int x, int y, int constructing)
-{
-#ifdef SC_FRONTIER_TARGET_GRID
-    frontier_target_grid_active = 0;
-#endif
-    int i = find_build_slot();
-    if (i < 0)
-	return -1;
-#ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS
-    /* Skip an unresolved dead slot without starving other free slots. */
-    while (i<MAX_BUILDINGS && (b[i].alive || sc64_pr_stage_job_marked(&b[i]))) ++i;
-    if (i>=MAX_BUILDINGS) return -1;
-#endif
-#ifdef SC64_SHARED_NUKE_PROBE
-    race_nuke_forget_building(i);
-#endif
-#ifdef SC64_RANGE_WORK
-    sc64_range_route_forget_target(MAX_UNITS+i);
-#endif
-#if SC64_PSC_TARGET_HOOK
-    race_scarab_probe_target_invalidate(MAX_UNITS+i);
-#endif
-#ifdef SC64_BATTLECRUISER_YAMATO_EXPERIMENT
-    race_bc_yamato_target_removed((unsigned)(MAX_UNITS+i));
-#endif
-#ifdef SC64_CAMPAIGN_CONTROLLER_HOST_STAGE
-    sc64_current_building[i] = 255;
-#endif
-    /* Destruction leaves the selection index on the dead slot; a new
-       structure there must not inherit it (and its selected vital bar). */
-    if (selected_building == i)
-        selected_building = -1;
-#ifdef SC64_P7_PROJECTILES_ENABLED
-    race_p7_projectile_clear_references(MAX_UNITS+i);
-#endif
-#ifdef SC64_IMPACT_EVENTS
-    race_impact_clear_target(MAX_UNITS + i);
-#endif
-#ifdef SC64_SHIELD_FLASH_ENABLED
-    sc64_shield_flash_clear_actor(MAX_UNITS + i);
-#endif
-#ifdef SC64_PROJECTILE_DEPTH
-    sc64_trace_forget_ref(MAX_UNITS + i);
-#endif
-#ifdef SC64_DIRECT_ATTACK
-    sc64_direct_attack_clear_references(MAX_UNITS + i);
-#endif
-#ifdef SC64_BATTERY_SERVICE_ENABLED
-    race_battery_clear_building_references(i);
-#endif
-#ifdef SC64_SHARED_BUNKER
-    race_bunker_clear_slot(i);
-#endif
-#ifdef SC64_NYDUS_ENABLED
-    race_nydus_note_building_lost(i);
-#endif
-    b[i].x = x;
-#if defined(SC64_BACKWATER) || defined(SC64_UNIFIED)
-#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-    invincible_buildings[i] = (u8)(
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-        (sc64_zp_building_flags(type) & SC64_ZP_ACTOR_INVINCIBLE) != 0 ||
-#endif
-#ifdef SC64_T4_RUNTIME
-        sc64_race_t4_building_intrinsically_invincible(type)
-#else
-        0
-#endif
-        );
-#else
-    invincible_buildings[i] = 0;
-#endif
-#endif
-    b[i].y = y;
-    b[i].owner = owner;
-    b[i].type = type;
-    b[i].alive = 1;
-    b[i].queue_head = 0;
-    b[i].queue_count = 0;
-    b[i].queue_progress = 0;
-    b[i].build_progress = 0;
-    b[i].under_construction = constructing;
-    b[i].level = 0;
-    b[i].maxhp = type == B_COMMAND ? 1500 : type == B_HATCHERY ? 1250 :
-	type == B_BUNKER ? 350 : type == B_INFESTED_COMMAND ? 1500 : type == B_CREEP_COLONY ? 400 :
-	type == B_BARRACKS ? 1000 : type == B_ACADEMY ? 600 : type == B_ENG_BAY ? 850 :
-	type == B_REFINERY ? 750 : 500;
-#ifdef SC64_RACES
-    b[i].maxhp=sc64_race_building_max_hp(type);
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-    { int hp = sc64_zp_building_default_hp(type); if (hp) b[i].maxhp = hp; }
-#endif
-#ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
-    sc64_pr_hp_debt[MAX_UNITS+i]=0;
-#endif
-    b[i].shield=sc64_race_building_shields(type);
-    b[i].raw_type=b[i].raw_owner=-1;b[i].flags=b[i].shield_remainder=0;
-    if (race_building_can_burn(&b[i])) b[i].shield_remainder=NEUTRAL*256;
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-    { const Sc64ZpBuildingFact *zp = sc64_zp_building_fact(type);
-      if (zp) { b[i].shield = zp->shields;
-        b[i].raw_type = sc64_race_raw_building(type); } }
-#endif
-#ifdef SC64_CONSTRUCTION_HP
-    if (constructing)
-        b[i].shield = (unsigned short)sc64_construction_shield_start(b[i].shield);
-#endif
-#ifdef SC64_P5_SHUTTLE_ENABLED
-    if (race_p5_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_p5_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z6_RUNTIME
-    if (race_z6_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_z6_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z7_RUNTIME
-    if (race_z7_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_z7_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z8_RUNTIME
-    race_z8_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_Z9_RUNTIME
-    race_zl_note_building_spawn(i, owner, type);
-#endif
-#if defined(SC64_P7_OBSERVER_ENABLED) || defined(SC64_P7_BATTERY_ENABLED)
-    if (race_p7_active() && owner == SIDE) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = 7;
-    }
-#endif
-#ifdef SC64_P8_RUNTIME
-    race_p8_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_P9_RUNTIME
-    race_p9_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_P10_RUNTIME
-    race_p10_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_BATTERY_SERVICE_ENABLED
-    if (race_battery_active() && sc64_race_raw_building(type) == 172) {
-        b[i].queue_progress = 100 * 256;
-        b[i].level = 0;
-        for (int q=0;q<5;++q) b[i].queue[q]=0;
-    }
-#endif
-#ifdef SC64_T5_RUNTIME
-    if (race_t5_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = owner == SIDE ? 0 : owner == ENEMY ? 6 :
-                         owner == RESCUABLE ? 3 : -1;
-    }
-#endif
-#ifdef SC64_T6_RUNTIME
-    if (race_t6_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = owner == SIDE ? 0 : owner == ENEMY ? 1 :
-                         owner == 4 ? 4 : -1;
-    }
-#endif
-#ifdef SC64_TERRAN_LATE_RUNTIME
-    if (race_late_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = sc64_terran_late_product_source_owner(owner);
-    }
-#endif
-    b[i].larva=3;b[i].larva_timer=0;
-#endif
-#ifdef SC64_CONSTRUCTION_HP
-    b[i].hp = constructing ? sc64_construction_hp_start(b[i].maxhp) : b[i].maxhp;
-#else
-    b[i].hp = constructing ? 1 : b[i].maxhp;
-#endif
-#if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
-    if (owner == SIDE && type == B_COMMAND && !constructing) supply_cap += 20;
-#endif
-#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
-    frontier_path_grid_building_added(i);
-#else
-    invalidate_path_grid();
-#endif
-    if (constructing) game_audio_foundation(&b[i]);
-    return i;
-}
-
-static int
-building_complete(int i)
-{
-    return i >= 0 && i < MAX_BUILDINGS && b[i].alive && !b[i].under_construction;
-}
+#include "building_spawn.h"
 
 static int
 has_building(int owner, int type)
@@ -3751,6 +3561,9 @@ invalidate_path_grid(void)
 {
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_CACHE)
     frontier_route_cache_invalidate();
+#endif
+#ifdef SC_ORIGINAL_SKIRMISH
+    frontier_depot_count = -1;
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
@@ -6573,6 +6386,14 @@ race_building_trains(int type)
 }
 #endif
 
+#ifdef SC_ORIGINAL_SKIRMISH
+static int
+frontier_menu_count(int worker)
+{
+    return worker >= 0 ? MENU_COUNT : MENU_STOP + 1;
+}
+#endif
+
 #ifdef SC_DEFAULT_UI
 #include "field_ui.h"
 #endif
@@ -7276,6 +7097,14 @@ choose_command(int choice)
     case MENU_STOP:
 	stop_selected();
 	break;
+#ifdef SC_ORIGINAL_SKIRMISH
+    case MENU_FRONTIER_COMMAND:
+        if (find_selected_worker() >= 0) {
+            mode = MODE_BUILD;
+            menu = B_COMMAND;
+        }
+        break;
+#endif
     default:
 	mode = MODE_NORMAL;
 	break;
@@ -7426,6 +7255,8 @@ static int field_menu_count(void)
 #endif
     return MENU_STOP + 1 + race_nexus_command_available() + race_probe_cannon_command_available();
 }
+#elif defined(SC_ORIGINAL_SKIRMISH)
+#define field_menu_count() frontier_menu_count(find_selected_worker())
 #else
 #define field_menu_count() MENU_COUNT
 #endif
@@ -9468,6 +9299,12 @@ target_lists_unavailable:
 #endif
 		if (b[q->target].type == B_DEPOT && q->owner == SIDE)
 		    supply_cap += 16;
+#ifdef SC_ORIGINAL_SKIRMISH
+                if (b[q->target].type == B_COMMAND) {
+                    if (q->owner == SIDE) supply_cap += 20;
+                    frontier_depot_count = -1;
+                }
+#endif
 		q->order = ORDER_IDLE;
 		q->target = -1;
 	    }
@@ -9482,11 +9319,13 @@ target_lists_unavailable:
         }
 #else
 	if (q->order == ORDER_MINE || q->order == ORDER_GAS) {
+#ifndef SC_ORIGINAL_SKIRMISH
             int home =
 #ifdef SC64_TERRAN_LATE_RUNTIME
                 race_late_active() ? race_late_worker_home(q) :
 #endif
                 owner_command_center(q->owner);
+#endif
 	    if (q->order == ORDER_GAS && !building_complete(q->target)) {
 		q->order = ORDER_IDLE;
 		continue;
@@ -9496,6 +9335,15 @@ target_lists_unavailable:
 		continue;
 	    }
 	    int tx, ty;
+#ifdef SC_ORIGINAL_SKIRMISH
+            if (frontier_depot_count < 0) frontier_refresh_depots();
+            int home = (unsigned)q->owner < 5 ? frontier_first_depot[q->owner] : -1;
+            if (q->owner == SIDE && frontier_depot_count > 1) {
+                int source_x = q->order == ORDER_MINE ? m[q->target].x : b[q->target].x;
+                int source_y = q->order == ORDER_MINE ? m[q->target].y : b[q->target].y;
+                home = frontier_player_depot(source_x, source_y);
+            }
+#endif
 	    if (home < 0) {
 		/* Mineral trips can collect before a base exists. Hold loaded cargo
 		 * until a completed friendly depot can receive it. */
@@ -9519,6 +9367,10 @@ target_lists_unavailable:
 		} else {
                     add_owner_resources(q->owner, q->order == ORDER_MINE ? q->carry : 0,
                                         q->order == ORDER_GAS ? q->carry : 0);
+#ifdef SC_FRONTIER_FACTION
+                    if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION)
+                        frontier_expansion_delivered(q, home);
+#endif
 		    q->carry = 0;
 #ifdef SC64_TERRAN_LATE_RUNTIME
                     if (race_late_active()) q->build = -1;
@@ -10665,7 +10517,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	    menu_open = 1;
 #ifdef SC_FIELD_FEEDBACK
 	    menu_cursor = menu_last; /* B, A repeats the last command */
-#ifdef SC64_RACES
+#if defined(SC64_RACES) || defined(SC_ORIGINAL_SKIRMISH)
 	    if (menu_cursor >= field_menu_count()) menu_cursor = 0; /* row left with its unit */
 #endif
 #else
@@ -13412,6 +13264,7 @@ game_render(void)
 	draw_map();
 #ifdef SC_FRONTIER_FACTION
         if (frontier_campaign_selected == FRONTIER_RELAY_MISSION) frontier_relay_draw();
+        if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION) frontier_expansion_draw();
 #endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);

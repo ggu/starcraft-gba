@@ -12,7 +12,7 @@ import frontier_win_replay as win
 from sc64_races_profile import dwarf_struct_layout
 from sc64_skirmish_sram_continuation import entity_rows
 
-A, B, SELECT, START, RIGHT = 1, 2, 4, 8, 16
+A, B, SELECT, START, RIGHT, LEFT = 1, 2, 4, 8, 16, 32
 UP, DOWN, R = 64, 128, 256
 FIGHTERS = {"foundry": 6, "rovers": 8, "bulwark": 5}
 RAID_END = {"foundry": 1669, "rovers": 659, "bulwark": 715}
@@ -20,6 +20,8 @@ FIGHTER_PRODUCTION_TICKS = 450
 RELAY_X, RELAY_Y = 256, 176
 RELAY_BUILT, RELAY_REINFORCE, RELAY_HOLD = 752, 360, 900
 RELAY_FIRST_WAVE = {"foundry": 5, "rovers": 5, "bulwark": 3}
+EXPANSION_X, EXPANSION_Y = 320, 240
+EXPANSION_VICTORY = 2538
 
 
 class CampaignReplay:
@@ -46,6 +48,17 @@ class CampaignReplay:
         if actual != expected:
             raise RuntimeError(f"{label} at update {self.replay.completed}: {actual} != {expected}")
         return {"label": label, "update": self.replay.completed, **actual}
+
+    def start_pacing(self, label):
+        timing = win.ReplayPacing(label, self.replay.completed)
+
+        def observe(update):
+            epoch = win.read_value(self.replay, self.symbols, self.sizes, "last_flip_epoch", 4)
+            timing.observe(update, self.read("screen"), self.read("frame"), epoch)
+
+        observe(self.replay.completed)
+        self.on_update = observe
+        return timing
 
     def read(self, name):
         return int.from_bytes(self.replay.read(self.symbols[name], self.sizes[name]),
@@ -89,7 +102,8 @@ def qualify(runner, output, cartridge, idle_loss):
     output.mkdir()
     first_save = output / "mission-1.sav"
     raid_save = output / "mission-2.sav"
-    final_save = output / "mission-3.sav"
+    relay_save = output / "mission-3.sav"
+    final_save = output / "mission-4.sav"
     fighters = FIGHTERS[cartridge]
     checks = []
     with boot(runner, rom, elf, output / "mobilization", save_output=first_save) as play:
@@ -154,21 +168,14 @@ def qualify(runner, output, cartridge, idle_loss):
                                   frontier_campaign_selected=2, frontier_campaign_completed=2))
 
     with boot(runner, rom, elf, output / "relay", save_input=raid_save,
-              save_output=final_save) as play:
+              save_output=relay_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("fresh relay unlock", screen=win.SCREEN_TITLE,
                                   frontier_campaign_selected=2, frontier_campaign_completed=2))
         play.tap(A)
         checks.append(play.expect("relay deployed", screen=win.SCREEN_PLAY,
                                   cx=RELAY_X, cy=RELAY_Y, minerals=200, frontier_relay_started=0))
-        timing = win.ReplayPacing(f"{cartridge}-relay", play.replay.completed)
-
-        def observe(update):
-            epoch = win.read_value(play.replay, play.symbols, play.sizes, "last_flip_epoch", 4)
-            timing.observe(update, play.read("screen"), play.read("frame"), epoch)
-
-        observe(play.replay.completed)
-        play.on_update = observe
+        timing = play.start_pacing(f"{cartridge}-relay")
         play.tap(B, DOWN, DOWN, DOWN, A)
         checks.append(play.expect("depot placement armed", mode=3, menu=2))
         play.tap(A)
@@ -228,13 +235,69 @@ def qualify(runner, output, cartridge, idle_loss):
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
+        checks.append(play.expect("expansion from result", screen=win.SCREEN_PLAY,
+                                  frontier_campaign_selected=3, frontier_campaign_completed=3))
+
+    with boot(runner, rom, elf, output / "expansion", save_input=relay_save,
+              save_output=final_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("fresh expansion unlock", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=3, frontier_campaign_completed=3))
+        play.tap(A)
+        checks.append(play.expect("expansion deployed", screen=win.SCREEN_PLAY, minerals=400,
+                                  cx=292, cy=222, supply_cap=36, frontier_expansion_ore=0))
+        timing = play.start_pacing(f"{cartridge}-expansion")
+        play.tap(R, B, DOWN, A)
+        play.advance(54, RIGHT)
+        play.advance(3, UP)
+        play.tap(A)
+        checks.append(play.expect("escort sent to east approach", mode=0, cx=400, cy=216))
+        play.advance(54, LEFT)
+        play.advance(3, DOWN)
+        play.tap(A)
+        units = play.rows("u", "Unit", "owner", "type", "order", "tx", "selected")
+        if (sum(owner == 0 and kind == 0 and selected != 0 for _, owner, kind, _, _, selected in units) != 1 or
+            not any(owner == 0 and kind == 1 and order == 2 and tx >= 384 and not selected
+                    for _, owner, kind, order, tx, selected in units)):
+            raise RuntimeError(f"{cartridge}: engineer selection lost the escort's eastbound order")
+        play.tap(B, UP, UP, A)
+        checks.append(play.expect("command center placement armed", mode=3, menu=0))
+        play.advance(14, RIGHT)
+        play.advance(9, DOWN)
+        play.advance(150)  # Leave the footprint clear as the escorts reach the approach.
+        wallet = play.read("minerals")
+        play.tap(A)
+        checks.append(play.expect("paid command center foundation", mode=0, minerals=wallet-400,
+                                  cx=EXPANSION_X, cy=EXPANSION_Y, supply_cap=36,
+                                  frontier_expansion_online=0))
+        buildings = play.rows("b", "Building", "owner", "type", "x", "y", "under_construction")
+        if not any(row[1:] == (0, 0, EXPANSION_X, EXPANSION_Y, 1) for row in buildings):
+            raise RuntimeError(f"{cartridge}: new base foundation missing")
+        play.advance(1810)
+        checks.append(play.expect("new command center online", supply_cap=56, frontier_expansion_online=1,
+                                  frontier_expansion_ore=0))
+        play.advance(26, RIGHT)
+        play.advance(4, DOWN)
+        play.tap(A)
+        checks.append(play.expect("east seam assigned", cx=372, cy=248, frontier_expansion_ore=0))
+        if not any(row[1:] == (0, 0, 4, 12) for row in play.rows("u", "Unit", "owner", "type", "order", "target")):
+            raise RuntimeError(f"{cartridge}: the engineer has no east-seam gather order")
+        play.advance(EXPANSION_VICTORY - play.read("frame") - 1)
+        checks.append(play.expect("one ore delivery left", won=0, lost=0, frontier_expansion_ore=24))
+        play.advance(1)
+        checks.append(play.expect("two bases supplied", screen=win.SCREEN_RESULT, frame=EXPANSION_VICTORY,
+                                  won=1, lost=0, frontier_campaign_completed=4, frontier_expansion_ore=32))
+        checks[-1]["pacing"] = timing.summary()
+        play.on_update = None
+        play.replay.export_sram()
+        play.tap(A)
         checks.append(play.expect("campaign returned to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=2, frontier_campaign_completed=3))
+                                  frontier_campaign_selected=3, frontier_campaign_completed=4))
 
     with boot(runner, rom, elf, output / "completed", save_input=final_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("fresh campaign completion", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=2, frontier_campaign_completed=3))
+                                  frontier_campaign_selected=3, frontier_campaign_completed=4))
 
     if idle_loss:
         with boot(runner, rom, elf, output / "relay-deadline", save_input=raid_save) as play:
@@ -261,7 +324,7 @@ def qualify(runner, output, cartridge, idle_loss):
     return {
         "cartridge": cartridge,
         "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (runner, rom, elf, first_save, raid_save, final_save)},
+                   for path in (runner, rom, elf, first_save, raid_save, relay_save, final_save)},
         "checks": checks,
     }
 
