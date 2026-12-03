@@ -530,14 +530,62 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 6,
           "a live loaded courier extracts after the lift is clear");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_EVAC_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_WORKS_MISSION,
+          "the sixth result deploys production interdiction");
+    int north_works = frontier_works[0].building;
+    int south_works = frontier_works[1].building;
+    check(frontier_works_alive(0) && frontier_works_alive(1) &&
+          b[north_works].queue_count == 1 && b[south_works].queue_count == 1,
+          "both works begin with real production queues");
+    int raider = find_unit_slot();
+    b[north_works].queue_progress = unit_build_time(U_MARINE) - 1;
+    update_production();
+    check(u[raider].alive && u[raider].owner == ENEMY && u[raider].order == ORDER_ATTACK_MOVE &&
+          !b[north_works].queue_count, "normal production sends a freshly trained raider toward home");
+
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY &&
+            dist2(u[i].x, u[i].y, FRONTIER_WORKS_X, FRONTIER_WORKS_NORTH) < 15 * 15)
+            hit_target_impl_ex(i, 200, U_MARINE, SIDE, -1, 0);
+    destroy_building(north_works, SIDE);
+    frontier_works_check();
+    int blocker = spawn_unit(SIDE, U_SCV, FRONTIER_WORKS_X, FRONTIER_WORKS_NORTH);
+    check(blocker >= 0 && frontier_works[0].spare, "an intact lane can support one replacement");
+    frame = frontier_works[0].rebuild_tick;
+    frontier_works_check();
+    check(!frontier_works_alive(0) && frontier_works[0].spare && !won,
+          "occupied ruin cannot receive a new foundation");
+    u[blocker].x -= 32;
+    int rebuild_worker = find_unit_slot();
+    frontier_works_check();
+    north_works = frontier_works[0].building;
+    check(frontier_works_alive(0) && b[north_works].under_construction &&
+          !b[north_works].queue_count && u[rebuild_worker].order == ORDER_BUILD &&
+          u[rebuild_worker].target == north_works, "a clear ruin receives a shell and a real builder");
+    b[north_works].build_progress = building_build_time(B_BARRACKS) - 1;
+    game_update(0, 0);
+    check(building_complete(north_works) && b[north_works].queue_count && !frontier_works[0].spare,
+          "the builder restores production and uses the only replacement");
+    destroy_building(north_works, SIDE);
+    int replacement = spawn_build(SIDE, B_BARRACKS, 196, 112, 0);
+    int friendly = spawn_unit(SIDE, U_MARINE, 200, 90);
+    check(replacement == north_works && friendly >= 0, "a player building can reuse the old works slot");
+    frontier_works_dispatch(replacement, friendly);
+    check(u[friendly].order == ORDER_IDLE && !frontier_works_alive(0),
+          "a recycled player building neither counts nor launches a raid");
+    destroy_building(south_works, SIDE);
+    press(0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 7,
+          "simultaneous shutdown awards the seventh victory");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_WORKS_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 6, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 7, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

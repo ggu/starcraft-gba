@@ -9586,11 +9586,16 @@ update_production(void)
 	spawn_y = b[i].y + 4;
 	if (spawn_x >= WORLD_W - 8)
 	    spawn_x = b[i].x - 20;
-	if (spawn_unit(b[i].owner, type, spawn_x, spawn_y) < 0) {
-	    toast(11);
-	    b[i].queue_progress = time - 1;
-	    continue;
-	}
+        int spawned = spawn_unit(b[i].owner, type, spawn_x, spawn_y);
+        if (spawned < 0) {
+            toast(11);
+            b[i].queue_progress = time - 1;
+            continue;
+        }
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected == FRONTIER_WORKS_MISSION)
+            frontier_works_dispatch(i, spawned);
+#endif
 	b[i].queue_head = (b[i].queue_head + 1) % 5;
 	b[i].queue_count--;
 	b[i].queue_progress = 0;
@@ -10677,7 +10682,8 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     /* Keep authored waves on their assigned objectives. */
     if (frontier_campaign_selected != FRONTIER_RELAY_MISSION &&
         frontier_campaign_selected != FRONTIER_SPLIT_MISSION &&
-        frontier_campaign_selected != FRONTIER_EVAC_MISSION)
+        frontier_campaign_selected != FRONTIER_EVAC_MISSION &&
+        frontier_campaign_selected != FRONTIER_WORKS_MISSION)
 #endif
         skirmish_update();
 #endif
@@ -13278,6 +13284,7 @@ game_render(void)
         if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION) frontier_expansion_draw();
         if (frontier_campaign_selected == FRONTIER_SPLIT_MISSION) frontier_split_draw();
         if (frontier_campaign_selected == FRONTIER_EVAC_MISSION) frontier_evac_draw();
+        if (frontier_campaign_selected == FRONTIER_WORKS_MISSION) frontier_works_draw();
 #endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);

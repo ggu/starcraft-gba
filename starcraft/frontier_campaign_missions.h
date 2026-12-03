@@ -19,7 +19,8 @@ frontier_campaign_mission(unsigned mission)
             {"FAR SIGNAL", "BUILD AND HOLD A DEPOT", 0, FRONTIER_ROVERS, 8, 5},
             {"EASTERN WORKS", "SUPPLY A SECOND BASE", 1, FRONTIER_ROVERS, 8, 3},
             {"TWO CROSSINGS", "HOLD NORTH AND SOUTH", 1, FRONTIER_ROVERS, 5, 3},
-            {"FURNACE LIFT", "EVACUATE THE SEALED CORE", 1, FRONTIER_BULWARK, 9, 3}
+            {"FURNACE LIFT", "EVACUATE THE SEALED CORE", 1, FRONTIER_BULWARK, 9, 3},
+            {"COLD FOUNDRIES", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 12, 2}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
@@ -27,7 +28,8 @@ frontier_campaign_mission(unsigned mission)
             {"KEEP THE FREQUENCY", "BUILD AND HOLD A DEPOT", 1, FRONTIER_BULWARK, 10, 5},
             {"NEW GROUND", "SUPPLY A SECOND BASE", 0, FRONTIER_BULWARK, 9, 3},
             {"DIVIDE THE WATCH", "HOLD NORTH AND SOUTH", 0, FRONTIER_BULWARK, 6, 2},
-            {"LAST LOAD OUT", "EVACUATE THE SEALED CORE", 1, FRONTIER_FOUNDRY, 10, 3}
+            {"LAST LOAD OUT", "EVACUATE THE SEALED CORE", 1, FRONTIER_FOUNDRY, 10, 3},
+            {"CUT THE SUPPLY", "SHUT DOWN BOTH WORKS", 1, FRONTIER_FOUNDRY, 12, 2}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
@@ -35,7 +37,8 @@ frontier_campaign_mission(unsigned mission)
             {"LAST LIGHT", "BUILD AND HOLD A DEPOT", 1, FRONTIER_FOUNDRY, 10, 3},
             {"THE EAST GATE", "SUPPLY A SECOND BASE", 1, FRONTIER_FOUNDRY, 9, 2},
             {"TWIN SENTINELS", "HOLD NORTH AND SOUTH", 1, FRONTIER_FOUNDRY, 5, 3},
-            {"LIFT SIGNAL", "EVACUATE THE SEALED CORE", 1, FRONTIER_ROVERS, 9, 4}
+            {"LIFT SIGNAL", "EVACUATE THE SEALED CORE", 1, FRONTIER_ROVERS, 9, 4},
+            {"SILENCE THE WORKS", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 11, 3}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -79,7 +82,15 @@ enum {
     FRONTIER_EVAC_CORE_RADIUS = 10,
     FRONTIER_EVAC_LIFT_RADIUS = 18,
     FRONTIER_EVAC_GUARD_RADIUS = 48,
-    FRONTIER_EVAC_DEADLINE = 75 * 30
+    FRONTIER_EVAC_DEADLINE = 75 * 30,
+    FRONTIER_WORKS_MISSION = 6,
+    FRONTIER_WORKS_X = 416,
+    FRONTIER_WORKS_HULL = 520,
+    FRONTIER_WORKS_NORTH = 104,
+    FRONTIER_WORKS_SOUTH = 300,
+    FRONTIER_WORKS_REBUILD_DELAY = 9 * 30,
+    FRONTIER_WORKS_REBUILD_WORK = 12 * 30,
+    FRONTIER_WORKS_DEADLINE = 110 * 30
 };
 
 /* The relay uses an ordinary paid supply depot. The mission tracks when it
@@ -374,12 +385,142 @@ frontier_evac_draw(void)
     gfx_num(105, 17, (ticks + 29) / 30, C_WHITE);
 }
 
+typedef struct {
+    int building, rebuild_tick, spare;
+} FrontierWorks;
+
+static FrontierWorks frontier_works[2];
+static const int frontier_works_y[2] = {FRONTIER_WORKS_NORTH, FRONTIER_WORKS_SOUTH};
+
+static int
+frontier_works_alive(int lane)
+{
+    int index = frontier_works[lane].building;
+    return index >= 0 && b[index].alive && b[index].owner == ENEMY &&
+        b[index].type == B_BARRACKS && b[index].x == FRONTIER_WORKS_X &&
+        b[index].y == frontier_works_y[lane];
+}
+
+static void
+frontier_works_supply(int slot, int progress)
+{
+    if (!building_complete(slot) || b[slot].queue_count) return;
+    b[slot].queue_head = 0;
+    b[slot].queue[0] = U_MARINE;
+    b[slot].queue_count = 1;
+    b[slot].queue_progress = progress;
+}
+
+static void
+frontier_works_dispatch(int producer, int fighter)
+{
+    if (!(producer == frontier_works[0].building && frontier_works_alive(0)) &&
+        !(producer == frontier_works[1].building && frontier_works_alive(1))) return;
+    u[fighter].order = ORDER_ATTACK_MOVE;
+    u[fighter].tx = 160;
+    u[fighter].ty = 160;
+}
+
+static void
+frontier_works_spawn(const FrontierCampaignMission *setup)
+{
+    cx = 304;
+    cy = 182;
+    for (int lane = 0; lane < 2; ++lane) {
+        int y = frontier_works_y[lane];
+        int slot = spawn_build(ENEMY, B_BARRACKS, FRONTIER_WORKS_X, y, 0);
+        frontier_works[lane] = (FrontierWorks){slot, 0, 1};
+        if (slot >= 0) b[slot].hp = b[slot].maxhp = FRONTIER_WORKS_HULL;
+        frontier_works_supply(slot, unit_build_time(U_MARINE) - (100 + lane * 60));
+        for (int i = 0; i < setup->guards; ++i)
+            spawn_unit(ENEMY, U_MARINE, 390 + 12 * (i % 2), y - 12 + i * 12);
+    }
+    for (int i = 0; i < setup->fighters; ++i)
+        spawn_unit(SIDE, U_MARINE, 318 + i % 4 * 12, 166 + i / 4 * 14);
+    for (int i = 0; i < 3; ++i) {
+        spawn_unit(SIDE, U_MARINE, 184 + i * 12, 126);
+        spawn_unit(SIDE, U_MARINE, 160 + i * 12, 212);
+    }
+}
+
+static void
+frontier_works_rebuild(int lane)
+{
+    FrontierWorks *site = &frontier_works[lane];
+    int x = FRONTIER_WORKS_X;
+    int y = frontier_works_y[lane];
+    if (find_build_slot() < 0 || !can_place(B_BARRACKS, x, y)) return;
+    int builder = spawn_unit(ENEMY, U_SCV, x + 28, y);
+    if (builder < 0) return;
+
+    /* The replacement shell is prefabricated. A living engineer must finish
+     * it through the ordinary construction order before it trains troops. */
+    int slot = spawn_build(ENEMY, B_BARRACKS, x, y, 1);
+    site->building = slot;
+    site->spare = 0;
+    b[slot].maxhp = FRONTIER_WORKS_HULL;
+    b[slot].build_progress = building_build_time(B_BARRACKS) - FRONTIER_WORKS_REBUILD_WORK;
+    u[builder].order = ORDER_BUILD;
+    u[builder].target = slot;
+    u[builder].tx = x;
+    u[builder].ty = y;
+}
+
+static void
+frontier_works_check(void)
+{
+    if (frame > FRONTIER_WORKS_DEADLINE) {
+        lost = 1;
+        return;
+    }
+    int north = frontier_works_alive(0);
+    int south = frontier_works_alive(1);
+    if (!north && !south) {
+        won = 1;
+        return;
+    }
+    for (int lane = 0; lane < 2; ++lane) {
+        FrontierWorks *site = &frontier_works[lane];
+        if (lane ? south : north) {
+            frontier_works_supply(site->building, 0);
+        } else if (site->spare) {
+            if (!site->rebuild_tick) site->rebuild_tick = frame + FRONTIER_WORKS_REBUILD_DELAY;
+            if (frame >= site->rebuild_tick) frontier_works_rebuild(lane);
+        }
+    }
+}
+
+static void
+frontier_works_draw(void)
+{
+    for (int lane = 0; lane < 2; ++lane) {
+        int alive = frontier_works_alive(lane);
+        int x = FRONTIER_WORKS_X - camx;
+        int y = 12 + frontier_works_y[lane] - camy;
+        if (x >= -18 && x < 258 && y >= -6 && y < 138)
+            gfx_frame(x - 18, y - 18, 37, 37, alive ? C_CYAN : C_GREEN);
+    }
+    gfx_rect(4, 15, 214, 12, C_PANEL);
+    for (int lane = 0; lane < 2; ++lane) {
+        int alive = frontier_works_alive(lane);
+        const char *status = alive ? (building_complete(frontier_works[lane].building) ? "ON" : "BUILD")
+                                   : (frontier_works[lane].spare ? "REBUILD" : "OFF");
+        int color = alive ? C_WHITE : C_GREEN;
+        gfx_text(8 + lane * 83, 17, lane ? "S" : "N", C_CYAN);
+        gfx_text(20 + lane * 83, 17, status, color);
+    }
+    int ticks = limit(FRONTIER_WORKS_DEADLINE - frame, 0, FRONTIER_WORKS_DEADLINE);
+    gfx_num(181, 17, (ticks + 29) / 30, C_WHITE);
+}
+
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (mission == FRONTIER_EVAC_MISSION) {
+    if (mission == FRONTIER_WORKS_MISSION) {
+        frontier_works_spawn(setup);
+    } else if (mission == FRONTIER_EVAC_MISSION) {
         frontier_evac_spawn(setup);
     } else if (mission == FRONTIER_SPLIT_MISSION) {
         frontier_split_spawn(setup);
@@ -422,7 +563,9 @@ frontier_campaign_check(int mission)
         lost = 1;
         return;
     }
-    if (mission == FRONTIER_EVAC_MISSION) {
+    if (mission == FRONTIER_WORKS_MISSION) {
+        frontier_works_check();
+    } else if (mission == FRONTIER_EVAC_MISSION) {
         frontier_evac_check();
     } else if (mission == FRONTIER_SPLIT_MISSION) {
         frontier_split_check(setup);
