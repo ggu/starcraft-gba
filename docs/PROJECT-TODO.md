@@ -20,6 +20,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 
+- **Frontier routes around obstacles.** A bounded 16-step detour proves
+  additional exact shortest paths. Transit Yard late updates drop from
+  186 to 36 and Stone Gardens free-for-all drops from 35 to zero.
+  Characterize the remaining seven-VBlank Transit Yard stalls and test
+  on physical hardware. [Replay measurements and correctness proof](audits/2026-12-03-frontier-bounded-detours.md)
+
+
 - **Frontier long-distance movement.** The bit-span certificate cuts
   Stone Gardens Team's late updates from 341 to 5 and Transit Yard's
   from 323 to 186, with the same victory ticks. Attacks that require

@@ -162,5 +162,8 @@ static int GBA_HOT frontier_route_span_step(int col, int row, int goal_col, int 
     if (incoming & (UINT64_C(1) << col)) return col + (row - toward_start_row) * 256;
     return -1;
 }
+#ifdef SC_FRONTIER_ROUTE_DETOUR
+#include "frontier_route_detour.h"
+#endif
 #endif
 #endif
