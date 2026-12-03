@@ -80,10 +80,55 @@ static void check_ties_and_edges(void)
     assert(target_lists_valid && frontier_target_grid_active);
 }
 
+static void check_snapshot_reuse(void)
+{
+    memset(u, 0, sizeof u);
+    memset(b, 0, sizeof b);
+    memset(visible, 1, sizeof visible);
+    skirmish_bots = 3;
+    frontier_cpu_team = 0;
+    sc64_ai_init(&skirmish_ai[0], ENEMY, ENEMY, 100, 0, 0, 20);
+    u[0].alive = 1;
+    u[0].owner = RESCUABLE;
+    u[0].x = 48;
+    u[0].y = 48;
+    prepare_lists();
+    assert(nearest_enemy(48, 48, ENEMY, 16) == 0);
+    u32 previous = frontier_target_generation;
+    target_lists_valid = 0;
+    u[0].x = 49;
+    prepare_lists();
+    assert(frontier_target_generation == previous);
+    frontier_target_cross(&u[0], 65, 48);
+    u[0].x = 65;
+    assert(frontier_target_generation != previous);
+    previous = frontier_target_generation;
+    target_lists_valid = 0;
+    prepare_lists();
+    assert(frontier_target_generation == previous);
+    sc64_ai_set_relation(&skirmish_ai[0], RESCUABLE, SC64_AI_REL_ALLY);
+    prepare_lists();
+    assert(frontier_target_generation != previous);
+    assert(nearest_enemy(65, 48, ENEMY, 16) == -1);
+    previous = frontier_target_generation;
+    u[0].alive = 0;
+    prepare_lists();
+    assert(frontier_target_generation != previous);
+    previous = frontier_target_generation;
+    b[0].alive = 1;
+    b[0].owner = SIDE;
+    b[0].x = 64;
+    b[0].y = 48;
+    prepare_lists();
+    assert(frontier_target_generation != previous);
+    assert(nearest_enemy(65, 48, ENEMY, 16) == MAX_UNITS);
+}
+
 int main(void)
 {
     static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
     check_ties_and_edges();
+    check_snapshot_reuse();
     for (unsigned fixture = 0; fixture < 256; ++fixture) {
         frontier_cpu_team = fixture & 1u;
         for (int i = 0; i < MAX_UNITS; ++i) {

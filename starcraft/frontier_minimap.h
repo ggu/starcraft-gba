@@ -23,11 +23,15 @@ static inline u32 frontier_minimap_order(u32 pixels)
 #endif
 }
 
-static void GBA_HOT __attribute__((noinline))
-frontier_minimap_draw_terrain(int x, int y)
+static u32 frontier_minimap_raster[24 * 6];
+
+static void
+#ifdef SC_FRONTIER_FACTION
+GBA_HOT
+#endif
+__attribute__((noinline)) frontier_minimap_gather(void)
 {
-    static u32 raster[24 * 6];
-    u32 *dst = raster;
+    u32 *dst = frontier_minimap_raster;
     for (int row = 0; row < 24; ++row) {
         int base = frontier_minimap_sample[row] * MAP_COLS;
         /* The second set of twelve center samples repeats 32 cells later. */
@@ -46,11 +50,31 @@ frontier_minimap_draw_terrain(int x, int y)
                      frontier_minimap_color(base + 30) << 24);
         }
     }
+}
+
+#if defined(SC_ORIGINAL_SKIRMISH) || defined(SC_FRONTIER_FACTION)
+static inline int frontier_minimap_raster_dot(int x, int y, u8 color)
+{
+    unsigned col = (unsigned)x - 197u, row = (unsigned)y - 129u;
+    if (col >= 24 || row >= 24) return 0;
+    ((u8 *)frontier_minimap_raster)[24 * row + col] = color;
+    return 1;
+}
+#endif
+
+static inline void frontier_minimap_transfer(int x, int y)
+{
 #ifdef SC_FRONTIER_FACTION
     if (x == 197 && y == 129) {
-        gfx_frontier_minimap_blit(raster);
+        gfx_frontier_minimap_blit(frontier_minimap_raster);
         return;
     }
 #endif
-    gfx_blit_opaque(x, y, 24, 24, (const u8 *)raster);
+    gfx_blit_opaque(x, y, 24, 24, (const u8 *)frontier_minimap_raster);
+}
+
+static inline void frontier_minimap_draw_terrain(int x, int y)
+{
+    frontier_minimap_gather();
+    frontier_minimap_transfer(x, y);
 }

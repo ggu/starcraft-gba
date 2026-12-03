@@ -625,7 +625,7 @@ void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
 #ifdef SC_FRONTIER_FACTION
 /* Fixed 24x24 minimap at an odd x origin. Preserve the two neighboring
  * pixels and transfer the six interior words without an inner loop. */
-HOT void gfx_frontier_minimap_blit(const u32 *in)
+void gfx_frontier_minimap_blit(const u32 *in)
 {
 #ifdef GBA_SCENE_CLIP
     if (gfx_clip_top > 129 || gfx_clip_bottom < 153) {

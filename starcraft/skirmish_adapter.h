@@ -104,6 +104,44 @@ skirmish_hostile(int a, int other)
     return sc64_ai_hostile(&skirmish_ai[bot], &target);
 }
 
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Membership, type and positions stay fixed through the planning pulse.
+ * Read mutable worker orders and building/queue records when needed. */
+typedef struct {
+    u8 head[5], next[MAX_UNITS];
+    int army[5], x[5], y[5];
+} FrontierAiUnits;
+static const FrontierAiUnits *frontier_ai_units;
+
+static void
+frontier_ai_collect_units(FrontierAiUnits *units)
+{
+    memset(units->head, MAX_UNITS, sizeof(units->head));
+    memset(units->army, 0, sizeof(units->army));
+    memset(units->x, 0, sizeof(units->x));
+    memset(units->y, 0, sizeof(units->y));
+    for (int slot = MAX_UNITS - 1; slot >= 0; --slot) {
+        const Unit *actor = &u[slot];
+        unsigned owner = (unsigned)actor->owner;
+        if (!actor->alive || owner >= 5) continue;
+        units->next[slot] = units->head[owner];
+        units->head[owner] = (u8)slot;
+        if (actor->type != U_SCV && actor->type != U_MEDIC) {
+            ++units->army[owner];
+            units->x[owner] += actor->x;
+            units->y[owner] += actor->y;
+        }
+    }
+}
+
+#define SKIRMISH_PLANNER_SLOTS(slot, owner) \
+    for ((slot) = frontier_ai_units ? frontier_ai_units->head[(owner)] : 0; \
+         (slot) < MAX_UNITS; \
+         (slot) = frontier_ai_units ? frontier_ai_units->next[(slot)] : (slot) + 1)
+#else
+#define SKIRMISH_PLANNER_SLOTS(slot, owner) for ((slot) = 0; (slot) < MAX_UNITS; ++(slot))
+#endif
+
 static int
 skirmish_owner_alive(int owner)
 {
@@ -192,7 +230,7 @@ owner_issue_order(int owner, int order, int x, int y)
 {
     int i, tx, ty;
     if (skirmish_bot_index(owner) < 0) return;
-    for (i = 0; i < MAX_UNITS; ++i) {
+    SKIRMISH_PLANNER_SLOTS(i, owner) {
         if (!u[i].alive || u[i].owner != owner || u[i].type == U_SCV || u[i].type == U_MEDIC)
             continue;
         tx = x;
@@ -211,7 +249,7 @@ static int
 skirmish_find_worker(int owner, int x, int y)
 {
     int i, best = -1, best_d = 0x7fffffff, d;
-    for (i = 0; i < MAX_UNITS; ++i) {
+    SKIRMISH_PLANNER_SLOTS(i, owner) {
         if (!u[i].alive || u[i].owner != owner || u[i].type != U_SCV) continue;
         if (u[i].order == ORDER_BUILD) continue;
         d = dist2(x, y, u[i].x, u[i].y);
@@ -237,7 +275,7 @@ skirmish_barracks_site(int owner, int *x, int *y)
 }
 
 static int
-skirmish_target_point(int owner, int *x, int *y)
+skirmish_find_target_point(int owner, int *x, int *y)
 {
     int i, best = 0x7fffffff, d, sx, sy, found = 0;
     int base = skirmish_base_index(owner);
@@ -252,7 +290,7 @@ skirmish_target_point(int owner, int *x, int *y)
     }
     sx = skirmish_base_x[base];
     sy = skirmish_base_y[base];
-    for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].owner == owner) {
+    SKIRMISH_PLANNER_SLOTS(i, owner) if (u[i].alive && u[i].owner == owner) {
         d = dist2(sx, sy, u[i].x, u[i].y);
         if (d < best) { best = d; *x = u[i].x; *y = u[i].y; found = 1; }
     }
@@ -261,6 +299,38 @@ skirmish_target_point(int owner, int *x, int *y)
         if (d < best) { best = d; *x = b[i].x; *y = b[i].y; found = 1; }
     }
     return found;
+}
+
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Orders and queues cannot move actors during a planning pulse. An accepted
+ * construction is the only new target and invalidates that owner's entry. */
+typedef struct {
+    int x[5], y[5];
+    unsigned known, found;
+} FrontierAiTargetPoints;
+static FrontierAiTargetPoints *frontier_ai_target_points;
+#endif
+
+static int
+skirmish_target_point(int owner, int *x, int *y)
+{
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_ai_target_points && (unsigned)owner < 5) {
+        unsigned bit = 1u << (unsigned)owner;
+        if (!(frontier_ai_target_points->known & bit)) {
+            frontier_ai_target_points->known |= bit;
+            frontier_ai_target_points->found &= ~bit;
+            if (skirmish_find_target_point(owner, &frontier_ai_target_points->x[owner],
+                                          &frontier_ai_target_points->y[owner]))
+                frontier_ai_target_points->found |= bit;
+        }
+        if (!(frontier_ai_target_points->found & bit)) return 0;
+        *x = frontier_ai_target_points->x[owner];
+        *y = frontier_ai_target_points->y[owner];
+        return 1;
+    }
+#endif
+    return skirmish_find_target_point(owner, x, y);
 }
 
 static void
@@ -274,7 +344,7 @@ skirmish_sync_ai(int index)
     ai->has_townhall = 0;
     ai->barracks = 0;
     ai->queued_buildings = 0;
-    for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].owner == owner) {
+    SKIRMISH_PLANNER_SLOTS(i, owner) if (u[i].alive && u[i].owner == owner) {
         ai->active = 1;
         used += unit_supply(u[i].type);
         if (u[i].type == U_SCV) {
@@ -325,6 +395,13 @@ skirmish_make_world(int index, Sc64AiWorld *world)
 {
     int i, owner, self = skirmish_owner_ids[index];
     int sx = 0, sy = 0, army_count = 0, cc;
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_ai_units) {
+        sx = frontier_ai_units->x[self];
+        sy = frontier_ai_units->y[self];
+        army_count = frontier_ai_units->army[self];
+    } else
+#endif
     for (i = 0; i < MAX_UNITS; ++i)
         if (u[i].alive && u[i].owner == self && u[i].type != U_SCV && u[i].type != U_MEDIC) {
             sx += u[i].x;
@@ -352,6 +429,10 @@ skirmish_make_world(int index, Sc64AiWorld *world)
         if (!skirmish_hostile(skirmish_owner_ids[index], owner) ||
             !skirmish_target_point(owner, &x, &y))
             continue;
+#ifdef SC_ORIGINAL_SKIRMISH
+        if (frontier_ai_units) army = frontier_ai_units->army[owner];
+        else
+#endif
         for (j = 0; j < MAX_UNITS; ++j)
             if (u[j].alive && u[j].owner == owner && u[j].type != U_SCV && u[j].type != U_MEDIC) ++army;
         world->targets[world->count].player = (unsigned char)owner;
@@ -372,7 +453,7 @@ skirmish_execute_intent(int index, const Sc64AiIntent *intent)
     if (intent->kind == SC64_AI_INTENT_MINE) {
         int accepted = 1, i, seen_gas = 0;
         if ((int)intent->amount + intent->workers_gas != ai->workers) return;
-        for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].owner == owner && u[i].type == U_SCV) {
+        SKIRMISH_PLANNER_SLOTS(i, owner) if (u[i].alive && u[i].owner == owner && u[i].type == U_SCV) {
             if (seen_gas < intent->workers_gas) {
                 int refinery = -1, j;
                 for (j = 0; j < MAX_BUILDINGS; ++j)
@@ -389,8 +470,13 @@ skirmish_execute_intent(int index, const Sc64AiIntent *intent)
         int x, y, worker;
         if (!skirmish_barracks_site(owner, &x, &y)) return;
         worker = skirmish_find_worker(owner, x, y);
-        if (worker >= 0 && owner_start_build(owner, worker, B_BARRACKS, x, y))
+        if (worker >= 0 && owner_start_build(owner, worker, B_BARRACKS, x, y)) {
+#ifdef SC_ORIGINAL_SKIRMISH
+            if (frontier_ai_target_points)
+                frontier_ai_target_points->known &= ~(1u << (unsigned)owner);
+#endif
             sc64_ai_commit(ai, intent);
+        }
     } else if (intent->kind == SC64_AI_INTENT_TRAIN) {
         int building = owner_command_center(owner), type = U_SCV;
         if (intent->type == SC64_AI_TRAIN_SOLDIER || intent->type == SC64_AI_TRAIN_HEAVY) {
@@ -525,7 +611,8 @@ skirmish_recover_idle_miners(int owner)
 {
     int depot = owner_command_center(owner);
     if (depot < 0) return;
-    for (int slot = 0; slot < MAX_UNITS; ++slot) {
+    int slot;
+    SKIRMISH_PLANNER_SLOTS(slot, owner) {
         Unit *worker = &u[slot];
         if (!worker->alive || worker->owner != owner || worker->type != U_SCV ||
             worker->order != ORDER_IDLE) continue;
@@ -544,6 +631,14 @@ skirmish_update(void)
 {
     int i;
     if (frame % 60) return;
+#ifdef SC_ORIGINAL_SKIRMISH
+    FrontierAiUnits units;
+    frontier_ai_collect_units(&units);
+    frontier_ai_units = &units;
+    FrontierAiTargetPoints points;
+    points.known = points.found = 0;
+    frontier_ai_target_points = &points;
+#endif
     for (i = 0; i < skirmish_bots; ++i) {
         Sc64AiWorld world;
         Sc64AiIntent intents[SC64_AI_MAX_INTENTS];
@@ -570,6 +665,10 @@ skirmish_update(void)
 #endif
         for (j = 0; j < count; ++j) skirmish_execute_intent(i, &intents[j]);
     }
+#ifdef SC_ORIGINAL_SKIRMISH
+    frontier_ai_target_points = 0;
+    frontier_ai_units = 0;
+#endif
 }
 
 static void
@@ -581,5 +680,7 @@ skirmish_outcome(void)
         if (skirmish_hostile(SIDE, owner) && skirmish_owner_alive(owner)) found_enemy = 1;
     if (!found_enemy) won = 1;
 }
+
+#undef SKIRMISH_PLANNER_SLOTS
 
 #endif /* SC64_SKIRMISH_ADAPTER_H */

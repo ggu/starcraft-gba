@@ -1,6 +1,70 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Match rules include the live AI relation overrides, which saved games
+ * can restore independently of the team setup. */
+static u32 frontier_target_side_rules;
+static u32 frontier_target_ai_rules[3];
+
+static inline u32 frontier_target_ai_rule(int i)
+{
+    const Sc64AiState *ai = &skirmish_ai[i];
+    u32 rule = (ai->active != 0) | (u32)(ai->player < 5 ? ai->player : 7) << 1 |
+               (u32)(ai->team < 5 ? ai->team : 7) << 4;
+    for (int j = 0; j < 5; ++j) {
+        unsigned relation = ai->relation[j];
+        if (relation == SC64_AI_REL_HOSTILE) rule |= 1u << (7 + 2 * j);
+        if (relation == SC64_AI_REL_ALLY || relation == SC64_AI_REL_NEUTRAL)
+            rule |= 2u << (7 + 2 * j);
+    }
+    return rule;
+}
+
+static inline u32 frontier_target_side_rule(void)
+{
+    u32 rule = (u32)limit(skirmish_bots, 0, 3);
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_cpu_team) rule |= 0x100u;
+#endif
+    return rule;
+}
+
+static void __attribute__((noinline))
+frontier_target_remember_rules(void)
+{
+    frontier_target_side_rules = frontier_target_side_rule();
+    for (int i = 0; i < 3; ++i) frontier_target_ai_rules[i] = frontier_target_ai_rule(i);
+}
+
+static int __attribute__((noinline))
+frontier_target_membership_same(void)
+{
+    if (frontier_target_side_rule() != frontier_target_side_rules) return 0;
+    for (int i = 0; i < 3; ++i)
+        if (frontier_target_ai_rule(i) != frontier_target_ai_rules[i]) return 0;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        unsigned key = 0;
+        if (q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key != frontier_target_keys[i]) return 0;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        unsigned key = 0;
+        if (q->alive) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key != frontier_target_keys[MAX_UNITS + i]) return 0;
+    }
+    return 1;
+}
+
 static void GBA_HOT __attribute__((noinline))
-frontier_target_grid_begin(void)
+frontier_target_grid_rebuild(void)
 {
     frontier_target_grid_active = 0;
     frontier_target_invalidate_rects();
@@ -51,6 +115,28 @@ frontier_target_grid_begin(void)
         }
     }
     frontier_target_grid_active = 1;
+}
+
+static void __attribute__((noinline))
+frontier_target_grid_begin(void)
+{
+    if (frontier_target_grid_active && frontier_target_membership_same()) {
+        target_lists_valid = 1;
+        return;
+    }
+    frontier_target_grid_rebuild();
+    if (!frontier_target_grid_active) return;
+    frontier_target_remember_rules();
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        frontier_target_keys[i] = q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)
+            ? frontier_target_key(q->owner, (unsigned)q->x, (unsigned)q->y) : 0;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        frontier_target_keys[MAX_UNITS + i] = q->alive
+            ? frontier_target_key(q->owner, (unsigned)q->x, (unsigned)q->y) : 0;
+    }
 }
 
 /* The multiplier maps each one-bit word to a distinct five-bit index. */
