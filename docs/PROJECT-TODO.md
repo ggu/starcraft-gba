@@ -19,11 +19,19 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier crowded battles.** Share one collision scan across eight
+  steering headings and draw unit bodies and health bars with packed
+  Mode 4 writes. The two crowded Stone Gardens Team tapes go from 74
+  and 27 late updates to zero. Both wins use Bulwark, including one
+  against two allied Foundry armies. Measure physical GBA SP pacing and
+  profile new lineups with a full unit roster.
+  [Crowded battle measurements](audits/2026-12-03-frontier-crowded-battles.md)
+
 - **Frontier mixed-team coverage.** Every human faction wins on both
   maps against all three allied CPU factions. The replay tool reports
   individual VBlank intervals and catches restarts throughout a match.
-  Profile the 74 three-VBlank updates in the Stone Gardens Bulwark
-  match next and measure physical GBA SP pacing.
+  The crowded-battle checks above track the Stone Gardens Bulwark
+  pacing follow-up.
   [Replay cases and pacing](audits/2026-12-03-frontier-mixed-lineups.md)
 
 - **Frontier fast RAM.** Discard six unused graphics routines at link
@@ -114,9 +122,9 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 
 - **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
-  won all 20 recorded normal-input skirmishes in mGBA. Setup and terminal
+  won all 21 recorded normal-input skirmishes in mGBA. Setup and terminal
   game tick matched across cartridges. The matches span both original
-  maps, one to three independent CPUs and ten team cases. The mixed
+  maps, one to three independent CPUs and eleven team cases. The mixed
   teams contain Foundry, Rovers, and Bulwark. Physical GBA SP timing
   remains open.
   [Frontier build and replay instructions](../README.md)

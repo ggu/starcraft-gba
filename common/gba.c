@@ -17,7 +17,7 @@ static u32 gba_host_elapsed_ms;
 #endif
 #ifdef GBA_HOST
 #include <stdio.h>
-static u16 host_fb[2][19200];
+_Alignas(u32) static u16 host_fb[2][19200];
 u8 gba_vram_scratch[GBA_VRAM_SCRATCH_BYTES] __attribute__((aligned(4)));
 static u8 host_save[32768];
 /* A fresh emulated cartridge has erased SRAM. Initialize once at process
@@ -1092,9 +1092,9 @@ void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *src,
   }
  }
 }
-#ifdef SC64_UNIT_WORD_SPRITES
-/* Phase-aligned four-pixel raster used only for generated unit frames.
- * The sidecar's transparent lanes are already zero-padded at frame edges. */
+#if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
+/* Phase-aligned four-pixel raster for prepacked unit frames.
+ * Transparent lanes are zero-padded at frame edges. */
 HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  if(!frame||!frame->width||!frame->height||frame->width>256||
     frame->height>256||x>=240||x<=-(int)frame->width||
@@ -1125,8 +1125,9 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
 #ifndef GBA_HOST
  unsigned count=(unsigned)(last-first)>>2;
 #endif
+ typedef u32 __attribute__((may_alias)) word;
  for(int dy=top;dy<bottom;dy++) {
-  volatile u32 *dst=(volatile u32 *)dst_row;
+  volatile word *dst=(volatile word *)dst_row;
   const u32 *src=(const u32 *)src_row;
 #ifndef GBA_HOST
   /* Each packed word is followed by its opacity mask in ROM. Load the
@@ -1412,6 +1413,39 @@ HOT void gfx_frontier_unit_ring(int x, int y, u8 color)
         frontier_ring_pair(mid + sign * 240, x + 3, pair);
         frontier_ring_cap(mid + sign * 360, x - 2, pair);
     }
+}
+#endif
+
+#ifdef SC_FRONTIER_PACKED_ACTORS
+#include "frontier_vital_words.h"
+/* The caller admits only fully visible 13-by-4 unit bars. A black
+ * border uses the same opaque footprint as the two packed shade rows. */
+HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
+{
+    unsigned phase = (unsigned)x & 3u;
+    unsigned offset = phase * 8;
+    u32 keep_left = (1u << offset) - 1u;
+    u32 keep_right = phase == 3 ? 0 : UINT32_MAX << (8 + offset);
+    typedef u32 __attribute__((may_alias)) word;
+    volatile word *dst = (volatile word *)(pixels + y * 120 + (x & ~3) / 2);
+    const u32 (*rows)[4][4] = frontier_vital_words[band][fill];
+    dst[0] &= keep_left;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] &= keep_right;
+    for (unsigned row = 0; row < 2; ++row) {
+        dst += 60;
+        const u32 *words = rows[row][phase];
+        dst[0] = (dst[0] & keep_left) | words[0];
+        dst[1] = words[1];
+        dst[2] = words[2];
+        dst[3] = (dst[3] & keep_right) | words[3];
+    }
+    dst += 60;
+    dst[0] &= keep_left;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] &= keep_right;
 }
 #endif
 
