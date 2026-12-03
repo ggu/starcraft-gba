@@ -237,14 +237,21 @@ skirmish_barracks_site(int owner, int *x, int *y)
 }
 
 static int
-skirmish_target_point(int owner, int *x, int *y, int *distance)
+skirmish_target_point(int owner, int *x, int *y)
 {
     int i, best = 0x7fffffff, d, sx, sy, found = 0;
     int base = skirmish_base_index(owner);
     int cc = owner_command_center(owner);
     if (base < 0) return 0;
-    sx = cc >= 0 ? b[cc].x : skirmish_base_x[base];
-    sy = cc >= 0 ? b[cc].y : skirmish_base_y[base];
+    /* The completed command center is an owned building at the origin
+     * of the search, so no other actor can improve its distance. */
+    if (cc >= 0) {
+        *x = b[cc].x;
+        *y = b[cc].y;
+        return 1;
+    }
+    sx = skirmish_base_x[base];
+    sy = skirmish_base_y[base];
     for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].owner == owner) {
         d = dist2(sx, sy, u[i].x, u[i].y);
         if (d < best) { best = d; *x = u[i].x; *y = u[i].y; found = 1; }
@@ -253,7 +260,6 @@ skirmish_target_point(int owner, int *x, int *y, int *distance)
         d = dist2(sx, sy, b[i].x, b[i].y);
         if (d < best) { best = d; *x = b[i].x; *y = b[i].y; found = 1; }
     }
-    if (found && distance) *distance = FAST_ABS(*x - sx) / 16 + FAST_ABS(*y - sy) / 16;
     return found;
 }
 
@@ -262,20 +268,28 @@ skirmish_sync_ai(int index)
 {
     Sc64AiState *ai = &skirmish_ai[index];
     int owner = skirmish_owner_ids[index], i, q, army = 0, workers = 0;
-    int queued_workers = 0, queued_army = 0, mining = 0, gas_workers = 0;
-    ai->active = skirmish_owner_alive(owner);
-    ai->has_townhall = owner_command_center(owner) >= 0;
-    ai->supply_cap = owner_supply_cap(owner);
+    int queued_workers = 0, queued_army = 0, gas_workers = 0;
+    int used = 0, cap = 0;
+    ai->active = 0;
+    ai->has_townhall = 0;
     ai->barracks = 0;
     ai->queued_buildings = 0;
     for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].owner == owner) {
+        ai->active = 1;
+        used += unit_supply(u[i].type);
         if (u[i].type == U_SCV) {
             ++workers;
             if (u[i].order == ORDER_GAS) ++gas_workers;
-            else if (u[i].order == ORDER_MINE) ++mining;
         } else if (u[i].type != U_MEDIC) ++army;
     }
     for (i = 0; i < MAX_BUILDINGS; ++i) if (b[i].alive && b[i].owner == owner) {
+        ai->active = 1;
+        if (!b[i].under_construction) {
+            if (b[i].type == B_COMMAND) {
+                ai->has_townhall = 1;
+                cap += 20;
+            } else if (b[i].type == B_DEPOT) cap += 16;
+        }
         if (b[i].type == B_BARRACKS) {
             if (!b[i].under_construction) ai->barracks = 1;
             else ++ai->queued_buildings;
@@ -288,10 +302,11 @@ skirmish_sync_ai(int index)
     }
     ai->workers = workers;
     ai->army = army;
-    ai->supply_used = skirmish_unit_supply_for_owner(owner);
+    ai->supply_used = used;
+    ai->supply_cap = sc64_supply_limit(cap);
     ai->queued_workers = queued_workers;
     ai->queued_army = queued_army;
-    ai->workers_mining = mining + (workers - mining - gas_workers);
+    ai->workers_mining = workers - gas_workers;
     ai->workers_gas = gas_workers;
 #ifdef SC_FRONTIER_FACTION
     const FrontierFactionProfile *faction = frontier_owner_profile(owner);
@@ -334,11 +349,11 @@ skirmish_make_world(int index, Sc64AiWorld *world)
         int x = 0, y = 0, army = 0, j;
         if (i != SIDE && i != ENEMY && i != RESCUABLE && i != 4) continue;
         owner = i;
-        if (!skirmish_hostile(skirmish_owner_ids[index], owner) || !skirmish_owner_alive(owner))
+        if (!skirmish_hostile(skirmish_owner_ids[index], owner) ||
+            !skirmish_target_point(owner, &x, &y))
             continue;
         for (j = 0; j < MAX_UNITS; ++j)
             if (u[j].alive && u[j].owner == owner && u[j].type != U_SCV && u[j].type != U_MEDIC) ++army;
-        if (!skirmish_target_point(owner, &x, &y, 0)) continue;
         world->targets[world->count].player = (unsigned char)owner;
         world->targets[world->count].team = skirmish_team_for_owner(owner);
         world->targets[world->count].alive = 1;
@@ -387,8 +402,8 @@ skirmish_execute_intent(int index, const Sc64AiIntent *intent)
         if (building >= 0 && owner_queue_unit(owner, building, type))
             sc64_ai_commit(ai, intent);
     } else if (intent->kind == SC64_AI_INTENT_ATTACK) {
-        int x, y, distance;
-        if (skirmish_target_point(intent->target_player, &x, &y, &distance))
+        int x, y;
+        if (skirmish_target_point(intent->target_player, &x, &y))
             owner_issue_order(owner, ORDER_ATTACK_MOVE, x, y);
     }
 }
@@ -538,7 +553,12 @@ skirmish_update(void)
 #endif
         skirmish_sync_ai(i);
         if (!skirmish_ai[i].active) continue;
-        skirmish_make_world(i, &world);
+        /* The planner only consults targets once its army meets the
+         * attack threshold, including units that are still in production. */
+        if (skirmish_ai[i].army + skirmish_ai[i].queued_army >= skirmish_ai[i].attack_threshold)
+            skirmish_make_world(i, &world);
+        else
+            world.count = 0;
 #ifdef SC_ORIGINAL_SKIRMISH
         /* The authored starts are NW (human), SE, NE, SW. If all four
          * sides remain, prefer the next clockwise corner on exact ties. */

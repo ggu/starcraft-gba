@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier combat pacing.** Faster targeting, planner scans, point
+  routing and selection drawing remove the final 31 late updates in
+  the two mixed-team tapes. All 118,463 gameplay updates across six
+  stress runs present within two VBlanks. Continue with different
+  human factions in the mixed-team matches and measure a GBA SP.
+  [Exact paths and timing](audits/2026-12-03-frontier-dense-orders.md)
+
 - **Frontier mixed-team performance.** The opaque terrain pass and
   command-band reuse cut late updates from 416 to 24 on Stone Gardens
   and from 435 to 7 on Transit Yard. Both matches use all three allied

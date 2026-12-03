@@ -1348,6 +1348,61 @@ void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bott
     }
 }
 
+#ifdef SC_ORIGINAL_SKIRMISH
+static inline void frontier_ring_pixel(volatile u16 *row, int x, u16 pair)
+{
+    unsigned shift = (unsigned)(x & 1) * 8u;
+    unsigned ink = 255u << shift;
+    volatile u16 *dst = row + (x >> 1);
+    *dst = (*dst & ~ink) | (pair & ink);
+}
+
+static inline void frontier_ring_pair(volatile u16 *row, int x, u16 pair)
+{
+    if (x & 1) {
+        frontier_ring_pixel(row, x, pair);
+        frontier_ring_pixel(row, x + 1, pair);
+    } else row[x >> 1] = pair;
+}
+
+static inline void frontier_ring_cap(volatile u16 *row, int x, u16 pair)
+{
+    unsigned edge = (unsigned)(x & 1);
+    frontier_ring_pixel(row, x + 4 * (int)(1 - edge), pair);
+    volatile u16 *dst = row + ((x + (int)edge) >> 1);
+    dst[0] = pair;
+    dst[1] = pair;
+}
+
+HOT void gfx_frontier_unit_ring(int x, int y, u8 color)
+{
+    int top = 12, bottom = 120;
+#ifdef GBA_SCENE_CLIP
+    if (top < gfx_clip_top) top = gfx_clip_top;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+#endif
+    if (x < 5 || x > 234 || y - 3 < top || y + 3 >= bottom) {
+        static const u8 half[4] = {5, 4, 4, 2};
+        gfx_ellipse_outline_rows(x, y, half, 3, top, bottom, color);
+        return;
+    }
+
+    /* Interior outline has a five-pixel cap, two two-pixel shoulders,
+     * and two separated points on each of the middle three rows. */
+    u16 pair = color | ((u16)color << 8);
+    volatile u16 *mid = pixels + y * 120;
+    frontier_ring_pixel(mid, x - 5, pair);
+    frontier_ring_pixel(mid, x + 5, pair);
+    for (int sign = -1; sign <= 1; sign += 2) {
+        frontier_ring_pixel(mid + sign * 120, x - 4, pair);
+        frontier_ring_pixel(mid + sign * 120, x + 4, pair);
+        frontier_ring_pair(mid + sign * 240, x - 4, pair);
+        frontier_ring_pair(mid + sign * 240, x + 3, pair);
+        frontier_ring_cap(mid + sign * 360, x - 2, pair);
+    }
+}
+#endif
+
 /* Three two-pixel stores repeat a three-pixel cell without a divider test
  * for each pixel. The phase is measured from the unclipped meter origin. */
 static inline void gfx_meter_span(volatile u16 *row, int origin, int left, int right,

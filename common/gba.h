@@ -103,6 +103,10 @@ void gfx_blit_sprite_hflip(int x,int y,int width,int height,const u8 *indexed_pi
 void gfx_rect(int x,int y,int w,int h,u8 color);
 /* half[0..ry] contains nonincreasing outer half widths from the center out. */
 void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bottom,u8 color);
+#ifdef SC_ORIGINAL_SKIRMISH
+void gfx_frontier_unit_ring(int x, int y, u8 color);
+#endif
+
 /* Opaque meter row with a black divider at the first pixel of each cell. */
 void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty);
 void gfx_fill_rows(int y, int height, u8 color);

@@ -62,7 +62,7 @@ static void check_walkability_additions(void)
         frontier_route_rows_valid = 1;
 #endif
 #if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
-        frontier_separator_valid = 1;
+        frontier_separators[0].valid = frontier_separators[1].valid = 1;
 #endif
         check(spawn_build(SIDE, B_DEPOT, additions[i][0], additions[i][1], 1) >= 0,
               "spawn structure to stamp");
@@ -74,7 +74,8 @@ static void check_walkability_additions(void)
         check(!frontier_route_rows_valid, "an addition invalidates route rows");
 #endif
 #if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
-        check(!frontier_separator_valid, "an addition invalidates route crossings");
+        check(!frontier_separators[0].valid && !frontier_separators[1].valid,
+              "an addition invalidates route crossings");
 #endif
         check_walkability_grid();
     }
