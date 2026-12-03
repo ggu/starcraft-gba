@@ -19,6 +19,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier minimap and resource band.** Gather the same minimap
+  samples into aligned words and reuse identical resources from the
+  displayed page. The four stress replays save about 29,600 draw
+  cycles per gameplay update, with every measured presentation
+  within two VBlanks. Next, measure the busy command and terrain
+  stages and capture GBA SP timing.
+  [Renderer changes and verification](audits/2026-12-03-frontier-minimap-hud.md)
+
 - **Frontier render headroom.** Clear only the world rows and let the
   HUD paint its two bands. The three-CPU Transit Yard Team replay
   drops from two late updates to zero. Across both maps and both

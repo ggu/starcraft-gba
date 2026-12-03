@@ -6,17 +6,45 @@ static const u8 frontier_minimap_sample[24] = {
     33, 36, 38, 41, 44, 46, 49, 52, 54, 57, 60, 62
 };
 
-static void
+static inline u32
+frontier_minimap_color(int cell)
+{
+    return SC64_GRID_GET(visible, cell) ? C_GRASS :
+           SC64_GRID_GET(explored, cell) ? C_FOG : C_BLACK;
+}
+
+/* Store the four palette indices in Mode 4 pixel order. */
+static inline u32 frontier_minimap_order(u32 pixels)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return __builtin_bswap32(pixels);
+#else
+    return pixels;
+#endif
+}
+
+static void GBA_HOT __attribute__((noinline))
 frontier_minimap_draw_terrain(int x, int y)
 {
-    _Alignas(u32) static u8 raster[24 * 24];
+    static u32 raster[24 * 6];
+    u32 *dst = raster;
     for (int row = 0; row < 24; ++row) {
         int base = frontier_minimap_sample[row] * MAP_COLS;
-        for (int col = 0; col < 24; ++col) {
-            int cell = base + frontier_minimap_sample[col];
-            raster[row * 24 + col] = SC64_GRID_GET(visible, cell) ? C_GRASS :
-                SC64_GRID_GET(explored, cell) ? C_FOG : C_BLACK;
+        /* The second set of twelve center samples repeats 32 cells later. */
+        for (int end = base + MAP_COLS; base < end; base += 32) {
+            *dst++ = frontier_minimap_order(frontier_minimap_color(base + 1) |
+                     frontier_minimap_color(base + 4) << 8 |
+                     frontier_minimap_color(base + 6) << 16 |
+                     frontier_minimap_color(base + 9) << 24);
+            *dst++ = frontier_minimap_order(frontier_minimap_color(base + 12) |
+                     frontier_minimap_color(base + 14) << 8 |
+                     frontier_minimap_color(base + 17) << 16 |
+                     frontier_minimap_color(base + 20) << 24);
+            *dst++ = frontier_minimap_order(frontier_minimap_color(base + 22) |
+                     frontier_minimap_color(base + 25) << 8 |
+                     frontier_minimap_color(base + 28) << 16 |
+                     frontier_minimap_color(base + 30) << 24);
         }
     }
-    gfx_blit_opaque(x, y, 24, 24, raster);
+    gfx_blit_opaque(x, y, 24, 24, (const u8 *)raster);
 }
