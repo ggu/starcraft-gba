@@ -1512,6 +1512,10 @@ typedef struct {
 #endif
 } SaveData;
 _Static_assert(sizeof(SaveData) <= 16368, "Save exceeds an alternating SRAM record");
+#ifdef SC_FRONTIER_FACTION
+_Static_assert(sizeof(SaveData) <= FRONTIER_CAMPAIGN_MATCH_PAYLOAD_MAX,
+               "Match save overlaps campaign progress");
+#endif
 /* Mission maps enlarge save payloads; keeping this single scratch record in
  * EWRAM avoids placing the full 64x64 save copy on the GBA stack. */
 static SaveData data;
@@ -2064,6 +2068,8 @@ static unsigned char frontier_human_faction;
 static unsigned char frontier_cpu_faction[3];
 static int frontier_cpu_team;
 static int frontier_setup_row;
+static int frontier_campaign_selected = -1;
+static unsigned frontier_campaign_completed;
 
 static inline int
 frontier_owner_faction(int owner)
@@ -5685,6 +5691,10 @@ spawn_imported_mission(void)
 #include "sc64_backwater_adapter.h"
 #endif
 
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_missions.h"
+#endif
+
 static void
 init_state(void)
 {
@@ -5871,7 +5881,15 @@ init_state(void)
     seed = 0x51a7c0deu;
     screen = SCREEN_PLAY;
 #ifdef SC_ORIGINAL_SKIRMISH
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0)
+        frontier_campaign_configure(frontier_campaign_selected);
+#endif
     skirmish_init();
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0)
+        frontier_campaign_spawn(frontier_campaign_selected);
+#endif
 #else
     spawn_build(SIDE, B_COMMAND, 76, 84, 0);
     spawn_build(ENEMY, B_HATCHERY, 314, 48, 0);
@@ -6074,6 +6092,8 @@ game_init(void)
     frontier_cpu_faction[2] = FRONTIER_FOUNDRY;
     frontier_cpu_team = 0;
     frontier_setup_row = FRONTIER_SETUP_MAP;
+    frontier_campaign_selected = -1;
+    frontier_campaign_completed = frontier_campaign_progress_load(SC_FRONTIER_FACTION);
 #endif
     help = 0;
     menu_open = 0;
@@ -10262,10 +10282,20 @@ field_ui_select_key(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_session.h"
+#endif
+
 static void
 pause_action(u16 held, u16 pressed)
 {
     (void)held;
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_pause_input(pressed);
+        return;
+    }
+#endif
 #ifdef SC_DEFAULT_UI
     field_ui_pause_input(pressed);
     return;
@@ -10455,6 +10485,12 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	return;
     }
     if (screen == SCREEN_RESULT) {
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected >= 0) {
+            frontier_campaign_result_input(pressed);
+            return;
+        }
+#endif
 #ifdef SC64_RACES
         if (race_mode && (won || lost) && !custom_result_overview && (pressed & KEY_A)) {
             custom_result_overview = 1;
@@ -10860,7 +10896,12 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC64_IMPORTED_MISSION
 	check_imported_mission_outcome();
 #elif defined(SC_ORIGINAL_SKIRMISH)
-	skirmish_outcome();
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected >= 0)
+            frontier_campaign_check(frontier_campaign_selected);
+        else
+#endif
+	    skirmish_outcome();
 #else
 	int enemies = 0, i;
 	for (i = 0; i < MAX_UNITS; i++)
@@ -10877,6 +10918,9 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     game_finish_result();
 #else
     if (won || lost) {
+#ifdef SC_FRONTIER_FACTION
+        frontier_campaign_record_result();
+#endif
 #ifdef SC64_RACES
         if(won&&!race_mode)race_completed|=1<<race_selected_mission;
         save_game();
@@ -12483,86 +12527,17 @@ static unsigned sc64_static_dirty_rows_host_bands;
 #include "sc64_frontend_draw.h"
 #endif
 
-static void
-draw_title(void)
-{
-#ifdef SC_FRONTIER_FACTION
-    frontier_title_draw();
-    return;
-#elif defined(SC_ORIGINAL_SKIRMISH)
-    gfx_fill_rows(0, 160, C_BLACK);
-    gfx_rect(16, 16, 208, 128, C_PANEL);
-    gfx_frame(16, 16, 208, 128, C_CYAN);
-    gfx_text(38, 28, "FRONTIER SKIRMISH", C_GOLD);
-    gfx_text(30, 54, "MAP", C_WHITE);
-    gfx_text(78, 54, original_skirmish_maps[original_skirmish_map].title, C_HIGHLIGHT);
-    gfx_text(30, 75, "COMPUTER OPPONENTS", C_WHITE);
-    gfx_num(160, 75, skirmish_bots, C_HIGHLIGHT);
-    gfx_text(30, 96, "LEFT/RIGHT MAP  UP/DOWN AI", C_CYAN);
-    gfx_text(30, 113, "A START   B LOAD SAVE", C_CYAN);
-    if (title_notice) gfx_text(30, 127, "NO SAVED MATCH", C_RED);
-    return;
-#endif
-#ifdef SC64_RACES
-    sc64_frontend_draw();return;
-#endif
-#ifdef SC_DEFAULT_UI
-    field_ui_draw_title();
-    return;
-#endif
-    gfx_fill_rows(0, 160, C_BLACK);
-    gfx_rect(15, 18, 210, 124, C_PANEL);
-    gfx_frame(15, 18, 210, 124, C_CYAN);
-    gfx_text(45, 32, "STARCRAFT", C_GOLD);
-#ifdef SC64_RACES
-    gfx_text(45,45,race_mode?"THREE RACE SKIRMISH":"ZERG / PROTOSS",C_WHITE);
-#elif defined(SC64_TERRAN_CAMPAIGN)
-    gfx_text(45, 45, "TERRAN CAMPAIGN", C_WHITE);
-#elif defined(SC64_BACKWATER)
-    gfx_text(30, 45, "BACKWATER STATION", C_WHITE);
-#elif defined(SC64_SKIRMISH)
-    gfx_text(48, 45, "TERRAN SKIRMISH", C_WHITE);
-#elif defined(SC64_IMPORTED_MISSION)
-	 gfx_text(39, 45, "THE WASTELAND", C_WHITE);
-#else
-    gfx_text(39, 45, "TERRAN OUTPOST", C_WHITE);
-#endif
-    gfx_rect(54, 59, 132, 28, C_DIRT);
-    gfx_diamond(83, 72, 14, 8, C_ZERG);
-    gfx_rect(135, 67, 16, 12, C_TERRAN);
-    gfx_line(95, 73, 133, 73, C_GOLD);
-#ifdef SC64_RACES
-    if(race_mode) {
-        gfx_text(28,94,sc64_race_names[race_human],C_GOLD);gfx_num(159,94,race_bots,C_WHITE);
-        gfx_text(28,105,"LEFT/RIGHT RACE UP/DN AI",C_CYAN);
-    } else {gfx_text(28,94,sc64_race_maps[race_selected_mission].title,C_WHITE);gfx_text(28,105,"UP/DOWN SELECT MISSION",C_CYAN);}
-    gfx_text(28,116,"SELECT MODE  A START B LOAD",C_CYAN);
-#elif defined(SC64_TERRAN_CAMPAIGN)
-    gfx_text(28, 94, sc64_campaign_maps[campaign_mission].title, C_WHITE);
-    gfx_text(28, 105, campaign_mission ? "DESTROY INFESTED BASE" : "FIND JIM RAYNOR", C_GOLD);
-    gfx_text(28, 116, "UP/DN SELECT A START B LOAD", C_CYAN);
-#elif defined(SC64_BACKWATER)
-    gfx_text(28, 94, "DESTROY THE INFESTED BASE", C_WHITE);
-    gfx_text(28, 105, "JIM RAYNOR MUST SURVIVE", C_GOLD);
-    gfx_text(28, 116, "A START  B LOAD", C_CYAN);
-#elif defined(SC64_SKIRMISH)
-    gfx_text(28, 94, "COMPUTER OPPONENTS", C_WHITE);
-    gfx_num(148, 94, skirmish_bots, C_GOLD);
-    gfx_text(28, 105, "UP/DOWN CHOOSE 1 TO 3", C_CYAN);
-    gfx_text(28, 116, "A START  B LOAD", C_CYAN);
-#elif defined(SC64_IMPORTED_MISSION)
-	 gfx_text(35, 101, "FIND JIM RAYNOR", C_WHITE);
-	 gfx_text(35, 112, "BUILD UP THE OUTPOST", C_CYAN);
-#else
-	 gfx_text(35, 101, "A NEW MISSION", C_WHITE);
-    gfx_text(35, 112, "B LOAD SAVE", C_CYAN);
-#endif
-    gfx_text(35, 126, "GBA RTS PROTOTYPE", C_DIM);
-}
+#include "game_title.h"
 
 static void
 draw_pause(void)
 {
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_pause_draw(frontier_campaign_selected);
+        return;
+    }
+#endif
 #ifdef SC64_SHOWCASE_ENABLED
     if (sc64_showcase_scene >= 0) {
         gfx_rect(23,25,194,105,C_PANEL);
@@ -12599,6 +12574,12 @@ draw_pause(void)
 static void
 draw_result(void)
 {
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_result_draw(won, frontier_campaign_has_next());
+        return;
+    }
+#endif
 #ifdef SC64_SHOWCASE_ENABLED
     if (sc64_showcase_scene >= 0) {
         gfx_rect(26,39,188,67,C_PANEL);

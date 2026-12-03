@@ -19,6 +19,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier campaign progression.** The three faction cartridges each have
+  a mobilization and a raid with their own force composition. Campaign wins
+  unlock the next mission and persist across a cold boot. The checkpoint
+  journal keeps both copies of the skirmish save intact. Add longer original
+  objectives that exercise defense and base construction under pressure.
+  Qualify extended play and the pause controls on a physical GBA SP.
+  [Campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+
 - **Frontier full-pool skirmish pacing.** Stone Gardens Free-for-All
   holds 88–96 live units through 600 game frames and fills the 96-slot
   pool for 57 frames. Reusing collision and target lookups, sharing CPU
@@ -1416,7 +1424,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   combined builds. All 25 checked world fingerprints, indexed pages
   and the victory SRAM match.
 
-- **Fresh N64 gameplay verification.** The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)
+- **Fresh N64 gameplay verification.** Pinned ares cold boots reached
+  Wasteland's opening after two briefings and a four-side Blood Bath match.
+  Record the human slot and play to a result in a future normal-input lobby
+  capture. [December 4 native opening checks](audits/2026-12-04-frontier-campaign-progression.md#n64-reference-observations)
+  The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)
   reaches the Protoss mineral line against Zerg from reset. Four of five
   frame captures match the retained ordinary-input reference. Allow for
   asynchronous frame callbacks. The

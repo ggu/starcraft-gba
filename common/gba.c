@@ -1982,6 +1982,9 @@ static u32 sram_get32(volatile const u8*p){u32 v=0;for(int i=0;i<4;i++)v|=(u32)p
    lost during a write. Commit the tag last; a checksum covers the payload. */
 #define SAVE_SLOT_SIZE 16384u
 #define SAVE_PAYLOAD_MAX (SAVE_SLOT_SIZE-16u)
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_save.h"
+#endif
 /* A zero len accepts any stored payload length; slot alternation and the
    sequence clock are shared by every record with the same tag. */
 static int valid_record(volatile const u8 *p,u32 len,u32 tag) {
