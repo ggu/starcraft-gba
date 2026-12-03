@@ -33,6 +33,15 @@ to four VBlanks. The candidate's longest stall is a different input.
 The remaining Stone Gardens free-for-all spikes indicate where the
 shortest-path certificate offers little relief.
 
+A separate instrumented run timed 208 point-route calls from selected
+expensive updates. All inputs, chosen steps, return statuses and grid
+generations matched. Seventy-five calls ran at least 10× faster. At
+Transit Yard input 12,219, three route calls together fell from 739,138
+to 19,309 cycles (38.28×). The largest individual gain was 46.86× at
+Stone Gardens Team input 9,213. Across the sampled calls, point-route
+cost fell 1.62× on Transit Yard and 8.88× on Stone Gardens Team. These
+ratios measure the route function and its callees.
+
 The independent sanitizer tests verify 400,000 row-mask cases and
 124,416 route queries across exhaustive three-by-three obstacle patterns
 at three offsets, including the 32-bit boundary. The regular route oracle
