@@ -135,10 +135,81 @@ static void check_authored_maps(void)
     }
 }
 
+static PointRoute reference_depot(int x, int y, int cx, int cy)
+{
+    static const int dx[] = {1, -1, 0, 0}, dy[] = {0, 0, 1, -1};
+    u8 visited[MAP_CELLS] = {0};
+    u16 queue[MAP_CELLS], first[MAP_CELLS];
+    int start = limit(x / 16, 0, MAP_COLS - 1) + limit(y / 16, 0, MAP_ROWS - 1) * MAP_COLS;
+    int head = 0, tail = 1;
+    queue[0] = first[start] = (u16)start;
+    visited[start] = 1;
+    while (head < tail) {
+        int cell = queue[head++], col = cell % MAP_COLS, row = cell / MAP_COLS;
+        int px = limit(cx, col * 16, col * 16 + 15);
+        int py = limit(cy, row * 16, row * 16 + 15);
+        if (SC64_GRID_GET(path_walkable, cell) && dist2(px, py, cx, cy) <= 32 * 32) {
+            if (cell == start) return (PointRoute){1, px, py};
+            int step = first[cell];
+            return (PointRoute){1, step % MAP_COLS * 16 + 8, step / MAP_COLS * 16 + 8};
+        }
+        for (int dir = 0; dir < 4; ++dir) {
+            int nc = col + dx[dir], nr = row + dy[dir];
+            if ((unsigned)nc >= MAP_COLS || (unsigned)nr >= MAP_ROWS) continue;
+            int next = nc + nr * MAP_COLS;
+            if (visited[next] || !SC64_GRID_GET(path_walkable, next)) continue;
+            visited[next] = 1;
+            first[next] = cell == start ? (u16)next : first[cell];
+            queue[tail++] = (u16)next;
+        }
+    }
+    return (PointRoute){0, -123, -456};
+}
+
+static void check_depot(int x, int y, int cx, int cy)
+{
+    b[0].x = cx;
+    b[0].y = cy;
+    PointRoute expected = reference_depot(x, y, cx, cy);
+    int nx = -123, ny = -456;
+    int found = worker_depot_next(x, y, 0, &nx, &ny);
+    if (found != expected.found || nx != expected.x || ny != expected.y) {
+        fprintf(stderr, "depot mismatch %d,%d to %d,%d: %d %d,%d expected %d %d,%d\n",
+                x, y, cx, cy, found, nx, ny, expected.found, expected.x, expected.y);
+        exit(1);
+    }
+}
+
+static void check_depot_routes(void)
+{
+    static const u8 branches[][2] = {{3, 4}, {4, 3}, {5, 4}, {4, 5}, {5, 5}};
+    set_grid(branches, sizeof branches / sizeof *branches);
+    bfs_generation = 65535;
+    check_depot(72, 72, 72, 72);  /* blocked start in the ring */
+    check_depot(88, 88, 68, 68);  /* closest pixel on the start cell */
+    check_depot(72, 72, 1000, 1000);
+    for (int map = 0; map < ORIGINAL_MAP_COUNT; ++map) {
+        original_skirmish_map = map;
+        memset(b, 0, sizeof b);
+        invalidate_path_grid();
+        build_path_grid();
+        check_depot(-8, -8, 10, 10);
+        check_depot(1023, 1023, 1010, 1019);
+        for (int i = 0; i < 240; ++i) {
+            int x = (int)(random_value() >> 16) % 1024;
+            int y = (int)(random_value() >> 16) % 1024;
+            int cx = (int)(random_value() >> 16) % 1024;
+            int cy = (int)(random_value() >> 16) % 1024;
+            check_depot(x, y, cx, cy);
+        }
+    }
+}
+
 int main(void)
 {
     check_directed_routes();
     check_authored_maps();
+    check_depot_routes();
     for (int map = 0; map < 12; ++map) {
         invalidate_path_grid();
         for (int i = 0; i < MAP_CELLS; ++i)
@@ -166,6 +237,6 @@ int main(void)
     frontier_route_cache_invalidate();
     if (frontier_route_cache_generation != 1) return 3;
     for (unsigned i = 0; i < 64; ++i) if (frontier_route_cache[i].generation) return 4;
-    puts("Frontier point routes match independent BFS on authored, random, blocked, edge and pixel cases");
+    puts("Frontier point and depot routes match independent BFS on authored, random, blocked, edge and pixel cases");
     return 0;
 }
