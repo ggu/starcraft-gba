@@ -2073,6 +2073,7 @@ static int frontier_cpu_team;
 static int frontier_setup_row;
 static int frontier_campaign_selected = -1;
 static unsigned frontier_campaign_completed;
+static int frontier_evac_courier = -1;
 
 static inline int
 frontier_owner_faction(int owner)
@@ -5294,6 +5295,9 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
 	    if (u[target].owner == SIDE)
 		supply_used -= unit_slot_supply(&u[target]);
 	    u[target].alive = 0;
+#ifdef SC_FRONTIER_FACTION
+            if (target == frontier_evac_courier) frontier_evac_courier = -1;
+#endif
 #ifdef SC64_SHARED_NUKE_PROBE
             (void)race_nuke_abort(target);
 #endif
@@ -5695,6 +5699,7 @@ init_state(void)
     screen = SCREEN_PLAY;
 #ifdef SC_ORIGINAL_SKIRMISH
 #ifdef SC_FRONTIER_FACTION
+    frontier_evac_courier = -1;
     if (frontier_campaign_selected >= 0)
         frontier_campaign_configure(frontier_campaign_selected);
 #endif
@@ -5906,6 +5911,7 @@ game_init(void)
     frontier_cpu_team = 0;
     frontier_setup_row = FRONTIER_SETUP_MAP;
     frontier_campaign_selected = -1;
+    frontier_evac_courier = -1;
     frontier_campaign_completed = frontier_campaign_progress_load(SC_FRONTIER_FACTION);
 #endif
     help = 0;
@@ -10667,7 +10673,8 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC_FRONTIER_FACTION
     /* Keep authored waves on their assigned objectives. */
     if (frontier_campaign_selected != FRONTIER_RELAY_MISSION &&
-        frontier_campaign_selected != FRONTIER_SPLIT_MISSION)
+        frontier_campaign_selected != FRONTIER_SPLIT_MISSION &&
+        frontier_campaign_selected != FRONTIER_EVAC_MISSION)
 #endif
         skirmish_update();
 #endif
@@ -13267,6 +13274,7 @@ game_render(void)
         if (frontier_campaign_selected == FRONTIER_RELAY_MISSION) frontier_relay_draw();
         if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION) frontier_expansion_draw();
         if (frontier_campaign_selected == FRONTIER_SPLIT_MISSION) frontier_split_draw();
+        if (frontier_campaign_selected == FRONTIER_EVAC_MISSION) frontier_evac_draw();
 #endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);

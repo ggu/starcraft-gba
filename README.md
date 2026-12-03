@@ -63,13 +63,13 @@ cartridges. Foundry also accepts saves from the single-roster build,
 where all crews are treated as Foundry.
 
 Press Select on the setup screen to open the campaign for that cartridge.
-Each faction has five original missions. Train a squad, raid a forward
-post, hold a relay depot, supply a second base and defend two fronts at once.
-A deploys, B returns to
+Each faction has six original missions. Train a squad, raid a forward
+post, hold a relay depot, supply a second base, defend two fronts and
+escort a courier to an extraction lift. A deploys, B returns to
 skirmish, and the game saves progress when you win. In a campaign mission, Start
 pauses. A resumes, R restarts and B returns to the mission list. A
 skirmish save remains available from the setup screen.
-[Campaign controls and verification](docs/audits/2026-12-04-frontier-split-front.md)
+[Campaign controls and verification](docs/audits/2026-12-04-frontier-evacuation.md)
 
 With the headless mGBA replay runner, add `--pacing` to
 `tools/frontier_win_replay.py` to record how many VBlanks each gameplay

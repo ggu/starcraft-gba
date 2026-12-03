@@ -20,11 +20,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 - **Frontier campaign progression.** Each faction cartridge has an original
-  mobilization, raid, relay defense, forward expansion and split-front defense.
-  In the fifth mission, send separate squads to the two markers and guard both
-  through the overlapping attack waves. Victories unlock the next mission
-  across cold boots. Both skirmish save records remain intact. Extend human
-  play and qualify pacing on a physical GBA SP.
+  mobilization, raid, relay defense, forward expansion, split-front defense
+  and courier evacuation. In chapter six, recover the core with the tagged
+  engineer and clear the lift across Stone Gardens before extraction. Victories
+  unlock the next mission across cold boots, preserving both skirmish records.
+  Define active-mission checkpoints that coexist with both match slots and
+  qualify extended play on a physical GBA SP.
+  [Courier evacuation](audits/2026-12-04-frontier-evacuation.md)
   [Split-front defense](audits/2026-12-04-frontier-split-front.md)
   [Forward expansion](audits/2026-12-04-frontier-expansion.md)
   [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
