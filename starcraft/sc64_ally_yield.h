@@ -153,6 +153,84 @@ sc64_move_longest_step(const Unit *q)
     return longest < SC64_MOVE_GIVE_UP_PROBE_STEPS ? longest : SC64_MOVE_GIVE_UP_PROBE_STEPS;
 }
 
+/* Reuse the validated ground contact reach to cover every candidate the
+ * shove predicate can accept. The index and radius proof must be ready
+ * before gathering so this call can fall back at bounded cost. */
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+enum { SC64_YIELD_WORDS = (MAX_UNITS + 31) / 32, SC64_YIELD_PROBE_CAP = 64 };
+
+static int __attribute__((noinline))
+sc64_ally_yield_gather(const Unit *q, int nx, int ny, u32 *seen)
+{
+    if (!sc64_unit_bucket_active ||
+        !(sc64_contact_reach_layers & 1u) ||
+        (unsigned)nx >= (unsigned)WORLD_W || (unsigned)ny >= (unsigned)WORLD_H ||
+        sc64_race_unit_flying(q->type)) return 0;
+    const int reach = SC64_CONTACT_REACH(0);
+    if (sc64_ally_yield_radius(q, q) > reach + 1) return 0;
+    int x0 = (nx - reach) >> 4, x1 = (nx + reach) >> 4;
+    int y0 = (ny - reach) >> 4, y1 = (ny + reach) >> 4;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 >= MAP_COLS) x1 = MAP_COLS - 1;
+    if (y1 >= MAP_ROWS) y1 = MAP_ROWS - 1;
+    for (int i = 0; i < SC64_YIELD_WORDS; ++i) seen[i] = 0;
+    unsigned visited = 0;
+    for (int y = y0; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            for (unsigned i = sc64_unit_bucket_head[y * MAP_COLS + x];
+                 i != 0xffu; i = sc64_unit_bucket_next[i]) {
+                if (++visited > SC64_YIELD_PROBE_CAP) return 0;
+                const Unit *a = &u[i];
+                if (!a->alive || a->owner != q->owner || a->order != ORDER_IDLE) continue;
+                seen[i >> 5] |= 1u << (i & 31u);
+            }
+    return 1;
+}
+#endif
+
+static inline __attribute__((always_inline)) void
+sc64_ally_yield_rank(Unit *q, int nx, int ny, int i,
+                     int *near, int *distance, int *count, int prefiltered)
+{
+    const Unit *a = &u[i];
+    if (!prefiltered && (!a->alive || a->owner != q->owner || a->order != ORDER_IDLE)) return;
+    int radius = sc64_ally_yield_radius(q, a);
+    if (a->x - nx >= radius || nx - a->x >= radius ||
+        a->y - ny >= radius || ny - a->y >= radius) return;
+    int d = dist2(nx, ny, a->x, a->y);
+    if (d >= radius * radius || d > dist2(q->x, q->y, a->x, a->y) ||
+        (*count == SC64_ALLY_YIELD_TRIES && d >= distance[*count - 1]) ||
+        !sc64_ally_yield_candidate(q, a)) return;
+    int k = *count < SC64_ALLY_YIELD_TRIES ? (*count)++ : *count - 1;
+    while (k > 0 && distance[k - 1] > d) {
+        near[k] = near[k - 1];
+        distance[k] = distance[k - 1];
+        --k;
+    }
+    near[k] = i;
+    distance[k] = d;
+}
+
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+static void __attribute__((noinline))
+sc64_ally_yield_rank_mask(Unit *q, int nx, int ny, const u32 *seen,
+                          int *near, int *distance, int *count)
+{
+    static const u8 bit_for[32] = {
+        0,1,28,2,29,14,24,3,30,22,20,15,25,17,4,8,
+        31,27,13,23,21,19,16,7,26,12,18,6,11,5,10,9
+    };
+    /* Extract the lowest set bit first to preserve the original slot ties. */
+    for (unsigned word = 0; word < SC64_YIELD_WORDS; ++word)
+        for (u32 bits = seen[word]; bits; bits &= bits - 1u) {
+            unsigned bit = bit_for[((bits & (0u - bits)) * 0x077cb531u) >> 27];
+            sc64_ally_yield_rank(q, nx, ny, (int)(word * 32u + bit),
+                                 near, distance, count, 1);
+        }
+}
+#endif
+
 /* The mover's intended step (nx, ny) is taken. Returns 1 when the mover
  * may take it after all (an idle ally stepped aside), else 0 and the engine
  * steers as before. A Move or attack-move mover only, with a nonzero step:
@@ -174,21 +252,14 @@ sc64_move_blocked(Unit *q, int nx, int ny)
     if ((q->order != ORDER_MOVE && q->order != ORDER_ATTACK_MOVE) || (nx == q->x && ny == q->y)) return 0;
     /* The SC64_ALLY_YIELD_TRIES nearest blockers, nearest first (slot order
      * on ties); the first that can step aside does. */
-    for (int i = 0; i < MAX_UNITS; ++i) {
-        const Unit *a = &u[i];
-        if (!a->alive || a->owner != q->owner || a->order != ORDER_IDLE) continue;
-        int radius = sc64_ally_yield_radius(q, a);
-        if (a->x - nx >= radius || nx - a->x >= radius || a->y - ny >= radius || ny - a->y >= radius) continue;
-        int d = dist2(nx, ny, a->x, a->y);
-        /* As unit_step_clear(): a unit the step moves away from does not block. */
-        if (d >= radius * radius || d > dist2(q->x, q->y, a->x, a->y) ||
-            (count == SC64_ALLY_YIELD_TRIES && d >= near_distance[count - 1]) ||
-            !sc64_ally_yield_candidate(q, a)) continue;
-        int k = count < SC64_ALLY_YIELD_TRIES ? count++ : count - 1;
-        while (k > 0 && near_distance[k - 1] > d) { near[k] = near[k - 1]; near_distance[k] = near_distance[k - 1]; --k; }
-        near[k] = i;
-        near_distance[k] = d;
-    }
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+    u32 seen[SC64_YIELD_WORDS];
+    if (sc64_ally_yield_gather(q, nx, ny, seen))
+        sc64_ally_yield_rank_mask(q, nx, ny, seen, near, near_distance, &count);
+    else
+#endif
+        for (int i = 0; i < MAX_UNITS; ++i)
+            sc64_ally_yield_rank(q, nx, ny, i, near, near_distance, &count, 0);
     /* An ally that moved aside may need more shoves: the mover retries. */
     for (int k = 0; k < count; ++k)
         if (sc64_ally_yield_step(q, &u[near[k]], nx, ny)) return unit_step_clear(q, nx, ny);

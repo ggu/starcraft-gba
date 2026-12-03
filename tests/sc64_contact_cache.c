@@ -192,7 +192,12 @@ random_type(void)
         int t = type_with_raw(burrow_raw[next_random() % 3u]);
         if (t >= 0) return t;
     }
-    return (int)(next_random() % (unsigned)SC_RU_COUNT);
+    int type = (int)(next_random() % (unsigned)SC_RU_COUNT);
+#ifdef SC64_PAID_SCARAB
+    /* Paid Scarabs move through their dedicated flight loop. */
+    if (type == U_SCARAB) type = U_MARINE;
+#endif
+    return type;
 }
 
 static int
@@ -367,6 +372,69 @@ set_p6(int on)
 #endif
 }
 
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+static unsigned yield_checks;
+
+static void
+check_yield_candidates(Unit *mover, int nx, int ny)
+{
+    u32 seen[SC64_YIELD_WORDS];
+    int indexed[SC64_ALLY_YIELD_TRIES], indexed_distance[SC64_ALLY_YIELD_TRIES];
+    int scalar[SC64_ALLY_YIELD_TRIES], scalar_distance[SC64_ALLY_YIELD_TRIES];
+    int indexed_count = 0, scalar_count = 0;
+
+    if (!sc64_ally_yield_gather(mover, nx, ny, seen)) return;
+    sc64_ally_yield_rank_mask(mover, nx, ny, seen, indexed, indexed_distance, &indexed_count);
+    for (int slot = 0; slot < MAX_UNITS; ++slot)
+        sc64_ally_yield_rank(mover, nx, ny, slot, scalar, scalar_distance, &scalar_count, 0);
+    assert(indexed_count == scalar_count);
+    for (int i = 0; i < scalar_count; ++i) {
+        assert(indexed[i] == scalar[i]);
+        assert(indexed_distance[i] == scalar_distance[i]);
+    }
+    ++yield_checks;
+}
+
+static void
+yield_candidate_boundaries(void)
+{
+    u32 seen[SC64_YIELD_WORDS];
+    int ranked[SC64_ALLY_YIELD_TRIES], distance[SC64_ALLY_YIELD_TRIES], count = 0;
+    const int tied_slots[] = {1, 31, 32, 35, MAX_UNITS - 1};
+    memset(u, 0, sizeof(u));
+    u[0].alive = 1;
+    u[0].owner = SIDE;
+    u[0].type = U_MARINE;
+    u[0].x = 14;
+    u[0].y = 16;
+    u[0].order = ORDER_MOVE;
+    for (unsigned i = 0; i < sizeof(tied_slots) / sizeof(tied_slots[0]); ++i) {
+        Unit *ally = &u[tied_slots[i]];
+        *ally = u[0];
+        ally->x = 16;
+        ally->order = ORDER_IDLE;
+    }
+    sc64_unit_buckets_begin();
+    assert(sc64_contact_check_reach_layers() & 1u);
+    assert(sc64_ally_yield_gather(&u[0], 15, 16, seen));
+    sc64_ally_yield_rank_mask(&u[0], 15, 16, seen, ranked, distance, &count);
+    assert(count == SC64_ALLY_YIELD_TRIES);
+    for (int i = 0; i < count; ++i)
+        assert(ranked[i] == tied_slots[i] && distance[i] == 1);
+    assert(!sc64_ally_yield_gather(&u[0], -1, 16, seen));
+
+    /* Crowded buckets decline even when nearly all entries are moving. */
+    for (int i = 1; i <= SC64_YIELD_PROBE_CAP; ++i) {
+        u[i] = u[0];
+        u[i].x = 16;
+        sc64_unit_bucket_move(&u[i]);
+    }
+    assert(!sc64_ally_yield_gather(&u[0], 15, 16, seen));
+    sc64_unit_buckets_end();
+    assert(!sc64_ally_yield_gather(&u[0], 15, 16, seen));
+}
+#endif
+
 static void
 world_passes(void)
 {
@@ -381,6 +449,10 @@ world_passes(void)
             ++passes;
             for (i = 0; i < MAX_UNITS; ++i) {
                 check_unit(i);
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+                if (!(i & 15) && u[i].alive)
+                    check_yield_candidates(&u[i], u[i].x + 1, u[i].y);
+#endif
                 if ((next_random() & 3u) == 0) {
                     mutate();
                     check_unit(i);
@@ -620,6 +692,11 @@ main(void)
     if (trace_path) { contact_trace = fopen(trace_path, "wb"); assert(contact_trace); }
     stock_rates();
     world_passes();
+#if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+    yield_candidate_boundaries();
+    assert(yield_checks > 0);
+    printf("sc64 ally yield: %u exact ordered candidate comparisons\n", yield_checks);
+#endif
     coincident_steering();
 #ifdef SC64_CONTACT_EARLY_AXIS_PROBE
     early_axis_boundaries();
