@@ -29,7 +29,10 @@ static void scalar(int col0, int row0, int col1, int row1)
  * backbuffer to catch any uncovered row, even on an already used page. */
 static int check_render_coverage(void)
 {
-    const int scenes[] = {SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_RESULT};
+    const int scenes[] = {
+        SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_PLAY,
+        SCREEN_RESULT, SCREEN_PLAY, SCREEN_TITLE, SCREEN_PLAY
+    };
     const int views[][2] = {{120, 54}, {WORLD_W - 120, WORLD_H - 54}, {187, 193}};
     for (int map = 0; map < ORIGINAL_MAP_COUNT; ++map) {
         game_init();
@@ -38,13 +41,26 @@ static int check_render_coverage(void)
         for (unsigned scene = 0; scene < sizeof(scenes) / sizeof(scenes[0]); ++scene) {
             screen = scenes[scene];
             for (unsigned view = 0; view < sizeof(views) / sizeof(views[0]); ++view) {
+                minerals += (int)view;
+                gas += 1;
+                supply_used += 1;
+                supply_cap += 2;
+#ifndef SC64_DEATH_VFX_DISABLED
+                if (screen == SCREEN_RESULT) {
+                    result_outro_end_set(SC64_RESULT_OUTRO_MAX);
+                    result_outro_set(SC64_RESULT_OUTRO_MAX +
+                                     (view ? SC64_RESULT_PANEL_OPEN : 0));
+                }
+#endif
                 cx = views[view][0];
                 cy = views[view][1];
                 gfx_begin(C_BLACK);
                 if (screen == SCREEN_TITLE) draw_title();
                 else {
                     draw_map();
-                    draw_hud();
+                    draw_hud_resources();
+                    draw_hud_commands();
+                    draw_minimap();
                     if (screen == SCREEN_PAUSE) draw_pause();
                     if (screen == SCREEN_RESULT) draw_result_screen();
                 }
@@ -52,14 +68,16 @@ static int check_render_coverage(void)
                     for (int x = 0; x < 240; ++x)
                         expected[y * 240 + x] = gfx_test_pixel(x, y);
                 gfx_begin(C_PURPLE);
-                game_render();
-                for (int y = 0; y < 160; ++y)
-                    for (int x = 0; x < 240; ++x)
-                        if (gfx_test_pixel(x, y) != expected[y * 240 + x]) {
-                            fprintf(stderr, "frame mismatch map=%d scene=%u view=%u pixel=%d,%d\n",
-                                    map, scene, view, x, y);
-                            return 0;
-                        }
+                for (int pass = 0; pass < 4; ++pass) {
+                    game_render();
+                    for (int y = 0; y < 160; ++y)
+                        for (int x = 0; x < 240; ++x)
+                            if (gfx_test_pixel(x, y) != expected[y * 240 + x]) {
+                                fprintf(stderr, "frame mismatch map=%d scene=%u view=%u pixel=%d,%d\n",
+                                        map, scene, view, x, y);
+                                return 0;
+                            }
+                }
             }
         }
     }

@@ -29,8 +29,8 @@ int main(void)
     for (int sample = 0; sample < 64; ++sample) {
         for (int cell = 0; cell < 64 * 64; ++cell) {
             rng = rng * 1664525u + 1013904223u;
-            visible[cell] = (u8)((rng >> 30) == 0);
-            explored[cell] = (u8)((rng >> 28) & 1);
+            visible[cell] = rng >> 30 ? 0 : (u8)(1 + rng % 255u);
+            explored[cell] = (rng >> 28) & 1u ? (u8)(1 + (rng >> 8) % 255u) : 0;
         }
         for (unsigned o = 0; o < sizeof(origins) / sizeof(origins[0]); ++o) {
             int x = origins[o][0], y = origins[o][1];

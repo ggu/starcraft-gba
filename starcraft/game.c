@@ -13124,6 +13124,10 @@ sc64_hud_changed(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_TOP_HUD_REUSE
+#include "frontier_top_hud.h"
+#endif
+
 static void
 draw_hud(void)
 {
@@ -13216,7 +13220,11 @@ draw_hud(void)
     sc64_hud_valid = 1;
 #endif
 #else
+#ifdef SC_FRONTIER_TOP_HUD_REUSE
+    frontier_draw_hud_resources();
+#else
     draw_hud_resources();
+#endif
     draw_hud_commands();
 #endif
 #ifdef SC64_HUD_PANEL
