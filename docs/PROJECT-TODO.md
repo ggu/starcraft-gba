@@ -20,6 +20,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 
+- **Frontier late detour frames.** Restrict each search layer to reachable
+  rows and stop an already closed horizontal pass. Transit Yard late
+  updates drop from 36 to 14 with the same route results and working RAM.
+  The longest stall still spans six VBlanks. The follow-up should look at
+  distinct goals whose blocked approach tiles overlap and measure on
+  physical GBA SP hardware. [Tail attribution and pacing](audits/2026-12-03-frontier-route-tail.md)
+
+
 - **Frontier routes around obstacles.** A bounded 16-step detour proves
   additional exact shortest paths. Transit Yard late updates drop from
   186 to 36 and Stone Gardens free-for-all drops from 35 to zero.

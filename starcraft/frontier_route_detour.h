@@ -56,9 +56,9 @@ static int frontier_detour_first(const uint64_t rows[64], const FrontierDetourBo
 }
 
 static void frontier_detour_seed_away(const uint64_t shortest[64], uint64_t longer[64],
-                                        const FrontierDetourBounds *bounds)
+                                        const FrontierDetourBounds *bounds, int top, int bottom)
 {
-    for (int y = bounds->top; y <= bounds->bottom; ++y) {
+    for (int y = top; y <= bottom; ++y) {
         uint64_t reached = shortest[y];
         longer[y] |= ((reached & bounds->left) >> 1) | ((reached & bounds->right) << 1);
         if (y <= bounds->row && y > bounds->top) longer[y - 1] |= reached;
@@ -120,14 +120,21 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
             }
         }
         if (!(active_lengths & (1u << layer))) continue;
-        frontier_detour_close(rows, &bounds);
-        int first = frontier_detour_first(rows, &bounds);
+        /* The current layer can use at most layer / 2 away steps.
+         * Rows that need more cannot contain a seed or a reachable tile. */
+        FrontierDetourBounds active = bounds;
+        int current_fringe = layer / 2;
+        active.top = limit((row < top ? row : top) - current_fringe, 0, 63);
+        active.bottom = limit((row > bottom ? row : bottom) + current_fringe, 0, 63);
+        frontier_detour_close(rows, &active);
+        int first = frontier_detour_first(rows, &active);
         if (first != -1) return first;
         if (layer + 2 <= FRONTIER_DETOUR_EXCESS) {
-            frontier_detour_seed_away(rows, frontier_detour_rows[(layer + 2) % 3], &bounds);
+            frontier_detour_seed_away(rows, frontier_detour_rows[(layer + 2) % 3], &bounds,
+                                     active.top, active.bottom);
             active_lengths |= 1u << (layer + 2);
         }
-        for (int y = bounds.top; y <= bounds.bottom; ++y) rows[y] = 0;
+        for (int y = active.top; y <= active.bottom; ++y) rows[y] = 0;
     }
     return -1;
 }

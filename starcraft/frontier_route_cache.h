@@ -114,15 +114,22 @@ static inline uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, in
 {
     uint64_t reachable = seeds & open;
     if (!reachable) return 0;
+    /* A row that has no new adjacent tile is already closed. */
     if (to_right) {
-        FRONTIER_ROW_PASS(<<, 1);
+        uint64_t adjacent = (reachable << 1) & open;
+        if (!(adjacent & ~reachable)) return reachable;
+        reachable |= adjacent;
+        open &= open << 1;
         FRONTIER_ROW_PASS(<<, 2);
         FRONTIER_ROW_PASS(<<, 4);
         FRONTIER_ROW_PASS(<<, 8);
         FRONTIER_ROW_PASS(<<, 16);
         reachable |= (reachable << 32) & open;
     } else {
-        FRONTIER_ROW_PASS(>>, 1);
+        uint64_t adjacent = (reachable >> 1) & open;
+        if (!(adjacent & ~reachable)) return reachable;
+        reachable |= adjacent;
+        open &= open >> 1;
         FRONTIER_ROW_PASS(>>, 2);
         FRONTIER_ROW_PASS(>>, 4);
         FRONTIER_ROW_PASS(>>, 8);
