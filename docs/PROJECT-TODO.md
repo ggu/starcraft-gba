@@ -20,14 +20,21 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 - **Frontier campaign progression.** The three faction cartridges each have
-  a mobilization, a raid and a relay defense with their own forces. In the
-  defense mission, build a Supply Depot on the marker and hold it against
-  two waves. Wins unlock the next mission and persist across a cold boot.
-  The progress journal keeps both skirmish saves intact. Add missions that
-  make the player split a force between objectives or establish a second
-  base, and qualify extended play on a physical GBA SP.
+  a mobilization, a raid, a relay defense and a forward expansion. Secure
+  the eastern approach, build a second Command Center and deliver ore
+  while the original base survives. Wins unlock the next mission and
+  persist across a cold boot. Both skirmish save records remain intact.
+  Add split objectives that require holding two fronts at once, and
+  qualify extended play on a physical GBA SP.
+  [Forward expansion](audits/2026-12-04-frontier-expansion.md)
   [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
   [Earlier campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+
+- **Native split-force orders.** Two fresh Wasteland runs show that selecting
+  and directing the fifth Marine leaves the other four Marines' eastbound
+  orders intact. Use disjoint selections and simultaneous, independently
+  observed destinations when checking group command changes.
+  [Native split-force replay](audits/2026-12-04-native-split-force.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
   same five destination offsets for Move and Attack Move. Two ordinary
@@ -195,8 +202,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   page. Two narrower trials together cut the worst interval by 5.12%
   with matching route fields and cross-loads. Two additional Z9 windows
   match all 10,000 ordinary inputs, and their worst intervals are flat.
-  Qualify the linked victory and prioritize the 1.39 million non-flood
-  order cycles at the Z7 peak.
+  Both current ARM builds also win a resumed Z9 at tick 57,399 and cold-load
+  into the same Z10 opening. Re-qualify a continuous current playthrough
+  from the earlier briefing. Prioritize the 1.39 million non-flood order
+  cycles and first-demand flood spikes at the Z7 peak. Fifteen fields
+  first seen at that burst account for 11.10 million stock flood cycles.
+  Benchmark early preparation or an exact general-geometry solver against
+  the original request order and resulting game state.
   [Recovered route benchmark](audits/2026-12-04-dense-wide-cache-replay.md)
 
 - **Crowded Z7 movement.** Copying aligned route fields four words per loop

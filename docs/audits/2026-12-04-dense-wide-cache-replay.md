@@ -65,9 +65,16 @@ change by −18 and +64 guest cycles, with effectively flat averages.
 Both windows write a new save through Start and B. The paired SRAM images
 are byte-identical. Eight fresh boots, including four reciprocal loads,
 match all 121 sampled continuation states and seven video observations per
-boot. These checks cover the two windows and their saves. An ordinary
-linked campaign victory on this candidate and physical GBA SP pacing
-remain open.
+boot. These checks cover the two windows and their saves.
+
+A later paired run resumed a previously earned Z9 campaign journal on
+both current ARM ROMs. Each run wrote its own pause save, won at tick
+57,399, then cold-loaded the same victory record and advanced normally
+to the same Z10 opening. All 115 sampled world, camera and display states
+match across 11,214 inputs. Both maps were 128×128 and the intervals
+included 75 route requests. The two 32 KiB victory records and reciprocal
+cold-load exports were byte-identical. Continuous current play from the
+Z8 result and physical GBA SP pacing remain open.
 
 The candidate keeps the existing anchor rotation and packet layout. A
 rejection tag skips repeating a known unsuccessful comparison against the
@@ -76,3 +83,25 @@ both floods start at the same single walkable seed. Its slot, logical goal,
 storage address and non-lazy status must still agree. Grid invalidation
 clears the loan. The sanitizer oracle exercises the scalar baseline,
 changing the walk grid, stale ownership, repeated rejection and rotation.
+
+## Cold requests in the worst burst
+
+A source-only ARM7 probe accelerated exact open-board floods 36×.
+The geometry proof rejects all 3,024 historical dense Z7 requests, so this
+fast path has no measured benefit on the bottleneck. An exact three-layer
+packet decoder costs roughly 22,000–34,000 cycles on the tested synthetic
+geometries. An offline model predicts 1,051 extra warm hits with a second
+anchor and packet pool.
+
+That model finds no extra hit in the worst historical burst. Fifteen
+byte-distinct fields appear for the first time in its retained request
+window, with 11.10 million cycles of stock full-flood work. This cost is
+conditional on those fields taking the existing flood path. Qualify
+first-demand work separately from reuse, and measure the admission, decode
+and RAM costs on a real workload before changing the cache again.
+
+The older long Z7 tape was also resumed over 133,888 physical inputs on
+both current ARM builds. Their terminal frame and world fingerprint match
+at tick 267,585, with six hostile buildings still standing. The older
+victory does not reproduce on either current build. Retain a fresh current
+victory recording as a separate qualification task.

@@ -26,9 +26,12 @@ frontier_campaign_menu_draw(int selected, unsigned completed)
     gfx_text(25, 17, "FRONTIER CAMPAIGN", C_GOLD);
     gfx_text(25, 31, frontier_faction_profiles[SC_FRONTIER_FACTION].name, C_CYAN);
 
-    for (int mission = 0; mission < FRONTIER_CAMPAIGN_MISSION_COUNT; mission++) {
+    enum { visible = 3 };
+    int first = limit(selected - 1, 0, FRONTIER_CAMPAIGN_MISSION_COUNT - visible);
+    for (int row = 0; row < visible; ++row) {
+        int mission = first + row;
         const FrontierCampaignMission *entry = frontier_campaign_mission(mission);
-        int y = 46 + mission * 26;
+        int y = 46 + row * 26;
         int focused = selected == mission;
         int unlocked = frontier_campaign_menu_unlocked(mission, completed);
         int complete = (unsigned)mission < completed;
@@ -61,6 +64,8 @@ frontier_campaign_pause_draw(int mission)
     gfx_text(32, 49, entry->objective, C_WHITE);
     if (mission == FRONTIER_RELAY_MISSION)
         gfx_text(32, 60, "MARKED SITE / HOLD 30 SEC", C_DIM);
+    else if (mission == FRONTIER_EXPANSION_MISSION)
+        gfx_text(32, 60, "DELIVER 32 ORE AT EAST BASE", C_DIM);
     gfx_text(32, 72, "A RESUME      R RESTART", C_CYAN);
     gfx_text(32, 81, "B MISSIONS", C_CYAN);
     gfx_text(32, 104, "D-PAD CURSOR   B COMMAND", C_DIM);
@@ -79,6 +84,8 @@ frontier_campaign_result_draw(int won, int has_next)
     else if (frontier_campaign_selected == FRONTIER_RELAY_MISSION &&
              has_building(SIDE, B_COMMAND))
         status = frontier_relay_started ? "RELAY DEPOT DESTROYED" : "RELAY DEADLINE MISSED";
+    else if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION)
+        status = "ORIGINAL COMMAND CENTER LOST";
     gfx_text(32, 67, status, C_WHITE);
     gfx_text(32, 88, won ? (has_next ? "A NEXT    B MISSIONS" : "A/B MISSIONS")
                         : "A RETRY   B MISSIONS", C_CYAN);
