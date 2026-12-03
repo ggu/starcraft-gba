@@ -25,6 +25,47 @@ static void scalar(int col0, int row0, int col1, int row1)
         }
 }
 
+/* Render with the former full clear as the reference. Poison the candidate
+ * backbuffer to catch any uncovered row, even on an already used page. */
+static int check_render_coverage(void)
+{
+    const int scenes[] = {SCREEN_TITLE, SCREEN_PLAY, SCREEN_PAUSE, SCREEN_RESULT};
+    const int views[][2] = {{120, 54}, {WORLD_W - 120, WORLD_H - 54}, {187, 193}};
+    for (int map = 0; map < ORIGINAL_MAP_COUNT; ++map) {
+        game_init();
+        original_skirmish_map = map;
+        game_update(KEY_A, KEY_A);
+        for (unsigned scene = 0; scene < sizeof(scenes) / sizeof(scenes[0]); ++scene) {
+            screen = scenes[scene];
+            for (unsigned view = 0; view < sizeof(views) / sizeof(views[0]); ++view) {
+                cx = views[view][0];
+                cy = views[view][1];
+                gfx_begin(C_BLACK);
+                if (screen == SCREEN_TITLE) draw_title();
+                else {
+                    draw_map();
+                    draw_hud();
+                    if (screen == SCREEN_PAUSE) draw_pause();
+                    if (screen == SCREEN_RESULT) draw_result_screen();
+                }
+                for (int y = 0; y < 160; ++y)
+                    for (int x = 0; x < 240; ++x)
+                        expected[y * 240 + x] = gfx_test_pixel(x, y);
+                gfx_begin(C_PURPLE);
+                game_render();
+                for (int y = 0; y < 160; ++y)
+                    for (int x = 0; x < 240; ++x)
+                        if (gfx_test_pixel(x, y) != expected[y * 240 + x]) {
+                            fprintf(stderr, "frame mismatch map=%d scene=%u view=%u pixel=%d,%d\n",
+                                    map, scene, view, x, y);
+                            return 0;
+                        }
+            }
+        }
+    }
+    return 1;
+}
+
 int main(void)
 {
     gba_init();
@@ -57,6 +98,7 @@ int main(void)
                 }
         }
     }
-    puts("Frontier terrain spans match scalar across 512 map/camera/fog cases");
+    if (!check_render_coverage()) return 1;
+    puts("Frontier terrain spans and whole-frame coverage match their references");
     return 0;
 }
