@@ -681,14 +681,41 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 9,
           "synchronized posts and defeated counterattack award the ninth victory");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_SIGNAL_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_FINALE_MISSION,
+          "ninth victory deploys finale");
+    const FrontierCampaignMission *finale = frontier_campaign_mission(FRONTIER_FINALE_MISSION);
+    b[frontier_finale_relay].alive = 0;
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won && frontier_campaign_completed == 9,
+          "destroyed relay loses the finale");
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frontier_finale_alive() && !frontier_finale_started,
+          "finale retry restores the relay");
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY) u[i].alive = 0;
+    int fighter = -1;
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == SIDE && !IS_WORKER(u[i].type)) { fighter = i; break; }
+    check(fighter >= 0 && frontier_finale_alive(), "finale fields fighters and relay");
+    u[fighter].x = FRONTIER_FINALE_X; u[fighter].y = FRONTIER_FINALE_Y;
+    frame = 10; frontier_finale_check(finale);
+    check(frontier_finale_started == 10 && !won, "fighter activates cleared relay");
+    frame = 10 + 12 * 30; frontier_finale_check(finale);
+    frame = 10 + FRONTIER_FINALE_HOLD; frontier_finale_check(finale);
+    check(!won, "surviving counterattack prevents victory");
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY) u[i].alive = 0;
+    press(0);
+    check(screen == SCREEN_RESULT && won && frontier_campaign_completed == 10, "finale victory recorded");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_FINALE_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 9, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 10, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&
