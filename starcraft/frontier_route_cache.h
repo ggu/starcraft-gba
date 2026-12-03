@@ -16,10 +16,17 @@ static uint64_t frontier_route_rows[64];
 static uint64_t frontier_route_rows_valid;
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+#include "frontier_route_separator.h"
+#endif
+
 static void frontier_route_cache_invalidate(void)
 {
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
     frontier_route_rows_valid = 0;
+#endif
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    frontier_separator_valid = 0;
 #endif
     if (++frontier_route_cache_generation == 0) {
         memset(frontier_route_cache, 0, sizeof(frontier_route_cache));
