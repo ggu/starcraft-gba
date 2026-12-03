@@ -2,6 +2,7 @@
 #define main sc64_route_oracle_suite
 #include "sc64_route_keep_fields.c"
 #undef main
+#include <time.h>
 
 static void check_memo_goal(int goal)
 {
@@ -54,13 +55,104 @@ static void check_admission_alignment(void)
         memset(field, 0, SC64_MEMO_BYTES);
         assert(sc64_route_fill_wide_cached(field, 2) == expected_reached);
         assert(!memcmp(field, expected_field, sizeof(expected_field)));
+        assert(!memcmp(&sc64_wide_memo, expected_memo, sizeof(expected_memo)));
         check_grid_unchanged();
     }
     sc64_wide_memo_reset();
 }
 
-int main(void)
+/* Each workload is generated here from a grid formula and a fixed goal sequence.
+ * Keep the goal stream identical for the memo, scalar oracle and uncached
+ * timings. Verify first, then time a separate pass without the oracle. */
+enum BenchmarkLayout { OPEN_GRID, CORRIDORS, MOVING_GATES, WINDING_LANE };
+
+static void build_benchmark_grid(enum BenchmarkLayout layout, unsigned epoch)
 {
+    for (unsigned y = 0; y < 128; ++y) {
+        for (unsigned x = 0; x < 128; ++x) {
+            int walkable = 1;
+            if (layout == CORRIDORS)
+                walkable = (y % 8 != 4) || x % 32 == 5;
+            if (layout == MOVING_GATES)
+                walkable = (x % 16 != 8) || ((y + 7 * (x / 16) + epoch) % 32 < 4);
+            if (layout == WINDING_LANE)
+                walkable = !(y & 1) || x == (y & 2 ? 0 : 127);
+            desired[y * 128 + x] = walkable;
+        }
+    }
+    invalidate();
+    build_path_grid();
+}
+
+static int benchmark_goal(enum BenchmarkLayout layout, unsigned index)
+{
+    if (layout == WINDING_LANE) return (int)(1 + index % 9);
+    if (index % 8 == 7) --index;
+    unsigned group = (index / 16) % 3;
+    unsigned lane = (index % 16) % 11;
+    return (int)((32 + 24 * group + lane / 4) * 128 + 24 + 28 * group + lane % 4);
+}
+
+static int wide_memo_contains(int goal)
+{
+    if (!sc64_wide_memo.reached) return 0;
+    if (sc64_wide_memo.goal == goal) return 1;
+    for (unsigned i = 0; i < sc64_wide_memo.used; ++i) {
+        const Sc64WideDifference *entry = &sc64_wide_memo.diff[i];
+        if (entry->reached && entry->goal == goal) return 1;
+    }
+    return 0;
+}
+
+static double time_benchmark(enum BenchmarkLayout layout, int use_memo, unsigned queries)
+{
+    static _Alignas(4) u8 output[SC64_MEMO_BYTES];
+    unsigned result = 0;
+    const clock_t start = clock();
+    assert(start != (clock_t)-1);
+    for (unsigned i = 0; i < queries; ++i) {
+        if (!(i % 64)) build_benchmark_grid(layout, i / 64);
+        int goal = benchmark_goal(layout, i);
+        int reached = use_memo ? sc64_route_fill_wide_cached(output, goal)
+                               : sc64_route_fill_linear(output, goal);
+        result += (unsigned)reached + output[(unsigned)goal * 3 / 8];
+    }
+    const clock_t end = clock();
+    assert(end != (clock_t)-1);
+    assert(result);
+    return (double)(end - start) * 1000 / CLOCKS_PER_SEC;
+}
+
+static void benchmark(void)
+{
+    const char *names[] = {"open", "corridors", "moving gates", "winding lane"};
+    enum { QUERIES = 384 };
+    printf("wide memo %u B, %u queries per layout\n",
+           (unsigned)sizeof(sc64_wide_memo), QUERIES);
+    for (enum BenchmarkLayout layout = OPEN_GRID; layout <= WINDING_LANE; ++layout) {
+        unsigned hits = 0;
+        sc64_routes_reset();
+        for (unsigned i = 0; i < QUERIES; ++i) {
+            if (!(i % 64)) build_benchmark_grid(layout, i / 64);
+            int goal = benchmark_goal(layout, i);
+            hits += wide_memo_contains(goal);
+            check_memo_goal(goal);
+        }
+        double uncached_ms = time_benchmark(layout, 0, QUERIES);
+        double memo_ms = time_benchmark(layout, 1, QUERIES);
+        printf("%s: %u hits, %.3f ms uncached, %.3f ms memo\n",
+               names[layout], hits, uncached_ms, memo_ms);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    if (argc == 2 && !strcmp(argv[1], "--bench")) {
+        race_cols = race_rows = 128;
+        benchmark();
+        return 0;
+    }
+    assert(argc == 1);
     race_cols = race_rows = 128;
     sc64_routes_reset();
     for (int y = 0; y < 128; y++)

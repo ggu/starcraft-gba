@@ -356,6 +356,10 @@ build/test-sc64-wide-point-memo: tests/sc64_wide_point_memo.c $(ROUTE_KEEP_TEST_
 test-sc64-wide-point-memo: build/test-sc64-wide-point-memo
 	./$<
 
+.PHONY: bench-sc64-wide-point-memo
+bench-sc64-wide-point-memo: build/test-sc64-wide-point-memo
+	./$< --bench
+
 build/test-sc64-route-composed: $(ROUTE_KEEP_TEST_DEPS) starcraft/sc64_route_point_prefix_probe.h starcraft/sc64_route_point_certificate.h | build
 	$(CLANG) $(ROUTE_POINT_COMPOSED_TEST_FLAGS) $< -o $@
 build/test-sc64-route-composed-far-read: $(ROUTE_POINT_FAR_TEST_DEPS) mk/combat-perf/Makefile | build

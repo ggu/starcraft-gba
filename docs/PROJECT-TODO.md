@@ -1,6 +1,6 @@
 # StarCraft GBA goal and prioritized TODOs
 
-Updated: 2026-11-26. This is the living backlog for the race-ROM/N64-parity goal.
+Updated: 2026-12-03. This is the living backlog for the race-ROM/N64-parity goal.
 Historical audits remain evidence snapshots; they are not the current task list.
 
 ## Goal and completion rules
@@ -18,6 +18,8 @@ does not establish ordinary-input gameplay, native parity or hardware speed.
 Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
+
+- **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. Measure the descriptor scan and repeat the comparison on ARM7TDMI before choosing a layout. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
 
 - **Campaign handoffs.** All ten Zerg and all ten Protoss victories on the #977 ROM link from blank SRAM through the finale. Each victory survived a fresh emulator reload. The #978 ROMs separately passed 30 chapter-result handoffs and 180 custom lobby launch/save/continue cases. Qualify full campaign play when shared rules or assets change. [Protoss replay](audits/2026-11-26-protoss-linked-release.md) · [Zerg replay and staged recovery](audits/2026-11-26-zerg-linked-release.md)
 
