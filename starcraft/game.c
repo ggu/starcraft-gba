@@ -10685,7 +10685,8 @@ SC64_GAME_STEP(u16 held, u16 pressed)
         frontier_campaign_selected != FRONTIER_EVAC_MISSION &&
         frontier_campaign_selected != FRONTIER_WORKS_MISSION &&
         frontier_campaign_selected != FRONTIER_RELIEF_MISSION &&
-        frontier_campaign_selected != FRONTIER_SIGNAL_MISSION)
+        frontier_campaign_selected != FRONTIER_SIGNAL_MISSION &&
+        frontier_campaign_selected != FRONTIER_FINALE_MISSION)
 #endif
         skirmish_update();
 #endif
@@ -13289,6 +13290,7 @@ game_render(void)
         if (frontier_campaign_selected == FRONTIER_WORKS_MISSION) frontier_works_draw();
         if (frontier_campaign_selected == FRONTIER_RELIEF_MISSION) frontier_relief_draw();
         if (frontier_campaign_selected == FRONTIER_SIGNAL_MISSION) frontier_signal_draw();
+        if (frontier_campaign_selected == FRONTIER_FINALE_MISSION) frontier_finale_draw();
 #endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);

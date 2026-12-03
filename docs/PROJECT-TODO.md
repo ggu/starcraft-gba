@@ -19,15 +19,17 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
-- **Frontier campaign progression.** Each faction cartridge has nine original
-  chapters through the synchronized signal operation. In chapter eight, escort an
+- **Frontier campaign progression.** Each faction cartridge has ten original
+  chapters through the final relay defense. In chapter eight, escort an
   engineer to two damaged shelters. Restoration spends minerals and stops
   while raiders threaten the site. Keep both standing through three raids,
   then finish repairs. In chapter nine, station idle engineers at both
   outposts to pay for synchronized pulses and defeat the counterattack.
-  Victories persist across cold boots alongside both
+  In chapter ten, clear the relay, hold it through two counterattacks, and
+  defeat the attackers. Victories persist across cold boots alongside both
   skirmish saves. Define active-mission checkpoints that coexist with both
   match slots and qualify extended play on a physical GBA SP.
+  [Relay finale](audits/2026-12-04-frontier-finale.md)
   [Synchronized signals](audits/2026-12-04-frontier-signals.md)
   [Shelter relief](audits/2026-12-04-frontier-relief.md)
   [Production interdiction](audits/2026-12-04-frontier-works.md)

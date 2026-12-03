@@ -41,7 +41,7 @@ def qualify(runner, inputs, output, cartridge):
     with boot(runner, rom, elf, output / 'cold-win', save_input=ninth) as play:
         play.tap(SELECT)
         checks.append(play.expect('ninth victory survives cold boot', frontier_campaign_completed=9,
-                                  frontier_campaign_selected=8))
+                                  frontier_campaign_selected=9))
     with boot(runner, rom, elf, output / 'loss', save_input=source) as play:
         play.tap(SELECT, A)
         play.advance(2701 - play.read('frame'))
