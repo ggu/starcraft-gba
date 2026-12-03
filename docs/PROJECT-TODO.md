@@ -19,18 +19,25 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier mixed-team coverage.** Every human faction wins on both
+  maps against all three allied CPU factions. The replay tool reports
+  individual VBlank intervals and catches restarts throughout a match.
+  Profile the 74 three-VBlank updates in the Stone Gardens Bulwark
+  match next and measure physical GBA SP pacing.
+  [Replay cases and pacing](audits/2026-12-03-frontier-mixed-lineups.md)
+
 - **Frontier fast RAM.** Discard six unused graphics routines at link
   time to reclaim 2,936 bytes of IWRAM on each cartridge. All six stress
   replays retain the same presentation intervals. Use the extra room
-  for hot paths only when full-match profiling shows a gain. Finish the
-  Rovers and Bulwark mixed-team replays and measure a physical GBA SP.
+  for hot paths only when full-match profiling shows a gain. Measure
+  a physical GBA SP.
   [Link layout and validation](audits/2026-12-03-frontier-iwram-sections.md)
 
 - **Frontier combat pacing.** Faster targeting, planner scans, point
   routing and selection drawing remove the final 31 late updates in
   the two mixed-team tapes. All 118,463 gameplay updates across six
-  stress runs present within two VBlanks. Continue with different
-  human factions in the mixed-team matches and measure a GBA SP.
+  Foundry stress runs present within two VBlanks. The newer mixed-team
+  coverage above adds Rovers and Bulwark stress runs.
   [Exact paths and timing](audits/2026-12-03-frontier-dense-orders.md)
 
 - **Frontier mixed-team performance.** The opaque terrain pass and
@@ -107,9 +114,9 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 
 - **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
-  won all 16 recorded normal-input skirmishes in mGBA. Setup and terminal
+  won all 20 recorded normal-input skirmishes in mGBA. Setup and terminal
   game tick matched across cartridges. The matches span both original
-  maps, one to three independent CPUs and six team cases. The new mixed
+  maps, one to three independent CPUs and ten team cases. The mixed
   teams contain Foundry, Rovers, and Bulwark. Physical GBA SP timing
   remains open.
   [Frontier build and replay instructions](../README.md)
