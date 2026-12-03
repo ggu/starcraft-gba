@@ -33,9 +33,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   planning scans, and drawing fewer HUD pixels cut late updates from
   44 to five on each faction cartridge. The formation offset and
   command panel changes brought this to two. Precomputed sight footprints
-  remove both remaining late updates on all three cartridges. Measure the
-  cold and warm probes on a physical GBA SP and profile the first
-  simulation update after loading the dense warm snapshot.
+  remove both remaining late updates on all three cartridges. A guarded
+  RAM word fill and a tighter building footprint clear the one late
+  update after loading the warm snapshot. Both probes show two VBlanks
+  per update in mGBA. Measure both on a physical GBA SP.
+  [Shared RAM fills and dense resume](audits/2026-12-04-ram-fills-and-warm-resume.md)
   [Handheld pacing guide](FRONTIER-HANDHELD-PACING.md)
   [Sight-mask measurements](audits/2026-12-04-frontier-sight-masks.md)
   [Earlier paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
@@ -168,6 +170,17 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 - **Campaign handoffs.** All ten Zerg and all ten Protoss victories on the #977 ROM link from blank SRAM through the finale. Each victory survived a fresh emulator reload. The #978 ROMs separately passed 30 chapter-result handoffs and 180 custom lobby launch/save/continue cases. Qualify full campaign play when shared rules or assets change. [Protoss replay](audits/2026-11-26-protoss-linked-release.md) · [Zerg replay and staged recovery](audits/2026-11-26-zerg-linked-release.md)
 
 - **Dense Z7 follow-up.** Release #978 averages 10.56 advancing world updates/s in the dense Z7 window. Orders take 879,273 cycles on average, exceeding the entire 30 Hz budget. Prioritize repeated one-to-seven route builds per update and measure contact blocking on zero-build updates. Four packing trials provided at most 0.72% over the whole battle and the fastest reduced stack headroom. Keep the existing placement. [Updated cycle measurements](audits/2026-11-26-post-facility-z7-profile.md)
+
+- **Repeated wide fields.** The archived dense Z7 census recorded 3,024
+  full linear floods for 32 goal cells on the same grid. A scratch
+  lossless row codec decoded 99 synthetic 128×128 cases exactly, with
+  30 open or corridor fields fitting in 4,470 or 7,884 bytes.
+  A synthetic ARM replay matched all 256 checked decodes. Cache hits
+  decoded in about 108,000 cycles, 8.5 to 10.1 times faster than the
+  corresponding full floods. Encoding took 171,000 to 1,625,000 cycles
+  per field. Test hit rate, admission cost and a bounded packet pool on
+  a recoverable campaign or skirmish tape. The moving-gate synthetic
+  layout required much more memory.
 
 - **Crowded Z7 movement.** Copying aligned route fields four words per loop
   saves 1.39% across the 4,901-input battle on top of the wide-field cache.
@@ -1430,7 +1443,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Wasteland's opening after two briefings and a four-side Blood Bath match.
   A later cold boot confirmed the Zerg human slot and reached defeat after
   the last registered structure was destroyed. A opened the four-player
-  result overview. Sample surviving mobile units at the defeat boundary
+  result overview. An independent cold Wasteland reload preserved the
+  five Marines' active Move orders and cleared the selection.
+  [Wasteland save and fresh load](audits/2026-12-04-native-wasteland-cold-resume.md)
+  Sample surviving mobile units at the defeat boundary
   in additional matches and verify a normal-input victory.
   [Blood Bath cold-boot defeat](audits/2026-12-04-native-blood-bath-cold-defeat.md)
   The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)

@@ -37,12 +37,12 @@ screen reports the measured input updates, including short menu pauses
 where the battlefield's simulation tick holds. The regular play ROMs
 and the self-timing probe have separate build targets.
 
-The cold free-for-all probe recorded 604 two-VBlank updates in mGBA,
-or 29.86 updates per second. The warm probe recorded one three-VBlank
-update immediately after loading the snapshot and two VBlanks on each
-of the other 603 inputs, or 29.84 updates per second for the window.
-All 604 tracked world samples agree between the cold and warm probes.
-Physical GBA SP timing remains open.
+Both free-for-all probes recorded 604 two-VBlank updates in mGBA,
+or 29.86 updates per second. The warm build includes the first advancing
+update after the prepared save loads. All 604 tracked world samples
+agree between the cold and warm probes. Physical GBA SP timing
+remains open.
 
 [Free-for-all replay](audits/2026-12-04-frontier-stone-gardens-ffa.md) ·
-[Sight-mask measurements](audits/2026-12-04-frontier-sight-masks.md)
+[Sight masks](audits/2026-12-04-frontier-sight-masks.md) ·
+[Warm resume measurements](audits/2026-12-04-ram-fills-and-warm-resume.md)
