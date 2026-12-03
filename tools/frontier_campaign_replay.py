@@ -31,6 +31,10 @@ EVAC_LIFT = (512, 416)
 EVAC_DEADLINE = 2250
 WORKS_X, WORKS_NORTH, WORKS_SOUTH = 416, 104, 300
 WORKS_DEADLINE = 3300
+RELIEF_X, RELIEF_NORTH, RELIEF_SOUTH = 392, 128, 288
+RELIEF_ENGINEER = (276, 200)
+RELIEF_HULL, RELIEF_DEADLINE = 380, 2850
+RELIEF_RAIDS = {300: RELIEF_NORTH, 750: RELIEF_SOUTH, 1140: RELIEF_NORTH}
 
 
 class CampaignReplay:
@@ -465,13 +469,13 @@ def qualify_works(runner, rom, elf, output, cartridge, sixth_save, seventh_save)
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
-        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=6, frontier_campaign_completed=7))
+        checks.append(play.expect("relief mission from result", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=7, frontier_campaign_completed=7))
 
     with boot(runner, rom, elf, output / "works-complete", save_input=seventh_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("seventh completion persists", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=6, frontier_campaign_completed=7))
+                                  frontier_campaign_selected=7, frontier_campaign_completed=7))
 
     with boot(runner, rom, elf, output / "works-defeat", save_input=sixth_save) as play:
         play.tap(SELECT, A)
@@ -490,6 +494,129 @@ def qualify_works(runner, rom, elf, output, cartridge, sixth_save, seventh_save)
     return checks
 
 
+def relief_hp(play):
+    depots = {y: hp for _, owner, kind, x, y, hp
+              in play.rows("b", "Building", "owner", "type", "x", "y", "hp")
+              if (owner, kind, x) == (0, 2, RELIEF_X)}
+    return [depots.get(RELIEF_NORTH, 0), depots.get(RELIEF_SOUTH, 0)]
+
+
+def relief_attack(play, y):
+    play.tap(R, B)
+    option = play.read("menu_cursor")
+    if option < 1:
+        play.tap(DOWN)
+    else:
+        for _ in range(option - 1):
+            play.tap(UP)
+    play.tap(A)
+    play.expect("escort Attack Move armed", mode=2)
+    move_cursor(play, 438, y)
+    play.tap(A)
+
+
+def relief_engineer_move(play, engineer, y):
+    positions = {slot: (x, py) for slot, x, py in play.rows("u", "Unit", "x", "y")}
+    x, py = positions[engineer]
+    move_cursor(play, x & ~1, py & ~1)
+    play.tap(A)
+    if (engineer, 1) not in play.rows("u", "Unit", "selected"):
+        raise RuntimeError(f"engineer {engineer} was not selected")
+    command_move(play, (364, y))
+
+
+def relief_wait(play, predicate, deadline):
+    while not predicate():
+        frame = play.read("frame")
+        if play.read("screen") != win.SCREEN_PLAY or frame >= deadline:
+            raise RuntimeError(f"relief stage did not complete by tick {frame}; shelter HP {relief_hp(play)}")
+        play.advance(min(12, deadline - frame))
+
+
+def qualify_relief(runner, rom, elf, output, cartridge, seventh_save, eighth_save):
+    checks = []
+    with boot(runner, rom, elf, output / "relief", save_input=seventh_save,
+              save_output=eighth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("eighth unlocked on cold boot", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=7, frontier_campaign_completed=7))
+        play.tap(A)
+        engineer = next(slot for slot, owner, kind, x, y
+                        in play.rows("u", "Unit", "owner", "type", "x", "y")
+                        if (owner, kind, x, y) == (0, 0, *RELIEF_ENGINEER))
+        timing = play.start_pacing(f"{cartridge}-relief")
+        pace_sample = play.on_update
+        raids = {}
+
+        def observe(update):
+            pace_sample(update)
+            frame = play.read("frame")
+            if frame not in RELIEF_RAIDS or frame in raids:
+                return
+            y = RELIEF_RAIDS[frame]
+            attackers = [row for row in play.rows("u", "Unit", "owner", "type", "x", "order", "tx", "ty")
+                         if row[1:3] == (1, 1) and row[3] >= 454 and row[4:] == (2, RELIEF_X, y)]
+            expected = (4 if cartridge == "bulwark" else 3) + (frame != 300)
+            if len(attackers) != expected:
+                raise RuntimeError(f"raid {frame} should target y={y} with {expected} troops, got {attackers}")
+            raids[frame] = attackers
+
+        play.on_update = observe
+
+        def no_raiders():
+            return not any(owner == 1 and kind == 1 for _, owner, kind
+                           in play.rows("u", "Unit", "owner", "type"))
+
+        relief_attack(play, RELIEF_NORTH)
+        relief_engineer_move(play, engineer, RELIEF_NORTH)
+        relief_wait(play, lambda: relief_hp(play)[0] == RELIEF_HULL, 950)
+        checks.append({"label": "north shelter restored under guard", "frame": play.read("frame"),
+                       "hp": relief_hp(play)})
+
+        relief_attack(play, RELIEF_SOUTH)
+        relief_engineer_move(play, engineer, RELIEF_SOUTH)
+        relief_wait(play, lambda: play.read("frame") >= 750 and no_raiders(), 1500)
+        relief_wait(play, lambda: relief_hp(play)[1] == RELIEF_HULL, 1740)
+        checks.append({"label": "south shelter restored under guard", "frame": play.read("frame"),
+                       "hp": relief_hp(play)})
+        # Move the escort back first to cover the engineer's slower return.
+        relief_attack(play, RELIEF_NORTH)
+        relief_engineer_move(play, engineer, RELIEF_NORTH)
+        relief_wait(play, lambda: play.read("screen") == win.SCREEN_RESULT, RELIEF_DEADLINE + 1)
+        checks.append(play.expect("both shelters reopened", won=1, lost=0, frontier_campaign_completed=8))
+        checks[-1]["pacing"] = timing.summary()
+        checks[-1]["raids"] = raids
+        checks[-1]["victory_tick"] = play.read("frame")
+        if set(raids) != set(RELIEF_RAIDS) or relief_hp(play) != [RELIEF_HULL, RELIEF_HULL]:
+            raise RuntimeError("victory must resolve all three raids and fully restore both shelters")
+        play.on_update = None
+        play.replay.export_sram()
+        play.tap(A)
+        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=7, frontier_campaign_completed=8))
+
+    with boot(runner, rom, elf, output / "relief-complete", save_input=eighth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("eighth completion persists", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=7, frontier_campaign_completed=8))
+
+    with boot(runner, rom, elf, output / "relief-defeat", save_input=seventh_save) as play:
+        play.tap(SELECT, A)
+        play.advance(RELIEF_DEADLINE + 1 - play.read("frame"))
+        checks.append(play.expect("undefended shelter is destroyed", screen=win.SCREEN_RESULT,
+                                  won=0, lost=1, frontier_campaign_completed=7))
+        checks[-1]["defeat_tick"] = play.read("frame")
+        if relief_hp(play)[0]:
+            raise RuntimeError("expected the undefended north shelter to be lost to enemy fire")
+        play.tap(A)
+        checks.append(play.expect("retry redeploys relief engineer", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=7, frontier_campaign_completed=7,
+                                  cx=RELIEF_ENGINEER[0], cy=RELIEF_ENGINEER[1], won=0, lost=0))
+        if relief_hp(play) != [250, 270]:
+            raise RuntimeError("retry must restore the shelters' initial condition")
+    return checks
+
+
 def qualify(runner, output, cartridge, idle_loss):
     rom = win.ROOT / f"build/Frontier-{cartridge.title()}-GBA.gba"
     elf = win.ROOT / f"build/frontier-{cartridge}.elf"
@@ -501,6 +628,7 @@ def qualify(runner, output, cartridge, idle_loss):
     fifth_save = output / "mission-5.sav"
     sixth_save = output / "mission-6.sav"
     seventh_save = output / "mission-7.sav"
+    eighth_save = output / "mission-8.sav"
     fighters = FIGHTERS[cartridge]
     checks = []
     with boot(runner, rom, elf, output / "mobilization", save_output=first_save) as play:
@@ -694,6 +822,7 @@ def qualify(runner, output, cartridge, idle_loss):
     checks.extend(qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save))
     checks.extend(qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save))
     checks.extend(qualify_works(runner, rom, elf, output, cartridge, sixth_save, seventh_save))
+    checks.extend(qualify_relief(runner, rom, elf, output, cartridge, seventh_save, eighth_save))
 
     if idle_loss:
         with boot(runner, rom, elf, output / "relay-deadline", save_input=raid_save) as play:
@@ -720,7 +849,7 @@ def qualify(runner, output, cartridge, idle_loss):
     return {
         "cartridge": cartridge,
         "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save, sixth_save, seventh_save)},
+                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save, sixth_save, seventh_save, eighth_save)},
         "checks": checks,
     }
 

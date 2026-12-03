@@ -19,14 +19,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
-- **Frontier campaign progression.** Each faction cartridge has an original
-  mobilization, raid, relay defense, forward expansion, split-front defense,
-  courier evacuation and production interdiction. Chapter seven requires
-  shutting down two enemy works while their raids pressure headquarters.
-  A surviving lane lets an engineer rebuild a destroyed works if the
-  footprint clears. Victories persist across cold boots alongside both
+- **Frontier campaign progression.** Each faction cartridge has eight original
+  chapters through the shelter relief operation. In chapter eight, escort an
+  engineer to two damaged shelters. Restoration spends minerals and stops
+  while raiders threaten the site. Keep both standing through three raids,
+  then finish repairs. Victories persist across cold boots alongside both
   skirmish saves. Define active-mission checkpoints that coexist with both
   match slots and qualify extended play on a physical GBA SP.
+  [Shelter relief](audits/2026-12-04-frontier-relief.md)
   [Production interdiction](audits/2026-12-04-frontier-works.md)
   [Courier evacuation](audits/2026-12-04-frontier-evacuation.md)
   [Split-front defense](audits/2026-12-04-frontier-split-front.md)
