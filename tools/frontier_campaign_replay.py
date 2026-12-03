@@ -592,13 +592,13 @@ def qualify_relief(runner, rom, elf, output, cartridge, seventh_save, eighth_sav
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
-        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=7, frontier_campaign_completed=8))
+        checks.append(play.expect("eighth result deploys ninth", screen=win.SCREEN_PLAY,
+                                  frontier_campaign_selected=8, frontier_campaign_completed=8))
 
     with boot(runner, rom, elf, output / "relief-complete", save_input=eighth_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("eighth completion persists", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=7, frontier_campaign_completed=8))
+                                  frontier_campaign_selected=8, frontier_campaign_completed=8))
 
     with boot(runner, rom, elf, output / "relief-defeat", save_input=seventh_save) as play:
         play.tap(SELECT, A)

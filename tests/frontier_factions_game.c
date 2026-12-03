@@ -640,14 +640,55 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 8,
           "the final cleared raid and both restored shelters award the eighth victory");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_RELIEF_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_SIGNAL_MISSION,
+          "eighth victory deploys the signal operation");
+    const FrontierCampaignMission *signal = frontier_campaign_mission(FRONTIER_SIGNAL_MISSION);
+    int workers[2] = {-1, -1};
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == SIDE && IS_WORKER(u[i].type) && u[i].x == 290)
+            workers[u[i].y == FRONTIER_SIGNAL_SOUTH] = i;
+    check(workers[0] >= 0 && workers[1] >= 0 && frontier_signal_alive(0) && frontier_signal_alive(1),
+          "two engineers and posts deploy");
+    for (int site = 0; site < 2; ++site) {
+        u[workers[site]].x = FRONTIER_SIGNAL_X - FRONTIER_SIGNAL_RANGE;
+        u[workers[site]].y = frontier_signal_y[site];
+        u[workers[site]].order = ORDER_IDLE;
+    }
+    frame = FRONTIER_SIGNAL_PERIOD;
+    minerals = FRONTIER_SIGNAL_COST - 1;
+    frontier_signal_check(signal);
+    check(!frontier_signal_pulses, "paired signal requires sufficient ore");
+    minerals = FRONTIER_SIGNAL_COST;
+    u[workers[1]].order = ORDER_MOVE;
+    frontier_signal_check(signal);
+    check(!frontier_signal_pulses && minerals == FRONTIER_SIGNAL_COST, "both engineers must be idle");
+    u[workers[1]].order = ORDER_IDLE;
+    frontier_signal_check(signal);
+    check(frontier_signal_pulses == 1 && !minerals, "paired pulse spends ore");
+    b[frontier_signal_post[0]].alive = 0;
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won, "losing a post defeats the operation");
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frontier_signal_pulses == 0 && frontier_signal_alive(0),
+          "retry restores signal stations and progress");
+    frontier_signal_pulses = FRONTIER_SIGNAL_PULSES;
+    frame = FRONTIER_SIGNAL_WAVE;
+    frontier_signal_check(signal);
+    check(!won, "counterattack must be defeated after synchronization");
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY) u[i].alive = 0;
+    press(0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 9,
+          "synchronized posts and defeated counterattack award the ninth victory");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_SIGNAL_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 8, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 9, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

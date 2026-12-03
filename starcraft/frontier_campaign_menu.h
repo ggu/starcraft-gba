@@ -74,6 +74,8 @@ frontier_campaign_pause_draw(int mission)
         gfx_text(32, 60, "BOTH WORKS DOWN / STOP REBUILD", C_DIM);
     else if (mission == FRONTIER_RELIEF_MISSION)
         gfx_text(32, 60, "IDLE ENGINEER / 2 ORE PER FIX", C_DIM);
+    else if (mission == FRONTIER_SIGNAL_MISSION)
+        gfx_text(32, 60, "2 IDLE WORKERS / 4 ORE", C_DIM);
     gfx_text(32, 72, "A RESUME      R RESTART", C_CYAN);
     gfx_text(32, 81, "B MISSIONS", C_CYAN);
     gfx_text(32, 104, "D-PAD CURSOR   B COMMAND", C_DIM);
@@ -107,6 +109,10 @@ frontier_campaign_result_draw(int won, int has_next)
              has_building(SIDE, B_COMMAND))
         status = frontier_relief_alive(0) && frontier_relief_alive(1)
             ? "RELIEF WINDOW CLOSED" : "SHELTER LOST";
+    else if (frontier_campaign_selected == FRONTIER_SIGNAL_MISSION &&
+             has_building(SIDE, B_COMMAND))
+        status = frontier_signal_alive(0) && frontier_signal_alive(1)
+            ? "SIGNAL WINDOW CLOSED" : "SIGNAL POST LOST";
     gfx_text(32, 67, status, C_WHITE);
     gfx_text(32, 88, won ? (has_next ? "A NEXT    B MISSIONS" : "A/B MISSIONS")
                         : "A RETRY   B MISSIONS", C_CYAN);
