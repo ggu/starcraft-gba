@@ -3904,6 +3904,9 @@ path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
     if (cached >= 0) return cached;
     if (!path_grid_valid) build_path_grid();
     int first = frontier_shortest_axis_step(start_col, start_row, goal_col, goal_row);
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    if (first == -1) first = frontier_route_span_step(start_col, start_row, goal_col, goal_row);
+#endif
     if (first != -1) {
         frontier_route_cache_put(start, goal, first);
         return frontier_route_result(first, tx, ty, next_x, next_y);

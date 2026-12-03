@@ -20,6 +20,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 
+- **Frontier long-distance movement.** The bit-span certificate cuts
+  Stone Gardens Team's late updates from 341 to 5 and Transit Yard's
+  from 323 to 186, with the same victory ticks. Attacks that require
+  detours still produce spikes. Profile those separately and check
+  physical GBA SP timing. [Replay and correctness evidence](audits/2026-12-03-frontier-monotone-routes.md)
+
+
 - **Frontier frame pacing.** Packed point and depot route queues save
   8 KiB of working RAM. In the three-CPU Transit Yard replay, late
   updates fell from 439 to 323 and the worst fell from 16 to 14 VBlanks.

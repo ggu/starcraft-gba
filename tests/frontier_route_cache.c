@@ -205,8 +205,62 @@ static void check_depot_routes(void)
     }
 }
 
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+static uint64_t random_row(void)
+{
+    uint64_t high = random_value();
+    return (high << 32) | random_value();
+}
+
+static void check_row_closure(void)
+{
+    for (int i = 0; i < 200000; ++i) {
+        uint64_t open = i & 1 ? random_row() | random_row() : random_row();
+        uint64_t seeds = random_row() & random_row() & random_row();
+        for (int right = 0; right < 2; ++right) {
+            uint64_t expected = 0;
+            int reachable = 0;
+            for (int n = 0; n < 64; ++n) {
+                int col = right ? n : 63 - n;
+                uint64_t bit = UINT64_C(1) << col;
+                reachable = (open & bit) && (reachable || (seeds & bit));
+                if (reachable) expected |= bit;
+            }
+            if (frontier_route_fill_row(seeds, open, right) != expected) exit(6);
+        }
+    }
+}
+
+static void check_small_grids(void)
+{
+    static const int offsets[][2] = {{0,0},{30,30},{61,61}};
+    for (unsigned example = 0; example < sizeof offsets / sizeof *offsets; ++example) {
+        int ox = offsets[example][0], oy = offsets[example][1];
+        for (unsigned bits = 0; bits < 512; ++bits) {
+            invalidate_path_grid();
+            memset(path_walkable, 0, sizeof path_walkable);
+            for (int at = 0; at < 9; ++at)
+                SC64_GRID_SET(path_walkable, ox + at % 3 + (oy + at / 3) * MAP_COLS, (bits >> at) & 1);
+            path_grid_valid = 1;
+            for (int start = 0; start < 9; ++start) {
+                for (int goal = 0; goal < 9; ++goal) {
+                    int x = (ox + start % 3) * 16 + 1, y = (oy + start / 3) * 16 + 15;
+                    int tx = (ox + goal % 3) * 16 + 9, ty = (oy + goal / 3) * 16 + 5;
+                    check_route(x, y, tx, ty, reference_route(x, y, tx, ty));
+                }
+            }
+        }
+    }
+}
+
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    check_row_closure();
+    check_small_grids();
+#endif
     check_directed_routes();
     check_authored_maps();
     check_depot_routes();
