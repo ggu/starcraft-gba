@@ -578,14 +578,76 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 7,
           "simultaneous shutdown awards the seventh victory");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_WORKS_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_RELIEF_MISSION,
+          "the seventh result deploys the relief operation");
+    int north_shelter = frontier_relief_shelter[0], south_shelter = frontier_relief_shelter[1];
+    int relief_worker = -1;
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == SIDE && u[i].type == U_SCV &&
+            u[i].x == FRONTIER_RELIEF_ENGINEER_X && u[i].y == FRONTIER_RELIEF_ENGINEER_Y)
+            relief_worker = i;
+    check(relief_worker >= 0 && frontier_relief_alive(0) && frontier_relief_alive(1),
+          "both damaged shelters and the relief engineer deploy");
+
+    int initial_hp = b[north_shelter].hp;
+    u[relief_worker].x = FRONTIER_RELIEF_X - FRONTIER_RELIEF_RANGE - 1;
+    u[relief_worker].y = FRONTIER_RELIEF_NORTH;
+    frontier_relief_repair(0);
+    check(b[north_shelter].hp == initial_hp, "worker beyond the service radius cannot repair");
+    ++u[relief_worker].x;
+    u[relief_worker].order = ORDER_MOVE;
+    frontier_relief_repair(0);
+    check(b[north_shelter].hp == initial_hp, "a passing engineer does not repair on the move");
+    u[relief_worker].order = ORDER_IDLE;
+    int contest = spawn_unit(ENEMY, U_MARINE, FRONTIER_RELIEF_X + FRONTIER_RELIEF_HOSTILE_RANGE,
+                             FRONTIER_RELIEF_NORTH);
+    check(contest >= 0, "stage a raider at the contest radius");
+    frontier_relief_repair(0);
+    check(b[north_shelter].hp == initial_hp, "an adjacent raider blocks relief even with an idle engineer");
+    hit_target_impl_ex(contest, 200, U_MARINE, SIDE, -1, 0);
+
+    minerals = FRONTIER_RELIEF_COST - 1;
+    frontier_relief_repair(0);
+    check(b[north_shelter].hp == initial_hp && minerals == FRONTIER_RELIEF_COST - 1,
+          "repair cannot overdraw the mineral bank");
+    minerals = FRONTIER_RELIEF_COST;
+    frontier_relief_repair(0);
+    check(b[north_shelter].hp == initial_hp + FRONTIER_RELIEF_RATE && minerals == 0,
+          "one repair pulse spends the agreed ore and changes only the attended shelter");
+    check(b[south_shelter].hp == 270, "the other shelter is untouched");
+
+    destroy_building(north_shelter, ENEMY);
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won && frontier_campaign_completed == 7,
+          "destruction of either shelter defeats the mission");
+    press(KEY_A);
+    north_shelter = frontier_relief_shelter[0];
+    south_shelter = frontier_relief_shelter[1];
+    check(screen == SCREEN_PLAY && b[north_shelter].hp == 250 && b[south_shelter].hp == 270,
+          "retry restores the original damaged shelters");
+    b[north_shelter].hp = b[north_shelter].maxhp;
+    b[south_shelter].hp = b[south_shelter].maxhp;
+    frame = FRONTIER_RELIEF_LAST - FRONTIER_RELIEF_PERIOD;
+    frontier_relief_check(frontier_campaign_mission(FRONTIER_RELIEF_MISSION));
+    check(!won, "full shelters still await the last raid");
+    contest = spawn_unit(ENEMY, U_MARINE, 480, 220);
+    frame = FRONTIER_RELIEF_LAST + FRONTIER_RELIEF_PERIOD;
+    frontier_relief_check(frontier_campaign_mission(FRONTIER_RELIEF_MISSION));
+    check(!won, "a surviving raider prevents the repaired shelters from reopening");
+    hit_target_impl_ex(contest, 200, U_MARINE, SIDE, -1, 0);
+    frame += FRONTIER_RELIEF_PERIOD - 1;
+    press(0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 8,
+          "the final cleared raid and both restored shelters award the eighth victory");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_RELIEF_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 7, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 8, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

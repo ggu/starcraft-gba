@@ -20,7 +20,8 @@ frontier_campaign_mission(unsigned mission)
             {"EASTERN WORKS", "SUPPLY A SECOND BASE", 1, FRONTIER_ROVERS, 8, 3},
             {"TWO CROSSINGS", "HOLD NORTH AND SOUTH", 1, FRONTIER_ROVERS, 5, 3},
             {"FURNACE LIFT", "EVACUATE THE SEALED CORE", 1, FRONTIER_BULWARK, 9, 3},
-            {"COLD FOUNDRIES", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 12, 2}
+            {"COLD FOUNDRIES", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 12, 2},
+            {"SHELTER WATCH", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 3}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
@@ -29,7 +30,8 @@ frontier_campaign_mission(unsigned mission)
             {"NEW GROUND", "SUPPLY A SECOND BASE", 0, FRONTIER_BULWARK, 9, 3},
             {"DIVIDE THE WATCH", "HOLD NORTH AND SOUTH", 0, FRONTIER_BULWARK, 6, 2},
             {"LAST LOAD OUT", "EVACUATE THE SEALED CORE", 1, FRONTIER_FOUNDRY, 10, 3},
-            {"CUT THE SUPPLY", "SHUT DOWN BOTH WORKS", 1, FRONTIER_FOUNDRY, 12, 2}
+            {"CUT THE SUPPLY", "SHUT DOWN BOTH WORKS", 1, FRONTIER_FOUNDRY, 12, 2},
+            {"RELIEF CORRIDOR", "RESTORE BOTH SHELTERS", 0, FRONTIER_FOUNDRY, 12, 3}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
@@ -38,7 +40,8 @@ frontier_campaign_mission(unsigned mission)
             {"THE EAST GATE", "SUPPLY A SECOND BASE", 1, FRONTIER_FOUNDRY, 9, 2},
             {"TWIN SENTINELS", "HOLD NORTH AND SOUTH", 1, FRONTIER_FOUNDRY, 5, 3},
             {"LIFT SIGNAL", "EVACUATE THE SEALED CORE", 1, FRONTIER_ROVERS, 9, 4},
-            {"SILENCE THE WORKS", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 11, 3}
+            {"SILENCE THE WORKS", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 11, 3},
+            {"LIGHTS IN THE RIDGE", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 4}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -90,7 +93,15 @@ enum {
     FRONTIER_WORKS_SOUTH = 300,
     FRONTIER_WORKS_REBUILD_DELAY = 9 * 30,
     FRONTIER_WORKS_REBUILD_WORK = 12 * 30,
-    FRONTIER_WORKS_DEADLINE = 110 * 30
+    FRONTIER_WORKS_DEADLINE = 110 * 30,
+    FRONTIER_RELIEF_MISSION = 7,
+    FRONTIER_RELIEF_X = 392, FRONTIER_RELIEF_NORTH = 128, FRONTIER_RELIEF_SOUTH = 288,
+    FRONTIER_RELIEF_ENGINEER_X = 276, FRONTIER_RELIEF_ENGINEER_Y = 200,
+    FRONTIER_RELIEF_HULL = 380,
+    FRONTIER_RELIEF_RANGE = 36, FRONTIER_RELIEF_HOSTILE_RANGE = 69,
+    FRONTIER_RELIEF_COST = 2, FRONTIER_RELIEF_RATE = 12, FRONTIER_RELIEF_PERIOD = 15,
+    FRONTIER_RELIEF_FIRST = 300, FRONTIER_RELIEF_SECOND = 750, FRONTIER_RELIEF_LAST = 1140,
+    FRONTIER_RELIEF_DEADLINE = 95 * 30
 };
 
 /* The relay uses an ordinary paid supply depot. The mission tracks when it
@@ -513,12 +524,124 @@ frontier_works_draw(void)
     gfx_num(181, 17, (ticks + 29) / 30, C_WHITE);
 }
 
+static int frontier_relief_shelter[2];
+static const int frontier_relief_y[2] = {FRONTIER_RELIEF_NORTH, FRONTIER_RELIEF_SOUTH};
+
+static void
+frontier_relief_spawn(const FrontierCampaignMission *setup)
+{
+    cx = FRONTIER_RELIEF_ENGINEER_X;
+    cy = FRONTIER_RELIEF_ENGINEER_Y;
+    spawn_unit(SIDE, U_SCV, cx, cy);
+    for (int i = 0; i < setup->fighters; ++i)
+        spawn_unit(SIDE, U_MARINE, 296 + i % 4 * 12, 176 + i / 4 * 14);
+    for (int site = 0; site < 2; ++site) {
+        int slot = spawn_build(SIDE, B_DEPOT, FRONTIER_RELIEF_X, frontier_relief_y[site], 0);
+        frontier_relief_shelter[site] = slot;
+        if (slot >= 0) {
+            b[slot].maxhp = FRONTIER_RELIEF_HULL;
+            b[slot].hp = 250 + site * 20;
+            supply_cap += 16;
+        }
+    }
+}
+
+static int
+frontier_relief_alive(int site)
+{
+    int slot = frontier_relief_shelter[site];
+    return building_complete(slot) && b[slot].owner == SIDE && b[slot].type == B_DEPOT &&
+        b[slot].x == FRONTIER_RELIEF_X && b[slot].y == frontier_relief_y[site];
+}
+
+static void
+frontier_relief_raid(int site, int fighters)
+{
+    int y = frontier_relief_y[site];
+    for (int i = 0; i < fighters; ++i) {
+        int slot = spawn_unit(ENEMY, U_MARINE, 454 + (i / 3) * 14, y - 16 + (i % 3) * 16);
+        if (slot < 0) break;
+        u[slot].order = ORDER_ATTACK_MOVE;
+        u[slot].tx = FRONTIER_RELIEF_X;
+        u[slot].ty = y;
+    }
+}
+
+static void
+frontier_relief_repair(int site)
+{
+    Building *shelter = &b[frontier_relief_shelter[site]];
+    if (shelter->hp == shelter->maxhp || minerals < FRONTIER_RELIEF_COST) return;
+    int engineer_ready = 0;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *unit = &u[i];
+        if (!unit->alive) continue;
+        int d2 = dist2(unit->x, unit->y, shelter->x, shelter->y);
+        if (unit->owner == ENEMY && !IS_WORKER(unit->type) &&
+            d2 <= FRONTIER_RELIEF_HOSTILE_RANGE * FRONTIER_RELIEF_HOSTILE_RANGE)
+            return;
+        if (unit->owner == SIDE && IS_WORKER(unit->type) && unit->order == ORDER_IDLE &&
+            d2 <= FRONTIER_RELIEF_RANGE * FRONTIER_RELIEF_RANGE)
+            engineer_ready = 1;
+    }
+    if (engineer_ready) {
+        minerals -= FRONTIER_RELIEF_COST;
+        shelter->hp = limit(shelter->hp + FRONTIER_RELIEF_RATE, 0, shelter->maxhp);
+    }
+}
+
+static void
+frontier_relief_check(const FrontierCampaignMission *setup)
+{
+    if (frame > FRONTIER_RELIEF_DEADLINE || !frontier_relief_alive(0) ||
+        !frontier_relief_alive(1)) {
+        lost = 1;
+        return;
+    }
+    if (frame == FRONTIER_RELIEF_FIRST)
+        frontier_relief_raid(0, setup->guards);
+    if (frame == FRONTIER_RELIEF_SECOND)
+        frontier_relief_raid(1, setup->guards + 1);
+    if (frame == FRONTIER_RELIEF_LAST)
+        frontier_relief_raid(0, setup->guards + 1);
+    if (frame % FRONTIER_RELIEF_PERIOD) return;
+    frontier_relief_repair(0);
+    frontier_relief_repair(1);
+    if (frame < FRONTIER_RELIEF_LAST ||
+        b[frontier_relief_shelter[0]].hp < FRONTIER_RELIEF_HULL ||
+        b[frontier_relief_shelter[1]].hp < FRONTIER_RELIEF_HULL)
+        return;
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY && !IS_WORKER(u[i].type)) return;
+    won = 1;
+}
+
+static void
+frontier_relief_draw(void)
+{
+    gfx_rect(4, 15, 190, 12, C_PANEL);
+    for (int site = 0; site < 2; ++site) {
+        int hp = frontier_relief_alive(site) ? b[frontier_relief_shelter[site]].hp : 0;
+        int color = hp == FRONTIER_RELIEF_HULL ? C_GREEN : hp ? C_CYAN : C_RED;
+        gfx_text(8 + 66 * site, 17, site ? "S" : "N", color);
+        gfx_num(21 + 66 * site, 17, hp, C_WHITE);
+        int x = FRONTIER_RELIEF_X - camx;
+        int y = 12 + frontier_relief_y[site] - camy;
+        if (x >= -16 && x < 256 && y >= -4 && y < 136)
+            gfx_frame(x - 16, y - 16, 33, 33, color);
+    }
+    int ticks = limit(FRONTIER_RELIEF_DEADLINE - frame, 0, FRONTIER_RELIEF_DEADLINE);
+    gfx_num(150, 17, (ticks + 29) / 30, C_WHITE);
+}
+
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (mission == FRONTIER_WORKS_MISSION) {
+    if (mission == FRONTIER_RELIEF_MISSION) {
+        frontier_relief_spawn(setup);
+    } else if (mission == FRONTIER_WORKS_MISSION) {
         frontier_works_spawn(setup);
     } else if (mission == FRONTIER_EVAC_MISSION) {
         frontier_evac_spawn(setup);
@@ -563,7 +686,9 @@ frontier_campaign_check(int mission)
         lost = 1;
         return;
     }
-    if (mission == FRONTIER_WORKS_MISSION) {
+    if (mission == FRONTIER_RELIEF_MISSION) {
+        frontier_relief_check(setup);
+    } else if (mission == FRONTIER_WORKS_MISSION) {
         frontier_works_check();
     } else if (mission == FRONTIER_EVAC_MISSION) {
         frontier_evac_check();
