@@ -1,4 +1,7 @@
 #include "gba.h"
+#ifdef SC_FRONTIER_PACING_PROBE
+#include "frontier_pacing_probe.h"
+#endif
 #if (defined(SC64_Z3_WINDOWED_SCHEDULE) + defined(SC64_P3_WINDOWED_SCHEDULE) + \
      defined(SC64_T4_WINDOWED_SCHEDULE)) > 1
 #error "Z3, P3 and T4 windowed scheduler profiles are mutually exclusive"
@@ -118,6 +121,13 @@ int main(void) {
         gba_elapsed_clock_sample(start);
 #endif
         u16 held=gba_keys();
+#ifdef SC_FRONTIER_PACING_PROBE
+        if (demo_frame >= frontier_pacing_end) {
+            frontier_pacing_render_result();
+            ++demo_frame;
+            continue;
+        }
+#endif
 #ifndef GBA_NO_DEBUG_INPUTS
         held|=demo_inject_keys;
 #ifdef SC64_TEXT_BOXES
@@ -145,6 +155,9 @@ int main(void) {
         }
 #endif
 #endif
+#ifdef SC_FRONTIER_PACING_PROBE
+        held = frontier_pacing_keys(demo_frame);
+#endif
         demo_keys=held;
         game_update(held, held & (u16)~previous);
         demo_update_cycles=gba_clock()-start;
@@ -155,6 +168,9 @@ int main(void) {
         u32 bucket=(demo_last_cycles+140448u)/280896u;
         demo_tick_buckets[bucket<7?bucket:7]++;
         if(demo_last_cycles>demo_peak_cycles)demo_peak_cycles=demo_last_cycles;
+#ifdef SC_FRONTIER_PACING_PROBE
+        frontier_pacing_observe(demo_frame);
+#endif
         previous=held;
         demo_frame++;
 #ifndef GBA_NO_DEBUG_INPUTS

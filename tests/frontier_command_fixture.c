@@ -29,6 +29,49 @@ static void fixture_compare(int state)
     }
 }
 
+/* Populate both pages with the selected group, evict both through temporary
+ * panes, then compare both restored pages with independent full rendering. */
+static void fixture_group_restore(int worker, int fighter)
+{
+    clear_selection();
+    selected_building = -1;
+    u[worker].selected = u[fighter].selected = 1;
+    int prior_hp = u[worker].hp;
+    u[worker].hp -= 9;
+    field_ui_refresh();
+    gfx_begin(C_BLACK);
+    draw_hud_commands();
+    draw_minimap();
+    for (int y = 120; y < 160; ++y)
+        for (int x = 0; x < 240; ++x)
+            expected[(y - 120) * 240 + x] = gfx_test_pixel(x, y);
+    u[worker].hp = prior_hp;
+    frontier_group_key[1] = 0;
+
+    game_render();
+    game_render();
+    menu_cursor = MENU_MOVE;
+    menu_open = 1;
+    game_render();
+    game_render();
+    if (frontier_group_key[1] != 6 || frontier_group_key[4] != 2) exit(1);
+    menu_open = 0;
+    mode = MODE_MOVE;
+    game_render();
+    game_render();
+    u[worker].hp -= 9;
+    mode = MODE_NORMAL;
+    for (int page = 0; page < 2; ++page) {
+        game_render();
+        for (int y = 120; y < 160; ++y)
+            for (int x = 0; x < 240; ++x)
+                if (gfx_test_pixel(x, y) != expected[(y - 120) * 240 + x]) {
+                    fprintf(stderr, "group restore mismatch page=%d pixel=%d,%d\n", page, x, y);
+                    exit(1);
+                }
+    }
+}
+
 int main(void)
 {
     gba_init();
@@ -107,5 +150,6 @@ int main(void)
     fixture_compare(47);
     u[worker].x = 500;
     fixture_compare(48);
+    fixture_group_restore(worker, fighter);
     return 0;
 }

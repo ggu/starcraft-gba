@@ -72,6 +72,10 @@ report unit counts, draw and update costs, and VBlank intervals on each cartridg
 The [Stone Gardens free-for-all](docs/audits/2026-12-04-frontier-stone-gardens-ffa.md)
 reaches all 96 unit slots against three independent Foundry CPUs.
 
+Run `make frontier-pacing-probe` to build a self-timing GBA cartridge for
+the full-pool free-for-all. It plays the controller tape and displays
+its pacing results. [Handheld pacing guide](docs/FRONTIER-HANDHELD-PACING.md)
+
 ## Optional StarCraft 64 profiles
 
 This profile requires a legally obtained StarCraft 64 USA ROM that you are entitled to use. The project does not provide the ROM, imported content, or converted assets. Preparation accepts a `.z64`, `.v64`, or `.n64` image, or a ZIP containing exactly one 32 MiB N64 image. It normalizes byte order and checks the resulting image against SHA-1 `a36d91b5aac7bb95df0d7de5f9814f5270e25c2b`.
