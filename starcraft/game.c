@@ -9944,9 +9944,7 @@ update_exploration(void)
 #ifdef SC64_IMPORTED_MISSION
     sc64_update_exploration();
 #else
-#ifdef SC_ORIGINAL_SKIRMISH
-    frontier_clear_visible();
-#else
+#ifndef SC_ORIGINAL_SKIRMISH
     SC64_GRID_CLEAR(visible);
 #endif
     for (int i = 0; i < MAX_UNITS; i++) {
@@ -9968,6 +9966,9 @@ update_exploration(void)
         if (command)
             mark_visible_circle(q->x, q->y, 112, 8);
     }
+#ifdef SC_ORIGINAL_SKIRMISH
+    frontier_finish_visible();
+#endif
 #endif
 }
 

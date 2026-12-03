@@ -1156,12 +1156,48 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  unsigned count=(unsigned)(last-first)>>2;
 #endif
  typedef u32 __attribute__((may_alias)) word;
+#if defined(SC_FRONTIER_PACKED_ACTORS) && !defined(GBA_HOST)
+ /* Branch into the suffix that draws the visible groups. The last group
+  * is one word before end, including when the sprite was clipped. */
+ if(count <= 4) {
+  for(int dy=top;dy<bottom;dy++) {
+   volatile word *dst=(volatile word *)dst_row;
+   const u32 *src=(const u32 *)src_row;
+   volatile word *end = dst + count;
+   __asm__ volatile(
+    "cmp %[count], #3\n\t"
+    "bhi 1f\n\t"
+    "beq 2f\n\t"
+    "cmp %[count], #2\n\t"
+    "beq 3f\n\t"
+    "b 4f\n\t"
+    ".irp group,1,2,3,4\n\t"
+    "\\group:\n\t"
+    "ldmia %[src]!, {r2, r3}\n\t"
+    "cmp r3, #0\n\t"
+    "beq 9f\n\t"
+    "cmn r3, #1\n\t"
+    "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
+    "bicne ip, ip, r3\n\t"
+    "orrne r2, r2, ip\n\t"
+    "str r2, [%[end], #-(20 - 4 * \\group)]\n"
+    "9:\n\t"
+    ".endr\n"
+    : [src] "+&r"(src)
+    : [end] "r"(end), [count] "r"(count)
+    : "r2", "r3", "ip", "cc", "memory");
+   src_row+=groups*2*sizeof(u32);
+   dst_row+=240;
+  }
+  return;
+ }
+#endif
  for(int dy=top;dy<bottom;dy++) {
   volatile word *dst=(volatile word *)dst_row;
   const u32 *src=(const u32 *)src_row;
 #ifndef GBA_HOST
-  /* Each packed word is followed by its opacity mask in ROM. Load the
-   * pair in one sequential transfer, and read VRAM only for mixed lanes. */
+  /* Load the packed word and opacity mask together. Read VRAM only
+   * for mixed groups. */
   unsigned remaining=count;
   __asm__ volatile(
    "1: ldmia %[src]!, {r2, r3}\n\t"

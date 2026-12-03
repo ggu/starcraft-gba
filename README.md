@@ -66,9 +66,9 @@ update takes and detect restarts during a match. See the
 [mixed-team replay audit](docs/audits/2026-12-03-frontier-mixed-lineups.md)
 for a complete command and the recorded matches.
 
-The [near-capacity battle replay](docs/audits/2026-12-03-frontier-near-capacity.md)
-measures a live fight with 90–95 units and reports unit counts, draw and
-update costs, and VBlank intervals on each cartridge.
+Near-capacity replays on [Stone Gardens](docs/audits/2026-12-03-frontier-near-capacity.md)
+and [Transit Yard](docs/audits/2026-12-04-frontier-transit-yard-battle.md)
+report unit counts, draw and update costs, and VBlank intervals on each cartridge.
 
 ## Optional StarCraft 64 profiles
 

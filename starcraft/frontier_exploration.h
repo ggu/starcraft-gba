@@ -2,8 +2,7 @@
 #ifndef FRONTIER_EXPLORATION_H
 #define FRONTIER_EXPLORATION_H
 
-/* Frontier keeps a byte visibility grid. Clear aligned words to avoid a
- * byte-store loop over all 4,096 cells in every simulation update. */
+/* Frontier keeps a byte visibility grid for terrain and actor queries. */
 typedef u32 FrontierVisibilityWord __attribute__((may_alias));
 _Static_assert(sizeof(visible) % 16 == 0, "Visibility clear uses four-word groups");
 
@@ -57,16 +56,59 @@ frontier_visible_widths(int radius)
     return radius == 56 ? width_56 : radius == 72 ? width_72 : width_112;
 }
 
+_Static_assert(MAP_COLS == 64 && MAP_ROWS == 64,
+               "The packed Frontier union uses two words per map row");
+static u32 frontier_visible_next[MAP_ROWS * 2], frontier_visible_previous[MAP_ROWS * 2];
+static int frontier_visible_valid;
+
+/* Publish only the groups whose four tile values changed. Each pass also
+ * clears the accumulated union so the next pass starts with no visibility. */
+static void __attribute__((noinline))
+frontier_finish_visible(void)
+{
+    static const u32 expand[16] = {
+        0x00000000, 0x00000001, 0x00000100, 0x00000101,
+        0x00010000, 0x00010001, 0x00010100, 0x00010101,
+        0x01000000, 0x01000001, 0x01000100, 0x01000101,
+        0x01010000, 0x01010001, 0x01010100, 0x01010101
+    };
+    if (!frontier_visible_valid) {
+        frontier_clear_visible();
+        memset(frontier_visible_previous, 0, sizeof(frontier_visible_previous));
+    }
+    FrontierVisibilityWord *output = (FrontierVisibilityWord *)(void *)visible;
+    for (unsigned i = 0; i < MAP_ROWS * 2; ++i) {
+        u32 word = frontier_visible_next[i];
+        u32 diff = word ^ frontier_visible_previous[i];
+        if (word) frontier_visible_next[i] = 0;
+        if (!diff) continue;
+        frontier_visible_previous[i] = word;
+        FrontierVisibilityWord *dst = output + 8 * i;
+        for (; diff; ++dst, word >>= 4, diff >>= 4) {
+            if (!(diff & 15u)) continue;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+            *dst = __builtin_bswap32(expand[word & 15u]);
+#else
+            *dst = expand[word & 15u];
+#endif
+        }
+    }
+    frontier_visible_valid = 1;
+}
+
 static inline void
 frontier_visible_stamp(int row, int left, int right)
 {
-    u8 *dst = visible + row * MAP_COLS;
-    while (left <= right && (left & 3)) dst[left++] = 1;
-    while (right - left >= 3) {
-        *(FrontierVisibilityWord *)(void *)(dst + left) = 0x01010101u;
-        left += 4;
+    if (left > right) return;
+    u32 *words = frontier_visible_next + 2 * row;
+    if (left < 32) {
+        unsigned end = right < 32 ? (unsigned)right : 31u;
+        words[0] |= (UINT32_MAX << (unsigned)left) & (UINT32_MAX >> (31u - end));
     }
-    while (left <= right) dst[left++] = 1;
+    if (right >= 32) {
+        unsigned start = left > 32 ? (unsigned)left - 32u : 0u;
+        words[1] |= (UINT32_MAX << start) & (UINT32_MAX >> (63u - (unsigned)right));
+    }
 }
 
 /* Exploration only adds tiles until the explored grid is replaced. Each
@@ -77,6 +119,7 @@ static void
 frontier_reset_exploration_cache(void)
 {
     memset(frontier_explored_centers, 0, sizeof(frontier_explored_centers));
+    frontier_visible_valid = 0;
 }
 
 static inline int

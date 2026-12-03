@@ -203,8 +203,43 @@ sc64_weapon_vfx_moving(int style, int color, int x0, int y0, int x1, int y1,
     }
 }
 
-/* The function is intentionally not GBA_HOT: these short authored effects
- * are optional presentation work and should remain in ROM. */
+#ifdef SC_FRONTIER_PACKED_ACTORS
+static void GBA_HOT __attribute__((noinline)) frontier_muzzle_pixel(int x, int y, u8 color)
+{
+    if ((unsigned)x < 240u && (unsigned)y - 12u < 108u &&
+        SC64_WEAPON_VFX_VISIBLE(x, y))
+        gfx_pixel(x, y, color);
+}
+
+/* Muzzle strokes are four axis-aligned or diagonal pixels. Impact strokes
+ * are a cross. The anchor guards leave room for offsets without overflow. */
+static void GBA_HOT __attribute__((noinline))
+frontier_muzzle_draw(int x0, int y0, int x1, int y1, int life, u8 color)
+{
+    if ((unsigned)x0 + 4u < 248u && (unsigned)y0 - 8u < 116u) {
+        int sx = (x1 > x0) - (x1 < x0), sy = (y1 > y0) - (y1 < y0);
+        frontier_muzzle_pixel(x0, y0, C_WHITE);
+        for (int i = 1; i <= 4; ++i)
+            frontier_muzzle_pixel(x0 + sx * i, y0 + sy * i, color);
+        frontier_muzzle_pixel(x0 - sy * 2, y0 + sx * 2, C_GOLD);
+    }
+    if (life > 2 || (unsigned)x1 + 2u >= 244u || (unsigned)y1 - 10u >= 112u)
+        return;
+    int radius = life == 1 ? 2 : 1;
+    for (int d = -radius; d <= radius; ++d)
+        frontier_muzzle_pixel(x1 + d, y1, color);
+    for (int d = -radius; d <= radius; ++d)
+        frontier_muzzle_pixel(x1, y1 + d, color);
+    frontier_muzzle_pixel(x1, y1, C_WHITE);
+    if (life == 1) {
+        frontier_muzzle_pixel(x1 - 2, y1 - 2, C_GOLD);
+        frontier_muzzle_pixel(x1 + 2, y1 + 2, C_GOLD);
+    } else frontier_muzzle_pixel(x1 + 1, y1 - 1, C_GOLD);
+}
+#endif
+
+/* Keep the effect dispatcher in ROM. Frontier's frequently used muzzle
+ * strokes have their own fast-memory routines. */
 static void __attribute__((noinline))
 sc64_weapon_vfx_draw(int style, int color, int x0, int y0,
                      int x1, int y1, int life)
@@ -221,6 +256,9 @@ sc64_weapon_vfx_draw(int style, int color, int x0, int y0,
         return;
     }
     if(style==SC64_WEAPON_VFX_STYLE_MUZZLE) {
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        frontier_muzzle_draw(x0, y0, x1, y1, life, color);
+#else
         int sx=x1>x0?1:x1<x0?-1:0, sy=y1>y0?1:y1<y0?-1:0;
         sc64_weapon_vfx_pixel(x0,y0,C_WHITE);
         sc64_weapon_vfx_line((int64_t)x0+sx,(int64_t)y0+sy,
@@ -228,6 +266,7 @@ sc64_weapon_vfx_draw(int style, int color, int x0, int y0,
         sc64_weapon_vfx_pixel((int64_t)x0-(int64_t)sy*2,
                               (int64_t)y0+(int64_t)sx*2,C_GOLD);
         if(life<=2)sc64_weapon_vfx_impact(x1,y1,color,life);
+#endif
         return;
     }
     if(style==SC64_WEAPON_VFX_STYLE_FLAME) {

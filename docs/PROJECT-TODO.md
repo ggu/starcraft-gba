@@ -22,10 +22,21 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 - **Frontier near-capacity pacing.** A controller tape holds 90–95 of
   96 unit slots for 600 consecutive battle frames. Release `e105f807`
   has 142 three-VBlank updates on each faction cartridge. Finer target
-  bins and faster HUD and actor drawing bring this to 54 in mGBA.
-  Profile the remaining late inputs and qualify equivalent input on a
-  physical GBA SP.
-  [Battle replay and baseline](audits/2026-12-03-frontier-near-capacity.md)
+  bins and faster HUD and actor drawing brought this to 54 in mGBA.
+  Packed visibility, sprite rows and muzzle effects now bring this to 11
+  on each faction cartridge. Two of the longest updates make six
+  repeated fallback target searches after the human command center
+  falls. A planning-pulse cache trial saved about 29,500 cycles on those
+  two updates, and both still missed the presentation deadline. Profile
+  the remaining draw and update work at those boundaries and measure
+  the same battle on a physical GBA SP.
+  [Paired battle measurements](audits/2026-12-04-frontier-battle-pacing.md)
+
+- **Frontier dense Transit Yard coverage.** A second controller tape holds
+  87–88 units through 600 game frames on Transit Yard. Foundry plays
+  against allied Rovers, Foundry and Bulwark. Keep both dense tapes in
+  the replay matrix as changes land.
+  [Transit Yard replay](audits/2026-12-04-frontier-transit-yard-battle.md)
 
 - **Frontier crowded battles.** Share one collision scan across eight
   steering headings and draw unit bodies and health bars with packed
