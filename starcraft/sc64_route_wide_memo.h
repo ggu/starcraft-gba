@@ -6,7 +6,7 @@
 #endif
 enum { SC64_MEMO_SIDE = 128, SC64_MEMO_BYTES = 6144,
        SC64_MEMO_GOALS = 8, SC64_MEMO_PACKET_BYTES = 384, SC64_MEMO_POOL_BYTES = 1536,
-       SC64_MEMO_ROTATE_AFTER = 16, SC64_MEMO_SMALL_FILL = 384 };
+       SC64_MEMO_REJECT_TAGS = 16, SC64_MEMO_ROTATE_AFTER = 16, SC64_MEMO_SMALL_FILL = 384 };
 typedef struct {
     u16 goal, reached, offset, count;
 } Sc64WideDifference;
@@ -15,11 +15,24 @@ static struct {
     _Alignas(4) u8 field[SC64_MEMO_BYTES];
     Sc64WideDifference diff[SC64_MEMO_GOALS];
     u8 packets[SC64_MEMO_POOL_BYTES];
+    u16 rejected[SC64_MEMO_REJECT_TAGS];
     u16 goal, reached, write_at;
     u8 used, next, misses;
 } sc64_wide_memo;
 
-static void sc64_wide_memo_reset(void) { sc64_wide_memo.reached = 0; }
+/* One borrowed live point field. Logical ownership and physical storage are
+ * checked again at every reuse. The wide memo owns no extra field bytes. */
+static struct {
+    const u8 *field;
+    u16 seed, goal, reached;
+    u8 slot;
+} sc64_wide_last_seed;
+
+static void sc64_wide_memo_reset(void)
+{
+    sc64_wide_memo.reached = 0;
+    sc64_wide_last_seed.reached = 0;
+}
 
 /* Packed fields occupy normal RAM. A route slot can begin at any byte. */
 static void sc64_wide_copy_field(u8 *dst, const u8 *src)
@@ -37,7 +50,7 @@ static void sc64_wide_copy_field(u8 *dst, const u8 *src)
 }
 
 static int __attribute__((noinline))
-sc64_route_fill_wide_cached(u8 *field, int goal)
+sc64_route_fill_wide_cached(u8 *field, int goal, const u8 *exact, int exact_reached)
 {
     if (MAP_COLS != SC64_MEMO_SIDE || MAP_ROWS != SC64_MEMO_SIDE)
         return sc64_route_fill_linear(field, goal);
@@ -61,7 +74,9 @@ sc64_route_fill_wide_cached(u8 *field, int goal)
             return entry->reached;
         }
     }
-    int reached = sc64_route_fill_linear(field, goal);
+    int reached = exact_reached;
+    if (exact) sc64_wide_copy_field(field, exact);
+    else reached = sc64_route_fill_linear(field, goal);
     if (reached <= SC64_MEMO_SMALL_FILL) return reached;
     /* A large flood supplies the anchor. Rotate when repeatedly queried
      * destinations are too different for a bounded packet. */
@@ -71,8 +86,15 @@ sc64_route_fill_wide_cached(u8 *field, int goal)
         sc64_wide_memo.reached = reached;
         sc64_wide_memo.used = sc64_wide_memo.next = sc64_wide_memo.misses = 0;
         sc64_wide_memo.write_at = 0;
+        memset(sc64_wide_memo.rejected, 0, sizeof(sc64_wide_memo.rejected));
         return reached;
     }
+    const unsigned key = (unsigned)goal;
+    const unsigned hash = (key ^ (key >> 5) ^ (key >> 10)) & (SC64_MEMO_REJECT_TAGS - 1);
+    /* An identical completed field cannot fit this anchor on a repeat
+     * request. Preserve the original rejection count and replacement policy. */
+    if (sc64_wide_memo.rejected[hash] == key + 1) goto reject;
+
     /* Write the pending entry in already-consumed flood workspace, so a
      * rejected admission preserves the existing cache and uses no stack. */
     u8 *packet = (u8 *)(void *)bfs_queue;
@@ -120,6 +142,63 @@ sc64_route_fill_wide_cached(u8 *field, int goal)
     sc64_wide_memo.misses = 0;
     return reached;
 reject:
+    sc64_wide_memo.rejected[hash] = (u16)(key + 1);
     ++sc64_wide_memo.misses;
+    return reached;
+}
+
+
+/* Walkable goals seed only themselves. A blocked goal seeds its walkable
+ * 3x3 neighbors in row-major order. One shared seed implies the same full
+ * FIFO and the same tie order, regardless of the original goal. */
+static int sc64_wide_one_seed(int goal)
+{
+    if (SC64_GRID_GET(path_walkable, goal)) return goal;
+    const int col = goal & 127, row = goal >> 7;
+    const int x0 = col > 0 ? col - 1 : col;
+    const int x1 = col < 127 ? col + 1 : col;
+    const int y0 = row > 0 ? row - 1 : row;
+    const int y1 = row < 127 ? row + 1 : row;
+    int seed = -1;
+    for (int y = y0; y <= y1; ++y) {
+        for (int x = x0; x <= x1; ++x) {
+            int cell = y * 128 + x;
+            if (!SC64_GRID_GET(path_walkable, cell)) continue;
+            if (seed >= 0) return -1;
+            seed = cell;
+        }
+    }
+    return seed;
+}
+
+static int sc64_route_fill_wide_slot(int slot, int goal)
+{
+    u8 *field = sc64_route_field[slot];
+    const int seed = sc64_wide_one_seed(goal);
+    const int source = sc64_wide_last_seed.slot;
+    const u8 *exact = 0;
+    int exact_reached = 0;
+    if (seed >= 0 && sc64_wide_last_seed.reached > SC64_MEMO_SMALL_FILL &&
+        sc64_wide_last_seed.seed == seed && source != slot &&
+        sc64_route_valid[source] == 1 && !SC64_ROUTE_LAZY(source) &&
+        sc64_route_goal[source] == sc64_wide_last_seed.goal &&
+        sc64_route_field[source] == sc64_wide_last_seed.field &&
+        sc64_route_field[source] != field
+#ifdef SC64_ROUTE_POINT_PREFIX_PROBE
+        && !sc64_point_prefix_find(source)
+#endif
+        ) {
+        exact = sc64_wide_last_seed.field;
+        exact_reached = sc64_wide_last_seed.reached;
+    }
+
+    int reached = sc64_route_fill_wide_cached(field, goal, exact, exact_reached);
+    if (seed >= 0 && reached > SC64_MEMO_SMALL_FILL) {
+        sc64_wide_last_seed.field = field;
+        sc64_wide_last_seed.seed = seed;
+        sc64_wide_last_seed.goal = goal;
+        sc64_wide_last_seed.reached = reached;
+        sc64_wide_last_seed.slot = slot;
+    }
     return reached;
 }

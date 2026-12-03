@@ -53,3 +53,26 @@ versions present the same page, and the rendered pages match at every
 sample around the flip. All three exported SRAM images are byte-identical
 and four reciprocal fresh loads match. Test other real workloads before
 using the trial in production.
+
+## Two additional active wide windows
+
+The same narrow candidate was replayed on two distinct 5,000-input Z9
+windows with 128×128 terrain and an active wide memo. All 59 route-build
+requests and advancing ticks match stock. The 316 sampled worlds,
+palettes, raw pages and presented pages also match. The worst intervals
+change by −18 and +64 guest cycles, with effectively flat averages.
+
+Both windows write a new save through Start and B. The paired SRAM images
+are byte-identical. Eight fresh boots, including four reciprocal loads,
+match all 121 sampled continuation states and seven video observations per
+boot. These checks cover the two windows and their saves. An ordinary
+linked campaign victory on this candidate and physical GBA SP pacing
+remain open.
+
+The candidate keeps the existing anchor rotation and packet layout. A
+rejection tag skips repeating a known unsuccessful comparison against the
+same anchor. A complete live field can serve a different goal only when
+both floods start at the same single walkable seed. Its slot, logical goal,
+storage address and non-lazy status must still agree. Grid invalidation
+clears the loan. The sanitizer oracle exercises the scalar baseline,
+changing the walk grid, stale ownership, repeated rejection and rotation.

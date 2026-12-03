@@ -193,8 +193,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   average advancing rate rises from 9.63 to 9.95/s, while its busiest
   update takes 8.1% longer and one sample presents a different bitmap
   page. Two narrower trials together cut the worst interval by 5.12%
-  with matching route fields and cross-loads. Check a second wide workload
-  and prioritize the 1.39 million non-flood order cycles at the peak.
+  with matching route fields and cross-loads. Two additional Z9 windows
+  match all 10,000 ordinary inputs, and their worst intervals are flat.
+  Qualify the linked victory and prioritize the 1.39 million non-flood
+  order cycles at the Z7 peak.
   [Recovered route benchmark](audits/2026-12-04-dense-wide-cache-replay.md)
 
 - **Crowded Z7 movement.** Copying aligned route fields four words per loop

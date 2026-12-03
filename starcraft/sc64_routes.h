@@ -2443,7 +2443,7 @@ static int __attribute__((noinline)) sc64_route_fill(int slot, int goal)
         MAP_ROWS > 0 && MAP_ROWS <= SC64_LINEAR_MAX_ROWS) {
 #ifdef SC64_WIDE_POINT_MEMO_PROBE
         if (MAP_COLS == SC64_MEMO_SIDE && MAP_ROWS == SC64_MEMO_SIDE)
-            tail = sc64_route_fill_wide_cached(sc64_route_field[slot], goal);
+            tail = sc64_route_fill_wide_slot(slot, goal);
         else
 #endif
             tail = sc64_route_fill_linear(sc64_route_field[slot], goal);
