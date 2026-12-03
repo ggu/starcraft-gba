@@ -4,13 +4,8 @@
 #include <stdlib.h>
 #include "../starcraft/game.c"
 
-static void check_span(int x, int y, int radius, int extent)
+static void add_reference(u8 *reference, int x, int y, int radius, int extent)
 {
-    u8 reference[MAP_COLS * MAP_ROWS];
-    /* Sentinel tiles check that a new circle only touches its own span. */
-    for (unsigned cell = 0; cell < sizeof reference; ++cell)
-        reference[cell] = cell % 17 == 1 ? 2 : 0;
-    memcpy(visible, reference, sizeof reference);
     int center_col = x / 16, center_row = y / 16;
     for (int row = 0; row < MAP_ROWS; ++row) {
         int dy = row * 16 + 8 - y;
@@ -21,7 +16,51 @@ static void check_span(int x, int y, int radius, int extent)
                 reference[row * MAP_COLS + col] = 1;
         }
     }
+}
+
+static void check_span(int x, int y, int radius, int extent)
+{
+    u8 reference[MAP_COLS * MAP_ROWS] = {0};
+    add_reference(reference, x, y, radius, extent);
     mark_visible_circle(x, y, radius, extent);
+    frontier_finish_visible();
+    assert(!memcmp(reference, visible, sizeof reference));
+}
+
+static void check_visible_updates(void)
+{
+    u8 reference[MAP_COLS * MAP_ROWS];
+    memset(u, 0, sizeof u);
+    memset(b, 0, sizeof b);
+    b[0].alive = 1;
+    b[0].owner = SIDE;
+    b[0].type = B_COMMAND;
+    b[0].x = b[0].y = 512;
+    for (int tick = 0; tick < 64; ++tick) {
+        int movement = tick / 3; /* Some consecutive unions are identical. */
+        memset(reference, 0, sizeof reference);
+        add_reference(reference, b[0].x, b[0].y, 112, 8);
+        for (int slot = 0; slot < 12; ++slot) {
+            Unit *q = &u[slot];
+            q->alive = (movement + slot) % 5 != 0;
+            q->owner = slot < 10 ? SIDE : ENEMY;
+            q->type = slot & 1 ? U_SCV : U_MARINE;
+            q->x = (500 + 11 * movement + 43 * slot) % WORLD_W;
+            q->y = (78 * slot + 3 * movement) % WORLD_H;
+            if (q->alive && q->owner == SIDE)
+                add_reference(reference, q->x, q->y, q->type == U_SCV ? 56 : 72, 5);
+        }
+        if (tick == 24) {
+            memset(visible, 7, sizeof visible);
+            frontier_reset_exploration_cache();
+        }
+        update_exploration();
+        assert(!memcmp(reference, visible, sizeof reference));
+    }
+    memset(u, 0, sizeof u);
+    memset(b, 0, sizeof b);
+    memset(reference, 0, sizeof reference);
+    update_exploration();
     assert(!memcmp(reference, visible, sizeof reference));
 }
 
@@ -36,6 +75,7 @@ int main(void)
                     check_span(axes[x] + dx, axes[y] + dy, 72, 5);
                     check_span(axes[x] + dx, axes[y] + dy, 112, 8);
                 }
-    puts("Frontier visibility matches 49,152 circle cases");
+    check_visible_updates();
+    puts("Frontier visibility matches 49,152 circles and 65 successive unions");
     return 0;
 }
