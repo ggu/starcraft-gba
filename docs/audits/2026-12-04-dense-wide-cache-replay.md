@@ -42,3 +42,14 @@ interval. The remaining order work still takes about 1.39 million cycles,
 so route reuse alone leaves that sample above the roughly 0.56-million-cycle
 budget. Prioritize peak latency as well as mean throughput. Keep identical
 world, presented page, save and ordinary victory checks for any rollout.
+
+Two narrower trials preserve the release anchor and packet choices. One
+memoizes rejected admissions, and the other borrows a live field when two
+logical goals have the same single seed. Together they reduce the peak
+from 18,680,849 to 17,725,061 cycles (5.12%) and the complete replay by
+0.39%, with 40 extra bytes of EWRAM. All 23 route fields at the peak match.
+The one display difference is a pending page flip. At the next input both
+versions present the same page, and the rendered pages match at every
+sample around the flip. All three exported SRAM images are byte-identical
+and four reciprocal fresh loads match. Test other real workloads before
+using the trial in production.
