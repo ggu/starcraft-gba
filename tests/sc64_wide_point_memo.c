@@ -9,7 +9,7 @@ static void check_memo_goal(int goal)
     const unsigned bytes = sc64_route_active_bytes;
     static _Alignas(4) u8 output[SC64_MEMO_BYTES + 8];
     memset(output, 0x93, sizeof(output));
-    int reached = sc64_route_fill_wide_cached(output + 4, goal);
+    int reached = sc64_route_fill_wide_cached(output + 4, goal, 0, 0);
     reference_bfs(&oracle[POOL], goal);
     int count = 0;
     for (int i = 0; i < MAP_COLS * MAP_ROWS; ++i) {
@@ -37,8 +37,8 @@ static void check_admission_alignment(void)
         memset(&sc64_wide_memo, 0, sizeof(sc64_wide_memo));
         memset(output, 0x93, sizeof(output));
         u8 *field = output + phase;
-        assert(sc64_route_fill_wide_cached(field, 1) > SC64_MEMO_SMALL_FILL);
-        int reached = sc64_route_fill_wide_cached(field, 2);
+        assert(sc64_route_fill_wide_cached(field, 1, 0, 0) > SC64_MEMO_SMALL_FILL);
+        int reached = sc64_route_fill_wide_cached(field, 2, 0, 0);
         assert(sc64_wide_memo.used == 1 && sc64_wide_memo.diff[0].count > 1);
         if (!phase) {
             expected_reached = reached;
@@ -53,7 +53,7 @@ static void check_admission_alignment(void)
         for (unsigned i = phase + SC64_MEMO_BYTES; i < sizeof(output); ++i)
             assert(output[i] == 0x93);
         memset(field, 0, SC64_MEMO_BYTES);
-        assert(sc64_route_fill_wide_cached(field, 2) == expected_reached);
+        assert(sc64_route_fill_wide_cached(field, 2, 0, 0) == expected_reached);
         assert(!memcmp(field, expected_field, sizeof(expected_field)));
         assert(!memcmp(&sc64_wide_memo, expected_memo, sizeof(expected_memo)));
         check_grid_unchanged();
@@ -113,7 +113,7 @@ static double time_benchmark(enum BenchmarkLayout layout, int use_memo, unsigned
     for (unsigned i = 0; i < queries; ++i) {
         if (!(i % 64)) build_benchmark_grid(layout, i / 64);
         int goal = benchmark_goal(layout, i);
-        int reached = use_memo ? sc64_route_fill_wide_cached(output, goal)
+        int reached = use_memo ? sc64_route_fill_wide_cached(output, goal, 0, 0)
                                : sc64_route_fill_linear(output, goal);
         result += (unsigned)reached + output[(unsigned)goal * 3 / 8];
     }
@@ -143,6 +143,86 @@ static void benchmark(void)
         printf("%s: %u hits, %.3f ms uncached, %.3f ms memo\n",
                names[layout], hits, uncached_ms, memo_ms);
     }
+}
+
+static void check_repeated_rejection(void)
+{
+    enum { ANCHOR = 0, REJECTED = 128 * 128 - 1, MARKER = 0x5c6a };
+    static _Alignas(4) u8 field[SC64_MEMO_BYTES], control[SC64_MEMO_BYTES];
+    race_cols = race_rows = 128;
+    build_benchmark_grid(OPEN_GRID, 0);
+    assert(sc64_route_configure());
+    check_memo_goal(ANCHOR);
+
+    int reached = sc64_route_fill_linear(control, REJECTED);
+    assert(reached == 128 * 128);
+    assert(sc64_route_fill_wide_cached(field, REJECTED, control, reached) == reached);
+    assert(sc64_wide_memo.misses == 1 && !wide_memo_contains(REJECTED));
+    assert(!memcmp(field, control, sizeof(field)));
+
+    /* Supplying the already-filled field leaves flood workspace available.
+     * A tagged rejection must leave its first packet word untouched while
+     * still advancing the miss counter to trigger the stock anchor rotation. */
+    for (unsigned misses = 1; misses < SC64_MEMO_ROTATE_AFTER; ++misses) {
+        bfs_queue[0] = MARKER;
+        assert(sc64_route_fill_wide_cached(field, REJECTED, control, reached) == reached);
+        assert(bfs_queue[0] == MARKER);
+        assert(sc64_wide_memo.misses == misses + 1 && !wide_memo_contains(REJECTED));
+        assert(!memcmp(field, control, sizeof(field)));
+    }
+    assert(sc64_route_fill_wide_cached(field, REJECTED, control, reached) == reached);
+    assert(sc64_wide_memo.goal == REJECTED && !sc64_wide_memo.misses);
+    for (unsigned i = 0; i < SC64_MEMO_REJECT_TAGS; ++i)
+        assert(!sc64_wide_memo.rejected[i]);
+    assert(!memcmp(field, control, sizeof(field)));
+    check_grid_unchanged();
+}
+
+static void check_seed_alias(void)
+{
+    enum { A = 32 * 128 + 32, B = A + 1, SEED = A + 128,
+           DENSE_WORD = 10000, MARKER = 0x5c6a };
+    static _Alignas(4) u8 control[SC64_MEMO_BYTES];
+    race_cols = race_rows = 128;
+    memset(desired, 1, sizeof(desired));
+    for (int y = 31; y <= 33; ++y)
+        for (int x = 31; x <= 34; ++x)
+            desired[y*128+x] = 0;
+    desired[SEED] = 1;
+    build_path_grid();
+    assert(sc64_route_configure());
+    assert(sc64_wide_one_seed(A) == SEED && sc64_wide_one_seed(B) == SEED);
+    int reached = sc64_route_fill(0, A);
+    assert(reached > SC64_MEMO_SMALL_FILL);
+    sc64_route_valid[0] = 1;
+    sc64_route_goal[0] = A;
+    assert(sc64_wide_last_seed.field == sc64_route_field[0]);
+    bfs_queue[DENSE_WORD] = MARKER;
+    assert(sc64_route_fill(1, B) == reached);
+    assert(bfs_queue[DENSE_WORD] == MARKER);
+    assert(!memcmp(sc64_route_field[0], sc64_route_field[1], sizeof(control)));
+    assert(sc64_route_fill_linear(control, B) == reached);
+    assert(bfs_queue[DENSE_WORD] != MARKER);
+    assert(!memcmp(control, sc64_route_field[1], sizeof(control)));
+
+    /* A failed ownership guard must return to the ordinary full flood. */
+    sc64_wide_memo.reached = 0;
+    bfs_queue[DENSE_WORD] = MARKER;
+    assert(sc64_route_fill(2, A) == reached);
+    assert(bfs_queue[DENSE_WORD] != MARKER);
+    assert(!memcmp(control, sc64_route_field[2], sizeof(control)));
+
+    /* A grid edit invalidates the alias and can add another legal seed. */
+    desired[SEED + 1] = 1;
+    invalidate();
+    build_path_grid();
+    assert(!sc64_wide_last_seed.reached);
+    assert(sc64_wide_one_seed(B) == -1);
+    assert(sc64_route_fill(0, B) == sc64_route_fill_linear(control, B));
+    assert(!memcmp(control, sc64_route_field[0], sizeof(control)));
+    reference_bfs(&oracle[POOL], B);
+    for (int cell = 0; cell < 128 * 128; ++cell)
+        assert(sc64_route_get(0, cell) == oracle[POOL].dir[cell]);
 }
 
 int main(int argc, char **argv)
@@ -200,5 +280,7 @@ int main(int argc, char **argv)
     sc64_routes_reset();
     memset(desired, 1, sizeof(desired)); build_path_grid();
     check_memo_goal(81);
+    check_repeated_rejection();
+    check_seed_alias();
     puts("Packed directions, discovery counts, canaries and edited walk grids matched scalar BFS.");
 }
