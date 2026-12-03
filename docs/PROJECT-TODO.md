@@ -19,13 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
-- **Frontier campaign progression.** The three faction cartridges each have
-  a mobilization, a raid, a relay defense and a forward expansion. Secure
-  the eastern approach, build a second Command Center and deliver ore
-  while the original base survives. Wins unlock the next mission and
-  persist across a cold boot. Both skirmish save records remain intact.
-  Add split objectives that require holding two fronts at once, and
-  qualify extended play on a physical GBA SP.
+- **Frontier campaign progression.** Each faction cartridge has an original
+  mobilization, raid, relay defense, forward expansion and split-front defense.
+  In the fifth mission, send separate squads to the two markers and guard both
+  through the overlapping attack waves. Victories unlock the next mission
+  across cold boots. Both skirmish save records remain intact. Extend human
+  play and qualify pacing on a physical GBA SP.
+  [Split-front defense](audits/2026-12-04-frontier-split-front.md)
   [Forward expansion](audits/2026-12-04-frontier-expansion.md)
   [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
   [Earlier campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
@@ -209,6 +209,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   first seen at that burst account for 11.10 million stock flood cycles.
   Benchmark early preparation or an exact general-geometry solver against
   the original request order and resulting game state.
+  A standalone ARM bucket A* trial matched all 208 retained-geometry
+  samples. A 3,500-pop cap reduced mean cost by 12.8% but raised the peak
+  from 748,164 to 1,747,497 cycles. With a 512-pop cap, the peak still rose
+  by 36.1%. Keep the released solver while an exact kernel with lower
+  peak cost is evaluated. Source-only receipt `wide-bucket-astar-12e104c1.tar.gz`.
   [Recovered route benchmark](audits/2026-12-04-dense-wide-cache-replay.md)
 
 - **Crowded Z7 movement.** Copying aligned route fields four words per loop

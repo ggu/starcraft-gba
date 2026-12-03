@@ -10665,8 +10665,9 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     update_imported_mission();
 #elif defined(SC_ORIGINAL_SKIRMISH)
 #ifdef SC_FRONTIER_FACTION
-    /* The authored assault waves keep their relay objective. */
-    if (frontier_campaign_selected != FRONTIER_RELAY_MISSION)
+    /* Keep authored waves on their assigned objectives. */
+    if (frontier_campaign_selected != FRONTIER_RELAY_MISSION &&
+        frontier_campaign_selected != FRONTIER_SPLIT_MISSION)
 #endif
         skirmish_update();
 #endif
@@ -13265,6 +13266,7 @@ game_render(void)
 #ifdef SC_FRONTIER_FACTION
         if (frontier_campaign_selected == FRONTIER_RELAY_MISSION) frontier_relay_draw();
         if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION) frontier_expansion_draw();
+        if (frontier_campaign_selected == FRONTIER_SPLIT_MISSION) frontier_split_draw();
 #endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);

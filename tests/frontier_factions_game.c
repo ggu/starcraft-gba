@@ -448,14 +448,51 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 4,
           "the final delivery records the fourth win");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_EXPANSION_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_SPLIT_MISSION,
+          "the fourth result deploys the split-front mission");
+    int guard = spawn_unit(SIDE, U_MARINE, FRONTIER_SPLIT_X, FRONTIER_SPLIT_NORTH);
+    int south = spawn_unit(SIDE, U_MARINE, FRONTIER_SPLIT_X, FRONTIER_SPLIT_SOUTH);
+    int worker = spawn_unit(SIDE, U_SCV, FRONTIER_SPLIT_X + 16, FRONTIER_SPLIT_SOUTH);
+    check(guard >= 0 && south >= 0 && worker >= 0, "stage two combatants and a worker");
+    frame = FRONTIER_SPLIT_SECOND_WAVE + 1;
+    frontier_split_check(frontier_campaign_mission(FRONTIER_SPLIT_MISSION));
+    check(frontier_split_occupied == 3 && frontier_split_hold_ticks == 1,
+          "simultaneous occupation starts the hold");
+
+    u[south].x -= FRONTIER_SPLIT_RADIUS + 1;
+    frontier_split_check(frontier_campaign_mission(FRONTIER_SPLIT_MISSION));
+    check(frontier_split_occupied == 1 && !frontier_split_hold_ticks && !won,
+          "vacating the south front clears the hold even with a worker there");
+
+    frame = FRONTIER_SPLIT_DEADLINE;
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won && frontier_campaign_completed == 4,
+          "missing the split-front deadline preserves the prior unlock");
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frame == 1 && !frontier_split_hold_ticks,
+          "split-front retry clears the timer and result");
+
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        if (!u[i].alive || u[i].owner != SIDE || u[i].type != U_MARINE) continue;
+        u[i].x = FRONTIER_SPLIT_X + i % 4 * 5;
+        u[i].y = (u[i].y < 150 ? FRONTIER_SPLIT_NORTH : FRONTIER_SPLIT_SOUTH) + i % 3 * 5;
+    }
+    frame = FRONTIER_SPLIT_SECOND_WAVE;
+    frontier_split_hold_ticks = FRONTIER_SPLIT_HOLD_TICKS - 2;
+    game_update(0, 0);
+    check(!won, "split-front victory requires the last live update");
+    game_update(0, 0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 5,
+          "split-front win records the fifth completion");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_SPLIT_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 4, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 5, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

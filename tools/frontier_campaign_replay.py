@@ -13,7 +13,7 @@ from sc64_races_profile import dwarf_struct_layout
 from sc64_skirmish_sram_continuation import entity_rows
 
 A, B, SELECT, START, RIGHT, LEFT = 1, 2, 4, 8, 16, 32
-UP, DOWN, R = 64, 128, 256
+UP, DOWN, R, L = 64, 128, 256, 512
 FIGHTERS = {"foundry": 6, "rovers": 8, "bulwark": 5}
 RAID_END = {"foundry": 1669, "rovers": 659, "bulwark": 715}
 FIGHTER_PRODUCTION_TICKS = 450
@@ -22,6 +22,9 @@ RELAY_BUILT, RELAY_REINFORCE, RELAY_HOLD = 752, 360, 900
 RELAY_FIRST_WAVE = {"foundry": 5, "rovers": 5, "bulwark": 3}
 EXPANSION_X, EXPANSION_Y = 320, 240
 EXPANSION_VICTORY = 2538
+SPLIT_X, SPLIT_NORTH, SPLIT_SOUTH = 416, 120, 248
+SPLIT_FIRST_WAVE, SPLIT_SECOND_WAVE, SPLIT_HOLD, SPLIT_DEADLINE = 330, 390, 420, 1380
+SPLIT_ROSTERS = {"foundry": (5, 3), "rovers": (6, 2), "bulwark": (5, 3)}
 
 
 class CampaignReplay:
@@ -96,6 +99,145 @@ def boot(runner, rom, elf, output, **save):
             (output / "headless.log").unlink()
 
 
+def split_orders(play, cartridge, *, both=True):
+    fighters, _ = SPLIT_ROSTERS[cartridge]
+
+    def selected():
+        return {slot for slot, owner, kind, marked in play.rows("u", "Unit", "owner", "type", "selected")
+                if (owner, kind, marked) == (0, 1, 1)}
+
+    def orders():
+        return {slot: (order, tx, ty) for slot, owner, order, tx, ty
+                in play.rows("u", "Unit", "owner", "order", "tx", "ty") if owner == 0}
+
+    play.expect("split garrison deployed", cx=226, cy=102, frontier_split_hold_ticks=0)
+    play.advance(8, L | R | RIGHT | DOWN)
+    play.advance(4, L | R | RIGHT)
+    play.advance(1)
+    north = selected()
+    if len(north) != fighters:
+        raise RuntimeError(f"{cartridge}: north selection has {len(north)} fighters")
+    play.tap(B, DOWN, A)
+    play.expect("north Attack Move armed", mode=2)
+    play.advance(35, R | RIGHT)
+    play.advance(1, RIGHT)
+    play.advance(7, UP)
+    play.expect("north marker targeted", cx=SPLIT_X, cy=SPLIT_NORTH)
+    play.tap(A)
+    north_orders = {slot: order for slot, order in orders().items() if slot in north}
+    if len(north_orders) != len(north) or not all(
+            order == 2 and abs(tx - SPLIT_X) <= 16 and abs(ty - SPLIT_NORTH) <= 8
+               for order, tx, ty in north_orders.values()):
+        raise RuntimeError(f"{cartridge}: wrong north orders {north_orders}")
+    if not both:
+        return {}
+
+    play.advance(4, R | LEFT | DOWN)
+    play.advance(5, R | DOWN)
+    play.advance(9, L | R | RIGHT | DOWN)
+    play.advance(1)
+    south = selected()
+    if len(south) != fighters or north & south:
+        raise RuntimeError(f"{cartridge}: expected disjoint squads, got {north} and {south}")
+    play.tap(B, A)
+    play.expect("south Attack Move armed", mode=2)
+    play.advance(5, R | LEFT | DOWN)
+    play.advance(9, R | DOWN)
+    play.expect("south marker targeted", cx=SPLIT_X, cy=SPLIT_SOUTH)
+    play.tap(A)
+    after = orders()
+    if any(after.get(slot) != order for slot, order in north_orders.items()):
+        raise RuntimeError(f"{cartridge}: second command disturbed the first squad")
+    if not all(after[slot][0] == 2 and abs(after[slot][1] - SPLIT_X) <= 16 and
+               abs(after[slot][2] - SPLIT_SOUTH) <= 8 for slot in south):
+        raise RuntimeError(f"{cartridge}: wrong south orders {after}")
+    return {"label": "simultaneous disjoint Attack Moves", "frame": play.read("frame"),
+            "north_orders": north_orders, "south_orders": {slot: after[slot] for slot in south}}
+
+
+def split_hud(play, occupied):
+    # Read the displayed Mode 4 page. The two labels use white (1) for
+    # an open front and green (7) for a front held by a combat unit.
+    display = int.from_bytes(play.replay.read(0x04000000, 2), "little")
+    page = 0x0600A000 if display & 0x10 else 0x06000000
+    band = play.replay.read(page + 15 * 240, 240 * 12)
+    counts = {}
+    for side, left, mask in (("north", 8, 1), ("south", 45, 2)):
+        label = bytes(value for y in range(12) for value in band[y * 240 + left:y * 240 + left + 30])
+        green, white = label.count(7), label.count(1)
+        if not (green and not white if occupied & mask else white and not green):
+            raise RuntimeError(f"{side} HUD at update {play.replay.completed}: green={green}, white={white}")
+        counts[side] = {"green": green, "white": white}
+    return {"label": "displayed split-front HUD", "occupied": occupied, **counts}
+
+
+def qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save):
+    checks = []
+    with boot(runner, rom, elf, output / "split-front", save_input=fourth_save,
+              save_output=fifth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("fifth unlocked from fourth result on cold boot",
+                                  screen=win.SCREEN_TITLE, frontier_campaign_selected=4,
+                                  frontier_campaign_completed=4))
+        play.tap(A)
+        checks.append(split_hud(play, 0))
+        timing = play.start_pacing(f"{cartridge}-split-front")
+        checks.append(split_orders(play, cartridge))
+        _, guards = SPLIT_ROSTERS[cartridge]
+        for tick, y, count in ((SPLIT_FIRST_WAVE, SPLIT_NORTH, guards),
+                               (SPLIT_SECOND_WAVE, SPLIT_SOUTH, guards + (cartridge != "rovers"))):
+            play.advance(tick - play.read("frame"))
+            enemies = play.rows("u", "Unit", "owner", "type", "order", "tx", "ty")
+            if sum(row[1:] == (1, 1, 2, SPLIT_X, y) for row in enemies) != count:
+                raise RuntimeError(f"{cartridge}: wrong split-front wave at {tick}")
+            checks.append(play.expect(f"authored attack targets y={y}", frame=tick,
+                                      frontier_split_occupied=3))
+        checks.append(split_hud(play, 3))
+        play.advance(100)
+        hold = play.read("frontier_split_hold_ticks")
+        play.tap(START)
+        paused_frame = play.read("frame")
+        play.advance(50)
+        checks.append(play.expect("active hold stays paused", screen=win.SCREEN_PAUSE,
+                                  frame=paused_frame, frontier_split_hold_ticks=hold))
+        play.tap(A)
+        victory = SPLIT_SECOND_WAVE + SPLIT_HOLD - 1
+        play.advance(victory - play.read("frame") - 1)
+        checks.append(play.expect("one simultaneous hold tick remains", won=0, lost=0,
+                                  frontier_split_occupied=3, frontier_split_hold_ticks=SPLIT_HOLD - 1))
+        play.advance(1)
+        checks.append(play.expect("both fronts held", screen=win.SCREEN_RESULT, won=1, lost=0,
+                                  frontier_campaign_completed=5, frontier_split_hold_ticks=SPLIT_HOLD,
+                                  frame=victory))
+        checks[-1]["pacing"] = timing.summary()
+        play.on_update = None
+        play.replay.export_sram()
+        play.tap(A)
+        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=4, frontier_campaign_completed=5))
+
+    with boot(runner, rom, elf, output / "split-complete", save_input=fifth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("fifth completion persists", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=4, frontier_campaign_completed=5))
+
+    with boot(runner, rom, elf, output / "split-defeat", save_input=fourth_save) as play:
+        play.tap(SELECT, A)
+        split_orders(play, cartridge, both=False)
+        play.advance(SPLIT_DEADLINE - play.read("frame"))
+        checks.append(play.expect("north held while south is ignored", won=0, lost=0,
+                                  frontier_split_occupied=1, frontier_split_hold_ticks=0))
+        checks.append(split_hud(play, 1))
+        play.advance(1)
+        checks.append(play.expect("one held front leads to defeat", screen=win.SCREEN_RESULT,
+                                  won=0, lost=1, frontier_campaign_completed=4, frame=SPLIT_DEADLINE + 1))
+        play.tap(A)
+        checks.append(play.expect("result retries with fresh hold", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=4, frontier_split_occupied=0,
+                                  frontier_split_hold_ticks=0, won=0, lost=0))
+    return checks
+
+
 def qualify(runner, output, cartridge, idle_loss):
     rom = win.ROOT / f"build/Frontier-{cartridge.title()}-GBA.gba"
     elf = win.ROOT / f"build/frontier-{cartridge}.elf"
@@ -103,7 +245,8 @@ def qualify(runner, output, cartridge, idle_loss):
     first_save = output / "mission-1.sav"
     raid_save = output / "mission-2.sav"
     relay_save = output / "mission-3.sav"
-    final_save = output / "mission-4.sav"
+    fourth_save = output / "mission-4.sav"
+    fifth_save = output / "mission-5.sav"
     fighters = FIGHTERS[cartridge]
     checks = []
     with boot(runner, rom, elf, output / "mobilization", save_output=first_save) as play:
@@ -239,7 +382,7 @@ def qualify(runner, output, cartridge, idle_loss):
                                   frontier_campaign_selected=3, frontier_campaign_completed=3))
 
     with boot(runner, rom, elf, output / "expansion", save_input=relay_save,
-              save_output=final_save) as play:
+              save_output=fourth_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("fresh expansion unlock", screen=win.SCREEN_TITLE,
                                   frontier_campaign_selected=3, frontier_campaign_completed=3))
@@ -291,13 +434,10 @@ def qualify(runner, output, cartridge, idle_loss):
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
-        checks.append(play.expect("campaign returned to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=3, frontier_campaign_completed=4))
+        checks.append(play.expect("split-front from result", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=4, frontier_campaign_completed=4))
 
-    with boot(runner, rom, elf, output / "completed", save_input=final_save) as play:
-        play.tap(SELECT)
-        checks.append(play.expect("fresh campaign completion", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=3, frontier_campaign_completed=4))
+    checks.extend(qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save))
 
     if idle_loss:
         with boot(runner, rom, elf, output / "relay-deadline", save_input=raid_save) as play:
@@ -324,7 +464,7 @@ def qualify(runner, output, cartridge, idle_loss):
     return {
         "cartridge": cartridge,
         "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (runner, rom, elf, first_save, raid_save, relay_save, final_save)},
+                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save)},
         "checks": checks,
     }
 

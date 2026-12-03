@@ -17,19 +17,22 @@ frontier_campaign_mission(unsigned mission)
             {"SHIFT CHANGE", "FIELD 6 RIFLERS", 0, FRONTIER_ROVERS, 6, 0},
             {"BREAK THE LINE", "RAZE EAST BARRACKS", 1, FRONTIER_BULWARK, 9, 2},
             {"FAR SIGNAL", "BUILD AND HOLD A DEPOT", 0, FRONTIER_ROVERS, 8, 5},
-            {"EASTERN WORKS", "SUPPLY A SECOND BASE", 1, FRONTIER_ROVERS, 8, 3}
+            {"EASTERN WORKS", "SUPPLY A SECOND BASE", 1, FRONTIER_ROVERS, 8, 3},
+            {"TWO CROSSINGS", "HOLD NORTH AND SOUTH", 1, FRONTIER_ROVERS, 5, 3}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
             {"DUST RUN", "RAZE EAST BARRACKS", 0, FRONTIER_FOUNDRY, 9, 4},
             {"KEEP THE FREQUENCY", "BUILD AND HOLD A DEPOT", 1, FRONTIER_BULWARK, 10, 5},
-            {"NEW GROUND", "SUPPLY A SECOND BASE", 0, FRONTIER_BULWARK, 9, 3}
+            {"NEW GROUND", "SUPPLY A SECOND BASE", 0, FRONTIER_BULWARK, 9, 3},
+            {"DIVIDE THE WATCH", "HOLD NORTH AND SOUTH", 0, FRONTIER_BULWARK, 6, 2}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
             {"STONE BREACH", "RAZE EAST BARRACKS", 1, FRONTIER_ROVERS, 6, 4},
             {"LAST LIGHT", "BUILD AND HOLD A DEPOT", 1, FRONTIER_FOUNDRY, 10, 3},
-            {"THE EAST GATE", "SUPPLY A SECOND BASE", 1, FRONTIER_FOUNDRY, 9, 2}
+            {"THE EAST GATE", "SUPPLY A SECOND BASE", 1, FRONTIER_FOUNDRY, 9, 2},
+            {"TWIN SENTINELS", "HOLD NORTH AND SOUTH", 1, FRONTIER_FOUNDRY, 5, 3}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -56,7 +59,16 @@ enum {
     FRONTIER_EXPANSION_MISSION = 3,
     FRONTIER_EXPANSION_X = 320, FRONTIER_EXPANSION_Y = 240,
     FRONTIER_EXPANSION_ORE = 32,
-    FRONTIER_EXPANSION_PATCH_FIRST = MAX_MINERALS - 4
+    FRONTIER_EXPANSION_PATCH_FIRST = MAX_MINERALS - 4,
+    FRONTIER_SPLIT_MISSION = 4,
+    FRONTIER_SPLIT_X = 416,
+    FRONTIER_SPLIT_NORTH = 120, FRONTIER_SPLIT_SOUTH = 248,
+    FRONTIER_SPLIT_RADIUS = 28,
+    FRONTIER_SPLIT_FIRST_WAVE = 11 * 30,
+    FRONTIER_SPLIT_SECOND_WAVE = 13 * 30,
+    FRONTIER_SPLIT_WAVE_X = 448,
+    FRONTIER_SPLIT_HOLD_TICKS = 14 * 30,
+    FRONTIER_SPLIT_DEADLINE = 46 * 30
 };
 
 /* The relay uses an ordinary paid supply depot. The mission tracks when it
@@ -202,12 +214,90 @@ frontier_expansion_draw(void)
     }
 }
 
+static int frontier_split_occupied;
+static int frontier_split_hold_ticks;
+
+static void
+frontier_split_spawn(const FrontierCampaignMission *setup)
+{
+    frontier_split_occupied = frontier_split_hold_ticks = 0;
+    cx = 226;
+    cy = 102;
+    for (int i = 0; i < setup->fighters; ++i) {
+        spawn_unit(SIDE, U_MARINE, 236 + i % 3 * 12, 112 + i / 3 * 14);
+        spawn_unit(SIDE, U_MARINE, 404 + i % 3 * 12, 164 + i / 3 * 14);
+    }
+}
+
+static void
+frontier_split_wave(int y, int fighters)
+{
+    for (int i = 0; i < fighters; ++i) {
+        int slot = spawn_unit(ENEMY, U_MARINE, FRONTIER_SPLIT_WAVE_X, y - 16 + i * 16);
+        if (slot < 0) break;
+        u[slot].order = ORDER_ATTACK_MOVE;
+        u[slot].tx = FRONTIER_SPLIT_X;
+        u[slot].ty = y;
+    }
+}
+
+static void
+frontier_split_check(const FrontierCampaignMission *setup)
+{
+    if (frame > FRONTIER_SPLIT_DEADLINE) {
+        lost = 1;
+        return;
+    }
+    if (frame == FRONTIER_SPLIT_FIRST_WAVE)
+        frontier_split_wave(FRONTIER_SPLIT_NORTH, setup->guards);
+    if (frame == FRONTIER_SPLIT_SECOND_WAVE)
+        frontier_split_wave(FRONTIER_SPLIT_SOUTH, setup->guards + (setup->opponent != FRONTIER_BULWARK));
+
+    int occupied = 0;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *fighter = &u[i];
+        if (!fighter->alive || fighter->owner != SIDE || IS_WORKER(fighter->type)) continue;
+        if (dist2(fighter->x, fighter->y, FRONTIER_SPLIT_X, FRONTIER_SPLIT_NORTH)
+            <= FRONTIER_SPLIT_RADIUS * FRONTIER_SPLIT_RADIUS) occupied |= 1;
+        if (dist2(fighter->x, fighter->y, FRONTIER_SPLIT_X, FRONTIER_SPLIT_SOUTH)
+            <= FRONTIER_SPLIT_RADIUS * FRONTIER_SPLIT_RADIUS) occupied |= 2;
+    }
+    frontier_split_occupied = occupied;
+    if (occupied != 3) frontier_split_hold_ticks = 0;
+    else if (frame >= FRONTIER_SPLIT_SECOND_WAVE &&
+             ++frontier_split_hold_ticks >= FRONTIER_SPLIT_HOLD_TICKS)
+        won = 1;
+}
+
+static void
+frontier_split_draw(void)
+{
+    for (int front = 0; front < 2; ++front) {
+        int occupied = frontier_split_occupied & (1 << front);
+        int radius = FRONTIER_SPLIT_RADIUS;
+        int x = FRONTIER_SPLIT_X - camx;
+        int y = 12 + (front ? FRONTIER_SPLIT_SOUTH : FRONTIER_SPLIT_NORTH) - camy;
+        if (x >= -radius && x < 240 + radius && y >= 12 - radius && y < 120 + radius)
+            gfx_frame(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1,
+                      occupied ? C_GREEN : C_CYAN);
+    }
+    gfx_rect(4, 15, 148, 12, C_PANEL);
+    gfx_text(8, 17, "NORTH", (frontier_split_occupied & 1) ? C_GREEN : C_WHITE);
+    gfx_text(45, 17, "SOUTH", (frontier_split_occupied & 2) ? C_GREEN : C_WHITE);
+    gfx_text(82, 17, frontier_split_occupied == 3 ? "HOLD" : "LIMIT", C_CYAN);
+    int ticks = frontier_split_occupied == 3 ? FRONTIER_SPLIT_HOLD_TICKS - frontier_split_hold_ticks
+                                           : FRONTIER_SPLIT_DEADLINE - frame;
+    gfx_num(119, 17, (limit(ticks, 0, FRONTIER_SPLIT_DEADLINE) + 29) / 30, C_WHITE);
+}
+
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (mission == FRONTIER_EXPANSION_MISSION) {
+    if (mission == FRONTIER_SPLIT_MISSION) {
+        frontier_split_spawn(setup);
+    } else if (mission == FRONTIER_EXPANSION_MISSION) {
         frontier_expansion_spawn(setup);
     } else if (mission == FRONTIER_RELAY_MISSION) {
         frontier_relay_started = 0;
@@ -246,7 +336,9 @@ frontier_campaign_check(int mission)
         lost = 1;
         return;
     }
-    if (mission == FRONTIER_RELAY_MISSION) {
+    if (mission == FRONTIER_SPLIT_MISSION) {
+        frontier_split_check(setup);
+    } else if (mission == FRONTIER_RELAY_MISSION) {
         frontier_relay_check(setup);
     } else if (setup->guards) {
         for (int i = 0; i < MAX_BUILDINGS; ++i)
