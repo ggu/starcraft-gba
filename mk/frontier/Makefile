@@ -68,3 +68,11 @@ build/test-frontier-minimap: tests/frontier_minimap.c starcraft/frontier_minimap
 test-frontier-minimap: build/test-frontier-minimap
 	./build/test-frontier-minimap
 test: test-frontier-minimap
+
+
+.PHONY: test-frontier-visibility-spans
+build/test-frontier-visibility-spans: tests/frontier_visibility_spans.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-visibility-spans: build/test-frontier-visibility-spans
+	./$<
+test: test-frontier-visibility-spans
