@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier mixed-team performance.** The opaque terrain pass and
+  command-band reuse cut late updates from 416 to 24 on Stone Gardens
+  and from 435 to 7 on Transit Yard. Both matches use all three allied
+  CPU factions and win with normal controls. Profile the remaining
+  dense combat updates and measure physical GBA SP timing.
+  [Timing and replay coverage](audits/2026-12-03-frontier-terrain-command.md)
+
 - **Frontier minimap and resource band.** Gather the same minimap
   samples into aligned words and reuse identical resources from the
   displayed page. The four stress replays save about 29,600 draw
@@ -86,11 +93,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 
 - **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
-  won all 14 recorded normal-input skirmishes in mGBA. Setup and terminal
-  game tick matched across cartridges. The matches spanned both original
-  maps, one to three independent CPUs and four team cases. The Transit
-  Yard three-CPU Team replay uses Foundry against three allied Rovers
-  and wins at game tick 22,321. Physical GBA SP timing remains open.
+  won all 16 recorded normal-input skirmishes in mGBA. Setup and terminal
+  game tick matched across cartridges. The matches span both original
+  maps, one to three independent CPUs and six team cases. The new mixed
+  teams contain Foundry, Rovers, and Bulwark. Physical GBA SP timing
+  remains open.
   [Frontier build and replay instructions](../README.md)
 
 - **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. The ARM7TDMI probe saves 6.70–10.04% of route cycles on three layouts and ties on the winding lane. Low-reuse and rapidly changing grids tie on ARM7TDMI. A gameplay workload that uses this cache is still needed to establish full-loop savings. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
