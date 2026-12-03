@@ -292,6 +292,100 @@ static void check_setup_codec(void)
     }
 }
 
+static void check_campaign_session(void)
+{
+    game_init();
+    press(KEY_RIGHT);
+    row(FRONTIER_SETUP_BOTS);
+    press(KEY_RIGHT);
+    row(FRONTIER_SETUP_PLAYER);
+    press(KEY_RIGHT);
+    row(FRONTIER_SETUP_CPU_FIRST);
+    press(KEY_RIGHT);
+    row(FRONTIER_SETUP_CPU_FIRST + 3);
+    press(KEY_RIGHT);
+    int player = frontier_human_faction;
+    int first_cpu = frontier_cpu_faction[0];
+    press(KEY_A);
+    press(KEY_START);
+    press(KEY_B);
+    int saved_frame = frame;
+
+    game_init();
+    press(KEY_RIGHT);
+    row(FRONTIER_SETUP_BOTS);
+    press(KEY_RIGHT);
+    press(KEY_SELECT);
+    check(frontier_campaign_selected == 0 && frontier_campaign_completed == 0,
+          "blank progress selects the first mission");
+    press(KEY_DOWN);
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == 1,
+          "locked mission cannot launch");
+    press(KEY_UP);
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && skirmish_bots == 1 &&
+          frontier_human_faction == SC_FRONTIER_FACTION, "campaign uses cartridge faction and mission setup");
+    press(KEY_START);
+    press(KEY_R);
+    check(screen == SCREEN_PLAY && frame == 1, "pause restart restarts the current mission");
+    press(KEY_START);
+    press(KEY_B);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == 0,
+          "campaign pause B returns to missions");
+    press(KEY_B);
+    check(frontier_campaign_selected < 0 && original_skirmish_map == 1 &&
+          skirmish_bots == 3 && frontier_setup_row == FRONTIER_SETUP_BOTS,
+          "leaving campaign restores the skirmish lobby");
+
+    press(KEY_SELECT);
+    press(KEY_A);
+    destroy_building(owner_command_center(SIDE), ENEMY);
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won && !frontier_campaign_completed,
+          "losing the headquarters reports defeat and does not unlock a mission");
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frame == 1 && frontier_campaign_selected == 0,
+          "defeat retries the same mission");
+
+    int required = frontier_campaign_mission(0)->fighters;
+    for (int i = 0; i < required - 1; ++i)
+        check(spawn_unit(SIDE, U_MARINE, 160, 160) >= 0, "stage trained fighter");
+    press(0);
+    check(screen == SCREEN_PLAY && !won, "one fighter short does not complete the objective");
+    check(spawn_unit(SIDE, U_MARINE, 160, 160) >= 0, "stage last fighter");
+    press(0);
+    check(screen == SCREEN_RESULT && won && frontier_campaign_completed == 1,
+          "first mission records its completion");
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == 1,
+          "result A advances to the second mission");
+
+    int forward_post = -1;
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].alive && b[i].owner == ENEMY && b[i].type == B_BARRACKS &&
+            b[i].x == FRONTIER_CAMPAIGN_POST_X && b[i].y == FRONTIER_CAMPAIGN_POST_Y)
+            forward_post = i;
+    check(forward_post >= 0, "raid target present");
+    destroy_building(forward_post, SIDE);
+    press(0);
+    check(screen == SCREEN_RESULT && won && frontier_campaign_completed == 2 &&
+          owner_command_center(ENEMY) >= 0, "raid finishes at the forward post");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == 1, "final result returns to missions");
+    press(KEY_UP);
+    press(KEY_A);
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
+
+    game_init();
+    check(frontier_campaign_completed == 2, "fresh boot reads campaign completion");
+    game_update(KEY_B, KEY_B);
+    check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
+          original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&
+          frontier_human_faction == player && frontier_cpu_faction[0] == first_cpu,
+          "campaign progression and quitting preserve the saved skirmish");
+}
+
 int main(void)
 {
     gba_init();
@@ -308,7 +402,8 @@ int main(void)
         for (int bots = 1; bots <= 3; ++bots)
             for (int human = 0; human < 3; ++human)
                 play_match(map, bots, human);
-    printf("Frontier faction cartridge %d: setup, economy, team targeting, saves and restart passed.\n",
+    check_campaign_session();
+    printf("Frontier faction cartridge %d: skirmish, campaign, saves and retry passed.\n",
            SC_FRONTIER_FACTION);
     return 0;
 }

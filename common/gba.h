@@ -136,6 +136,14 @@ u32 rng_next(u32 *seed);
 int clampi(int x,int lo,int hi);
 int absi(int x);
 void save_write(const void *data,u32 length,u32 tag);
+#ifdef SC_FRONTIER_FACTION
+/* Two 16 KiB match slots each reserve a 16-byte header and progress tail. */
+#define FRONTIER_CAMPAIGN_MATCH_PAYLOAD_MAX (16384u - 16u - 16u)
+enum { FRONTIER_CAMPAIGN_MISSION_COUNT = 2 };
+/* Number of consecutively completed missions. Blank progress reads as zero. */
+unsigned frontier_campaign_progress_load(unsigned faction);
+void frontier_campaign_progress_save(unsigned faction,unsigned completed);
+#endif
 #ifdef SC64_SHARED_TRANSPORT
 int save_write_parts(const void *data,u32 length,const void *tail,u32 tail_length,u32 tag);
 int save_read_parts(void *data,u32 length,void *tail,u32 tail_length,u32 tag);

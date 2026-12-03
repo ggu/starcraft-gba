@@ -58,7 +58,11 @@ build/Frontier-Pacing-Probe.gba: build/frontier-pacing-probe.elf tools/fix_rom.p
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/fix_rom.py $@ 'FR PACE' XFPM
 
-test-frontier-factions: build/test-frontier-foundry build/test-frontier-rovers build/test-frontier-bulwark
+build/test-frontier-campaign-save: tests/frontier_campaign_save.c common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -DGBA_HOST -DSC_FRONTIER_FACTION=0 $< -o $@
+
+test-frontier-factions: build/test-frontier-foundry build/test-frontier-rovers build/test-frontier-bulwark build/test-frontier-campaign-save
+	./build/test-frontier-campaign-save
 	./build/test-frontier-foundry
 	./build/test-frontier-rovers
 	./build/test-frontier-bulwark

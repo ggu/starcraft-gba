@@ -42,9 +42,9 @@ From the repository root, run:
 
 Playing is optional. Install mGBA using the instructions in [Development](docs/DEVELOPMENT.md), then run `./dev play starcraft`. The [StarCraft guide](starcraft/README.md) describes controls, gameplay, and current limits.
 
-## Frontier Skirmish
+## Frontier cartridges
 
-Run `make frontier-factions` to build three original skirmish cartridges.
+Run `make frontier-factions` to build the Foundry, Rovers and Bulwark cartridges.
 Use `./dev play frontier-foundry`, `./dev play frontier-rovers`, or
 `./dev play frontier-bulwark` to launch one in mGBA. Each cartridge starts
 with its own faction selected. The Player row lets you switch factions,
@@ -59,6 +59,13 @@ Each cartridge keeps its own save file, including the selected player
 faction. Saves from earlier faction builds load on their respective
 cartridges. Foundry also accepts saves from the single-roster build,
 where all crews are treated as Foundry.
+
+Press Select on the setup screen to open the campaign for that cartridge.
+Each faction has two original missions. A deploys, B returns to skirmish,
+and the game saves progress when you win. In a campaign mission, Start
+pauses. A resumes, R restarts and B returns to the mission list. A
+skirmish save remains available from the setup screen.
+[Campaign controls and verification](docs/audits/2026-12-04-frontier-campaign-progression.md)
 
 With the headless mGBA replay runner, add `--pacing` to
 `tools/frontier_win_replay.py` to record how many VBlanks each gameplay

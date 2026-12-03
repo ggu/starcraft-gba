@@ -690,7 +690,12 @@ field_ui_draw_hud(void)
                          (char)('0' + seconds / 10 % 6), (char)('0' + seconds % 10), 0};
 #ifdef SC_ORIGINAL_SKIRMISH
         ui_portrait(1, B_COMMAND);
-        gfx_text(30, 125, "ELIMINATE OPPONENTS", C_GOLD);
+        gfx_text(30, 125,
+#ifdef SC_FRONTIER_FACTION
+                 frontier_campaign_selected >= 0
+                     ? frontier_campaign_mission((unsigned)frontier_campaign_selected)->objective :
+#endif
+                 "ELIMINATE OPPONENTS", C_GOLD);
 #else
         ui_portrait(1, B_HATCHERY);
         gfx_text(30, 125, "DESTROY THE HATCHERY", C_GOLD);
