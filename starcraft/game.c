@@ -9872,6 +9872,23 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
     int right = c + tile_extent < MAP_COLS ? c + tile_extent : MAP_COLS - 1;
     int top = r - tile_extent < 0 ? 0 : r - tile_extent;
     int bottom = r + tile_extent < MAP_ROWS ? r + tile_extent : MAP_ROWS - 1;
+#ifdef SC_ORIGINAL_SKIRMISH
+    const u8 *widths = frontier_visible_widths(radius);
+    int dy = top * 16 + 8 - y;
+    for (int row = top; row <= bottom; row++, dy += 16) {
+        int offset = FAST_ABS(dy);
+        if (offset > radius) continue;
+        int half = widths[offset];
+        /* Tile centers lie at col * 16 + 8. These are the inclusive
+         * ceiling and floor of the two pixel bounds in tile coordinates. */
+        _Static_assert((-1 >> 4) == -1, "Visibility bounds require arithmetic right shift");
+        int span_left = (x - half + 7) >> 4;
+        int span_right = (x + half - 8) >> 4;
+        if (span_left < left) span_left = left;
+        if (span_right > right) span_right = right;
+        frontier_visible_stamp(row, span_left, span_right);
+    }
+#else
     int radius_squared = radius * radius;
     int dy = top * 16 + 8 - y;
     for (int row = top; row <= bottom; row++, dy += 16) {
@@ -9883,6 +9900,7 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
             if (dx * dx <= remaining)
                 SC64_GRID_SET(visible, col + row * MAP_COLS, 1);
     }
+#endif
 }
 #endif
 

@@ -20,6 +20,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 
+- **Frontier visibility.** Row spans cut 4,758–5,421 simulation cycles
+  per update across three busy replays. Transit Yard sees 12 late
+  updates instead of 14 and Stone Gardens Team sees one instead of two.
+  Continue with the remaining Transit Yard route spikes and physical
+  handheld timing. [Visibility oracle and match timing](audits/2026-12-03-frontier-visibility-spans.md)
+
+
 - **Frontier late detour frames.** Restrict each search layer to reachable
   rows and stop an already closed horizontal pass. Transit Yard late
   updates drop from 36 to 14 with the same route results and working RAM.
