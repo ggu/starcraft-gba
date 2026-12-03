@@ -212,6 +212,31 @@ static uint64_t random_row(void)
     return (high << 32) | random_value();
 }
 
+static void check_open_rows(void)
+{
+    invalidate_path_grid();
+    memset(path_walkable, 0, sizeof path_walkable);
+    for (int row = 0; row < 64; ++row) {
+        SC64_GRID_SET(path_walkable, row * 64 + row, 1);
+        if (frontier_route_open_row((unsigned)row) != (UINT64_C(1) << row)) exit(12);
+    }
+
+    /* Test all byte patterns through cold packing and through warm reuse. */
+#if !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
+    invalidate_path_grid();
+    for (int row = 0; row < 64; ++row) {
+        uint64_t expected = 0;
+        for (unsigned col = 0; col < 64; ++col) {
+            u8 tile = (u8)((unsigned)row * 64 + col);
+            path_walkable[(unsigned)row * 64 + col] = tile;
+            if (tile != 0) expected |= UINT64_C(1) << col;
+        }
+        if (frontier_route_open_row((unsigned)row) != expected ||
+            frontier_route_open_row((unsigned)row) != expected) exit(13);
+    }
+#endif
+}
+
 static void check_row_closure(void)
 {
     for (int i = 0; i < 200000; ++i) {
@@ -359,6 +384,7 @@ int main(void)
     check_bounded_detours();
 #endif
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    check_open_rows();
     check_row_closure();
     check_small_grids();
 #endif

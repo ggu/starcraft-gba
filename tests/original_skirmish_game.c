@@ -22,8 +22,6 @@ static void press(u16 button)
  * collision rule, including unfinished buildings and overlapping footprints. */
 static void check_walkability_grid(void)
 {
-    invalidate_path_grid();
-    build_path_grid();
     for (int row = 0; row < MAP_ROWS; ++row)
         for (int col = 0; col < MAP_COLS; ++col) {
             int open = !terrain_blocked(col, row);
@@ -37,29 +35,83 @@ static void check_walkability_grid(void)
         }
 }
 
+static void rebuild_and_check_walkability(void)
+{
+    invalidate_path_grid();
+    build_path_grid();
+    check_walkability_grid();
+}
+
+static void check_walkability_additions(void)
+{
+    static const int additions[][2] = {
+        {328, 320}, {0, 0}, {WORLD_W - 1, WORLD_H - 1}, {-8, 128}, {WORLD_W + 5, 144},
+    };
+    u8 stamped[sizeof path_walkable];
+
+    game_init();
+    int first = spawn_build(SIDE, B_DEPOT, 320, 320, 0);
+    check(first >= 0 && !path_grid_valid, "an addition leaves a stale grid invalid");
+    rebuild_and_check_walkability();
+
+    for (unsigned i = 0; i < sizeof additions / sizeof *additions; ++i) {
+#ifdef SC_FRONTIER_ROUTE_CACHE
+        u16 old_generation = frontier_route_cache_generation;
+#endif
+#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
+        frontier_route_rows_valid = 1;
+#endif
+#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
+        frontier_separator_valid = 1;
+#endif
+        check(spawn_build(SIDE, B_DEPOT, additions[i][0], additions[i][1], 1) >= 0,
+              "spawn structure to stamp");
+        check(path_grid_valid, "an addition updates a valid grid in place");
+#ifdef SC_FRONTIER_ROUTE_CACHE
+        check(frontier_route_cache_generation != old_generation, "an addition invalidates route memo");
+#endif
+#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
+        check(!frontier_route_rows_valid, "an addition invalidates route rows");
+#endif
+#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
+        check(!frontier_separator_valid, "an addition invalidates route crossings");
+#endif
+        check_walkability_grid();
+    }
+    memcpy(stamped, path_walkable, sizeof stamped);
+    rebuild_and_check_walkability();
+    check(!memcmp(stamped, path_walkable, sizeof stamped), "additions agree byte-for-byte with a rebuild");
+
+    destroy_building(first, ENEMY);
+    check(!path_grid_valid, "destruction invalidates the grid");
+    check(spawn_build(SIDE, B_DEPOT, 180, 180, 0) >= 0 && !path_grid_valid,
+          "an addition after destruction preserves the invalidation");
+    rebuild_and_check_walkability();
+}
+
 static void check_walkability_maps(void)
 {
     game_init();
     for (int map = 0; map < ORIGINAL_MAP_COUNT; ++map) {
         original_skirmish_map = map;
         memset(b, 0, sizeof b);
-        check_walkability_grid();
+        rebuild_and_check_walkability();
         /* Overlap and an unfinished structure, plus both clipped map edges. */
         b[0].alive = b[1].alive = b[2].alive = b[3].alive = 1;
         b[0].x = 320; b[0].y = 320;
         b[1].x = 328; b[1].y = 320; b[1].under_construction = 1;
         b[2].x = 0; b[2].y = 0;
         b[3].x = MAP_COLS * 16 - 1; b[3].y = MAP_ROWS * 16 - 1;
-        check_walkability_grid();
+        rebuild_and_check_walkability();
         b[0].alive = 0;
-        check_walkability_grid();
+        rebuild_and_check_walkability();
         b[0].alive = 1; b[0].x = 337; b[0].y = 337;
         b[1].under_construction = 0;
-        check_walkability_grid();
+        rebuild_and_check_walkability();
     }
     /* Switching back with the same structures must restore the other map. */
     original_skirmish_map = 0;
-    check_walkability_grid();
+    rebuild_and_check_walkability();
 }
 
 static void play_match(int map, int bots)
@@ -232,6 +284,7 @@ int main(void)
 {
     gba_init();
     check_walkability_maps();
+    check_walkability_additions();
     check_exploration_restore();
     check_visibility_edges();
     for (int map = 0; map < ORIGINAL_MAP_COUNT; map++)

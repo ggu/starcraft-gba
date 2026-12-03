@@ -1858,6 +1858,9 @@ _Alignas(u32) static u8 visible[SC64_GRID_STORAGE_BYTES];
 #else
 static u8 visible[SC64_GRID_STORAGE_BYTES];
 #endif
+#if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
+_Alignas(4)
+#endif
 static u8 path_walkable[SC64_GRID_STORAGE_BYTES];
 #ifdef SC64_ZP_CAMPAIGN_STORAGE
 #ifdef SC64_Z8_RUNTIME
@@ -2994,6 +2997,9 @@ dist2(int x, int y, int a, int c)
     return dx * dx + dy * dy;
 }
 static void invalidate_path_grid(void);
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
+static void frontier_path_grid_building_added(int i);
+#endif
 static void
 toast(int id)
 {
@@ -3567,7 +3573,11 @@ spawn_build(int owner, int type, int x, int y, int constructing)
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
     if (owner == SIDE && type == B_COMMAND && !constructing) supply_cap += 20;
 #endif
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
+    frontier_path_grid_building_added(i);
+#else
     invalidate_path_grid();
+#endif
     if (constructing) game_audio_foundation(&b[i]);
     return i;
 }

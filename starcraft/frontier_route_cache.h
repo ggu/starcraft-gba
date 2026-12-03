@@ -97,13 +97,37 @@ static void frontier_route_cache_put(int start, int goal, int result)
     entry->generation = frontier_route_cache_generation;
 }
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
+/* Gather the four nonzero bytes of a little-endian word into four bits,
+ * with the leftmost tile in the low bit. Byte additions here cannot carry
+ * between lanes because bit seven was removed before adding 127. */
+static inline u32 frontier_route_gather_tiles(const u8 *cells)
+{
+    u32 tiles;
+    __builtin_memcpy(&tiles, __builtin_assume_aligned(cells, 4), sizeof tiles);
+    u32 highest = (((tiles & 0x7f7f7f7fu) + 0x7f7f7f7fu) | tiles) & 0x80808080u;
+    return (((highest >> 7) * 0x01020408u) >> 24) & 15u;
+}
+#endif
+
 static uint64_t frontier_route_open_row(unsigned row)
 {
     uint64_t bit = UINT64_C(1) << row;
     if (!(frontier_route_rows_valid & bit)) {
         uint64_t open = 0;
+#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
+        const u8 *tiles = path_walkable + row * 64;
+        u32 low = 0, high = 0;
+        for (unsigned offset = 32; offset > 0;) {
+            offset -= 4;
+            low = (low << 4) | frontier_route_gather_tiles(tiles + offset);
+            high = (high << 4) | frontier_route_gather_tiles(tiles + 32 + offset);
+        }
+        open = ((uint64_t)high << 32) | low;
+#else
         for (unsigned col = 64; col-- > 0;)
             open = (open << 1) | SC64_GRID_GET(path_walkable, row * 64 + col);
+#endif
         frontier_route_rows[row] = open;
         frontier_route_rows_valid |= bit;
     }
