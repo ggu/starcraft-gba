@@ -20,6 +20,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 
+- **Frontier frame pacing.** Packed point and depot route queues save
+  8 KiB of working RAM. In the three-CPU Transit Yard replay, late
+  updates fell from 439 to 323 and the worst fell from 16 to 14 VBlanks.
+  The worst baseline update spent about 4.20 million cycles in point
+  routing. Profile the remaining long forward searches before trying a
+  different cache policy. [Measurements and candidate tradeoffs](audits/2026-12-03-frontier-route-pacing.md)
+
+
 - **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
   won all 13 recorded normal-input skirmishes in mGBA. Setup and terminal
   game tick matched across cartridges. The matches spanned both original
