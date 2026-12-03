@@ -26,7 +26,11 @@ up. Point and depot routing use the same encoding. The linker reports
 | Stone Gardens, three allied CPUs | 15,662 | 358 → 341 | 8 → 8 | 29.446 → 29.483 |
 
 Both versions reached the same result ticks and matched every input's
-screen and simulation tick. The independent sanitizer oracle exercises
+screen and simulation tick. All 174 sampled world states, palettes and
+both framebuffer pages matched. At Transit Yard input 9,363, the two
+builds exported identical SRAM. Each loaded the other's journal in a
+fresh process and matched the initial world and the next 120 updates.
+The independent sanitizer oracle exercises
 point and depot routing on authored and randomized grids, with blocked
 starts, bounded edges, pixel placement, topology changes and generation
 rollover. The separate cartridge and legacy host tests also passed.
