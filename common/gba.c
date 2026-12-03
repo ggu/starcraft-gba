@@ -35,6 +35,18 @@ static u16 host_palette[256];
 #else
 #define HOT __attribute__((section(".iwram"),long_call,target("arm")))
 #endif
+/* Frontier leaves these optional sprite and cache helpers unreferenced.
+ * Isolate their sections so the cartridge link can discard them. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define FRONTIER_OPTIONAL_HOT(name) __attribute__((section(".iwram." #name),long_call,target("arm")))
+#else
+#define FRONTIER_OPTIONAL_HOT(name) HOT
+#endif
+#if defined(SC64_TILE_RENDERER) && !defined(GBA_HOST)
+#define FRONTIER_OPTIONAL_HOT_MODE4(name)
+#else
+#define FRONTIER_OPTIONAL_HOT_MODE4(name) FRONTIER_OPTIONAL_HOT(name)
+#endif
 #if defined(SC64_TILE_RENDERER) && !defined(GBA_HOST)
 #define HOT_MODE4
 #else
@@ -516,7 +528,7 @@ void gfx_begin_preserve(void) {
 static int gfx_band_valid(int y,int height,const void *buffer) {
  return buffer&&(((uintptr_t)buffer&3)==0)&&y>=0&&height>0&&height<=160&&y<=160-height;
 }
-HOT_MODE4 int gfx_read_band(int y,int height,u8 *dst) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_read_band) int gfx_read_band(int y,int height,u8 *dst) {
  if(!gfx_band_valid(y,height,dst))return 0;
 #ifdef GBA_HOST
  for(int row=0;row<height;row++) {
@@ -534,7 +546,7 @@ HOT_MODE4 int gfx_read_band(int y,int height,u8 *dst) {
 #endif
  return 1;
 }
-HOT_MODE4 int gfx_blit_band(int y,int height,const u8 *src) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_band) int gfx_blit_band(int y,int height,const u8 *src) {
  if(!gfx_band_valid(y,height,src))return 0;
  GFX_TILE_TOUCH(0,y,240,y+height);
 #ifdef GBA_HOST
@@ -613,7 +625,7 @@ void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
 /* Opaque clipped 240-pixel window from aligned, padded source rows. Areas
    outside the source keep the framebuffer's current background. The shifted
    word path preserves every camera pixel without unaligned ARM7 loads. */
-HOT_MODE4 int gfx_blit_window(int y,int height,const u8 *source,int stride,int rows,int left,int top) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_window) int gfx_blit_window(int y,int height,const u8 *source,int stride,int rows,int left,int top) {
  if(!source||((uintptr_t)source&3)||stride<=0||(stride&3)||rows<=0||
     y<0||height<=0||height>160||y>160-height)return 0;
  GFX_TILE_TOUCH(0,y,240,y+height);
@@ -788,7 +800,7 @@ HOT void gfx_pixel(int x,int y,u8 c){if((unsigned)x>=240)return;
 #endif
  c=GFX_TILE_COLOR(c);GFX_TILE_TOUCH(x,y,x+1,y+1);
  volatile u16*p=pixels+y*120+(x>>1);u16 old=*p;*p=(x&1)?((old&255)|((u16)c<<8)):((old&0xff00)|c);}
-HOT_MODE4 void gfx_blit16(int x,int y,const u8 *src) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit16) void gfx_blit16(int x,int y,const u8 *src) {
  if(!src||x>=240||x<=-16)return;
 #ifdef GBA_SCENE_CLIP
  if(y>=gfx_clip_bottom||y+16<=gfx_clip_top)return;
@@ -880,7 +892,7 @@ static inline void gfx_sprite_store_word(volatile u32 *dst, u32 color) {
 }
 #endif
 #endif
-HOT void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
+FRONTIER_OPTIONAL_HOT(gfx_blit_sprite) void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
  if(!src||width<=0||height<=0||width>256||height>256||x>=240||x+width<=0)return;
 #ifdef GBA_SCENE_CLIP
  if(y>=gfx_clip_bottom||y+height<=gfx_clip_top)return;
@@ -1596,7 +1608,7 @@ SHAPE_HOT void gfx_line(int x0,int y0,int x1,int y1,u8 c){
  * fallback. Keep it in ROM to reserve IWRAM for visibility updates. */
 void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
 #else
-HOT void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
+FRONTIER_OPTIONAL_HOT(gfx_circle) void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
 #endif
 /* Small diamonds fit eight half-widths in one word. Compute their exact
  * row spans at compile time and keep larger radii on the scalar path. */

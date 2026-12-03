@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier fast RAM.** Discard six unused graphics routines at link
+  time to reclaim 2,936 bytes of IWRAM on each cartridge. All six stress
+  replays retain the same presentation intervals. Use the extra room
+  for hot paths only when full-match profiling shows a gain. Finish the
+  Rovers and Bulwark mixed-team replays and measure a physical GBA SP.
+  [Link layout and validation](audits/2026-12-03-frontier-iwram-sections.md)
+
 - **Frontier combat pacing.** Faster targeting, planner scans, point
   routing and selection drawing remove the final 31 late updates in
   the two mixed-team tapes. All 118,463 gameplay updates across six
