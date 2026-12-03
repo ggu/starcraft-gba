@@ -186,6 +186,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 - **Campaign handoffs.** All ten Zerg and all ten Protoss victories on the #977 ROM link from blank SRAM through the finale. Each victory survived a fresh emulator reload. The #978 ROMs separately passed 30 chapter-result handoffs and 180 custom lobby launch/save/continue cases. Qualify full campaign play when shared rules or assets change. [Protoss replay](audits/2026-11-26-protoss-linked-release.md) · [Zerg replay and staged recovery](audits/2026-11-26-zerg-linked-release.md)
 
+- **Idle allies blocking movement.** The current Z7 engine spends 345,842
+  cycles scanning the actor pool for idle allies on a single busy update
+  with no new route builds. The existing collision buckets cut the full
+  4,901-input Z7 replay's total cycles by 7.51% with the same sampled state
+  and exact pause reload. Later windows improve 8.45–9.02% in the mean.
+  Keep profiling the remaining orders, first-demand floods and rendering.
+  [Bounded ally-yield scans and native allied approach](audits/2026-12-04-ally-yield-scan.md)
+
 - **Dense Z7 follow-up.** Release #978 averages 10.56 advancing world updates/s in the dense Z7 window. Orders take 879,273 cycles on average, exceeding the entire 30 Hz budget. Prioritize repeated one-to-seven route builds per update and measure contact blocking on zero-build updates. Four packing trials provided at most 0.72% over the whole battle and the fastest reduced stack headroom. Keep the existing placement. [Updated cycle measurements](audits/2026-11-26-post-facility-z7-profile.md)
 
 - **Repeated wide fields.** The archived dense Z7 census recorded 3,024
