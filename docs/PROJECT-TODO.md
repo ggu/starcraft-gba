@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier routes across blocked terrain.** Prove exact shortest
+  paths across a sparse row using the live walkability grid. In the
+  three-CPU Transit Yard replay, late updates fall from 12 to zero and
+  the two largest stalls go from six to two VBlanks. Attribute the
+  remaining Stone Gardens Team overrun and verify physical GBA SP pacing.
+  [Shortest-path proof and replay timings](audits/2026-12-03-frontier-route-separator.md)
+
 
 - **Frontier visibility.** Row spans cut 4,758–5,421 simulation cycles
   per update across three busy replays. Transit Yard sees 12 late

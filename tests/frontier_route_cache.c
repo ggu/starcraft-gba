@@ -303,8 +303,58 @@ static void check_bounded_detours(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+static void check_separator_route(int sy, int gy, int expected)
+{
+    int start_x = 7 * 16 + 8, start_y = sy * 16 + 8, goal_y = gy * 16 + 8;
+    int certified = frontier_separator_step(7, sy, 7, gy);
+    PointRoute ref = reference_route(start_x, start_y, start_x, goal_y);
+    if (certified != expected ||
+        (certified >= 0 && (!ref.found || ref.x / 16 != (certified & 255) ||
+                            ref.y / 16 != (certified >> 8)))) {
+        fprintf(stderr, "separator %d to %d: first step %d, expected %d\n",
+                sy, gy, certified, expected);
+        exit(11);
+    }
+    check_route(start_x, start_y, start_x, goal_y, ref);
+}
+
+static void check_separator_routes(void)
+{
+    invalidate_path_grid();
+    for (int y = 0; y < MAP_ROWS; ++y) {
+        for (int x = 0; x < MAP_COLS; ++x) {
+            int band = FAST_ABS(y - FRONTIER_SEPARATOR_ROW) <= 1;
+            SC64_GRID_SET(path_walkable, x + y * MAP_COLS, !band || x == 3 || x == 11);
+        }
+    }
+    SC64_GRID_SET(path_walkable, 7 + 14 * MAP_COLS, 0);
+    path_grid_valid = 1;
+
+    /* Equal-cost openings preserve right-before-left, including a blocked
+     * start. In reverse the blocked center admits its nearest approach. */
+    check_separator_route(14, 49, 8 + 14 * 256);
+    check_separator_route(49, 14, 8 + 49 * 256);
+
+    /* Changing the cut must discard both the point memo and opening list. */
+    invalidate_path_grid();
+    SC64_GRID_SET(path_walkable, 11 + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
+    path_grid_valid = 1;
+    check_separator_route(14, 49, 6 + 14 * 256);
+    check_separator_route(49, 14, 6 + 49 * 256);
+
+    invalidate_path_grid();
+    SC64_GRID_SET(path_walkable, 3 + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
+    path_grid_valid = 1;
+    check_separator_route(14, 49, -1);
+}
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    check_separator_routes();
+#endif
 #ifdef SC_FRONTIER_ROUTE_DETOUR
     check_bounded_detours();
 #endif
