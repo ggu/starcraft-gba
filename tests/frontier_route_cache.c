@@ -309,6 +309,26 @@ static void check_bounded_detours(void)
         check_route(40, 328, 904, 328, ref);
     }
 
+    /* The short tier certifies paths up to four steps over the bound. */
+    for (int depth = 1; depth <= 3; ++depth) {
+        invalidate_path_grid();
+        memset(path_walkable, 0, sizeof path_walkable);
+        for (int y = 20 - depth; y <= 20 + depth; ++y) {
+            SC64_GRID_SET(path_walkable, 2 + y * MAP_COLS, 1);
+            SC64_GRID_SET(path_walkable, 14 + y * MAP_COLS, 1);
+        }
+        for (int x = 2; x <= 14; ++x) {
+            SC64_GRID_SET(path_walkable, x + (20 - depth) * MAP_COLS, 1);
+            SC64_GRID_SET(path_walkable, x + (20 + depth) * MAP_COLS, 1);
+        }
+        path_grid_valid = 1;
+        PointRoute ref = reference_route(40, 328, 232, 328);
+        int expected = depth <= 2 ? 2 + 21 * 256 : -1;
+        if (frontier_detour_step(2, 20, 14, 20) != expected ||
+            !ref.found || ref.x != 40 || ref.y != 344) exit(9);
+        check_route(40, 328, 232, 328, ref);
+    }
+
     /* The blocked center's nearest projected tile is closed. The two
      * eligible terminals are equally close, so down wins the route tie. */
     invalidate_path_grid();
@@ -372,6 +392,28 @@ static void check_separator_routes(void)
     SC64_GRID_SET(path_walkable, 3 + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
     path_grid_valid = 1;
     check_separator_route(14, 49, -1);
+
+    /* A vertical cut must preserve native R/L/D/U ties after transpose. */
+    invalidate_path_grid();
+    for (int y = 0; y < MAP_ROWS; ++y) {
+        for (int x = 0; x < MAP_COLS; ++x) {
+            int band = FAST_ABS(x - FRONTIER_SEPARATOR_ROW) <= 1;
+            SC64_GRID_SET(path_walkable, x + y * MAP_COLS, !band || y == 3 || y == 11);
+        }
+    }
+    path_grid_valid = 1;
+    PointRoute ref = reference_route(232, 120, 792, 120);
+    if (frontier_separator_step(14, 7, 49, 7) != 15 + 7 * 256 ||
+        !ref.found || ref.x != 248 || ref.y != 120) exit(11);
+    check_route(232, 120, 792, 120, ref);
+
+    invalidate_path_grid();
+    SC64_GRID_SET(path_walkable, 15 + 7 * MAP_COLS, 0);
+    path_grid_valid = 1;
+    ref = reference_route(232, 120, 792, 120);
+    if (frontier_separator_step(14, 7, 49, 7) != 14 + 8 * 256 ||
+        !ref.found || ref.x != 232 || ref.y != 136) exit(11);
+    check_route(232, 120, 792, 120, ref);
 }
 #endif
 

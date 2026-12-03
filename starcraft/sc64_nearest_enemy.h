@@ -18,6 +18,10 @@ sc64_z7_unit_has_weapon(int type)
 }
 #endif
 
+#ifdef SC_FRONTIER_TARGET_GRID
+#include "frontier_target_query.h"
+#endif
+
 static int GBA_HOT
 nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
                     SC64_P7_SOURCE_OWNER_PARAM)
@@ -56,6 +60,18 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
 #else
     int i, best = -1, best_distance = max_distance * max_distance, d;
     (void)attacker;
+#ifdef SC_FRONTIER_TARGET_GRID
+    int indexed = -2;
+    if (target_lists_valid && frontier_target_grid_active &&
+        (unsigned)owner < 5u && max_distance > 0 && max_distance <= 128 &&
+        (unsigned)x < WORLD_W && (unsigned)y < WORLD_H) {
+        indexed = frontier_target_grid_find(x, y, owner, max_distance);
+#ifndef SC_FRONTIER_TARGET_VERIFY
+        result = indexed;
+        goto sc64_query_done;
+#endif
+    }
+#endif
     /* Only consult fog for candidates that could replace the current best. */
     if (target_lists_valid) {
         int p;
@@ -105,9 +121,12 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
             }
         }
     }
+#if defined(SC_FRONTIER_TARGET_GRID) && defined(SC_FRONTIER_TARGET_VERIFY)
+    if (indexed != -2 && indexed != best) __builtin_trap();
+#endif
     result = best;
 #endif
-#ifdef SC64_UNARMED_QUERY_SKIP
+#if defined(SC64_UNARMED_QUERY_SKIP) || (defined(SC_FRONTIER_TARGET_GRID) && !defined(SC_FRONTIER_TARGET_VERIFY))
 sc64_query_done:
 #endif
 #ifdef SC64_DIAGNOSTIC_ORDERS

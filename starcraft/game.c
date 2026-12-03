@@ -1555,6 +1555,9 @@ _Static_assert(MAX_UNITS <= 32768 && MAX_BUILDINGS <= 32768,
                "target list indices must fit in s16");
 static s16 target_unit_next[MAX_UNITS], target_building_next[MAX_BUILDINGS];
 static int target_lists_valid;
+#ifdef SC_FRONTIER_TARGET_GRID
+#include "frontier_target_grid.h"
+#endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
 /* Valid only within this orders pass; topology changes force scalar scans. */
 static int sc64_depot_owner_lists_valid;
@@ -3151,6 +3154,9 @@ find_build_slot(void)
 static int
 spawn_unit(int owner, int type, int x, int y)
 {
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_active = 0;
+#endif
 #ifdef SC64_CONTACT_MEMO_ENABLED
     SC64_CONTACT_MEMO_INVALIDATE();
 #endif
@@ -3395,6 +3401,9 @@ static inline int sc64_unit_armor_upgrade_level(const Unit *q)
 static int
 spawn_build(int owner, int type, int x, int y, int constructing)
 {
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_active = 0;
+#endif
     int i = find_build_slot();
     if (i < 0)
 	return -1;
@@ -4383,6 +4392,9 @@ move_toward(Unit * q, int tx, int ty)
 	}
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
     }
+#ifdef SC_FRONTIER_TARGET_GRID
+    if (((q->x ^ nx) | (q->y ^ ny)) >> 6) frontier_target_cross(q, nx, ny);
+#endif
     q->x = nx;
     q->y = ny;
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
@@ -9185,6 +9197,9 @@ update_orders(void)
         target_building_head[owner] = i;
     }
     target_lists_valid = 1;
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_begin();
+#endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 1;
 #endif
@@ -11268,28 +11283,7 @@ vital_strip(int left,int top,int width,int fill,u8 light,u8 dark)
         gfx_meter_row(left, top + 1, width, fill, dark, C_UI);
 }
 
-static void __attribute__((noinline))
-draw_actor_vitals(int x,int top,int width,int hp,int maxhp,
-                   int shield,int maxshield,int energy,int maxenergy)
-{
-    width-=(width-1)%3;
-    if (width<13) width=13;
-    if (maxhp<=0) return;
-    int left=x-width/2,hp_top=top+(maxshield>0?3:0),bottom=hp_top+4;
-    int percent=hp>0?(int)((u32)hp*100u/(unsigned)maxhp):0;
-    vital_rect(left,top,width,bottom-top,C_BLACK);
-    if (maxshield>0)
-        vital_strip(left,top+1,width,vital_fill(shield,maxshield,width),
-                    C_BLUE,C_BLUE_DARK);
-    vital_strip(left,hp_top+1,width,vital_fill(hp,maxhp,width),
-                percent>=66 ? C_GREEN : percent>=33 ? C_GOLD : C_RED,
-                percent>=66 ? C_GREEN_DARK : percent>=33 ? C_GOLD_DARK : C_RED_DARK);
-    if (maxenergy>0) {
-        vital_rect(left,bottom+1,width,4,C_BLACK);
-        vital_strip(left,bottom+2,width,vital_fill(energy,maxenergy,width),
-                    C_PURPLE,C_ZERG);
-    }
-}
+#include "sc64_actor_vitals_draw.h"
 
 /* A compact UI cue for carried resources. The stock unit bank has no cargo
  * attachment frames, so this deliberately stays separate from source art. */
@@ -11516,12 +11510,16 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
     int sprite_x = x - 4, sprite_y = y - 4, sprite_w = 8, sprite_h = 8;
 #endif
     if (selection_pass) {
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_HAS_SPRITES)
+        gfx_frontier_unit_ring(x, y + 2, selection_color(q->owner));
+#else
         /* The lower edge sits just below the standing sprite. Drawing the
          * body after the ring lets its opaque pixels cover the arc. */
         int rx = (sprite_w + 3) / 2, ry = (rx * 3 + 2) / 5;
         if (ry < 2) ry = 2;
         draw_selection_ellipse(x, sprite_y + sprite_h + 1 - ry, rx, ry,
                                selection_color(q->owner), SELECTION_RING, 0);
+#endif
         return;
     }
     int walk = sc64_walk_track(q);

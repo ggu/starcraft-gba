@@ -26,7 +26,7 @@ static void frontier_route_cache_invalidate(void)
     frontier_route_rows_valid = 0;
 #endif
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
-    frontier_separator_valid = 0;
+    frontier_separators[0].valid = frontier_separators[1].valid = 0;
 #endif
     if (++frontier_route_cache_generation == 0) {
         memset(frontier_route_cache, 0, sizeof(frontier_route_cache));

@@ -13,7 +13,7 @@ typedef struct {
     uint64_t left, right;
 } FrontierDetourBounds;
 
-enum { FRONTIER_DETOUR_EXCESS = 16 };
+enum { FRONTIER_DETOUR_EXCESS = 16, FRONTIER_NEAR_DETOUR_EXCESS = 4 };
 static uint64_t frontier_detour_rows[3][64];
 
 static inline uint64_t frontier_detour_row(uint64_t incoming, unsigned row,
@@ -70,8 +70,11 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
 {
     int left = goal_col, right = goal_col, top = goal_row, bottom = goal_row;
     int distance = FAST_ABS(col - goal_col) + FAST_ABS(row - goal_row);
-    /* Nearby unresolved routes rarely repay two extra sweeps. */
-    if (distance < 20) return -1;
+    /* Short corridors can force a small detour even when a full search
+     * would inspect hundreds of surrounding tiles. Bound the added work
+     * for close goals and leave the smallest queries to the scalar search. */
+    if (distance < 8) return -1;
+    int excess = distance < 20 ? FRONTIER_NEAR_DETOUR_EXCESS : FRONTIER_DETOUR_EXCESS;
     int first_distance = distance;
     if (!SC64_GRID_GET(path_walkable, goal_col + goal_row * 64)) {
         left = limit(goal_col - 1, 0, 63);
@@ -90,7 +93,7 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
     }
 
     /* No path in the selected length budget can take more away steps. */
-    const int fringe = FRONTIER_DETOUR_EXCESS / 2;
+    const int fringe = excess / 2;
     int min_col = limit((col < left ? col : left) - fringe, 0, 63);
     int max_col = limit((col > right ? col : right) + fringe, 0, 63);
     uint64_t horizon = (UINT64_MAX << min_col) & (UINT64_MAX >> (63 - max_col));
@@ -106,7 +109,7 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
         for (int layer = 0; layer < 3; ++layer)
             frontier_detour_rows[layer][y] = 0;
     unsigned active_lengths = 0;
-    for (int layer = 0; layer <= FRONTIER_DETOUR_EXCESS; ++layer) {
+    for (int layer = 0; layer <= excess; ++layer) {
         uint64_t *rows = frontier_detour_rows[layer % 3];
         /* Different terminal cells of a blocked goal can have different
          * lower bounds, including opposite parities. Add them at their
@@ -129,7 +132,7 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
         frontier_detour_close(rows, &active);
         int first = frontier_detour_first(rows, &active);
         if (first != -1) return first;
-        if (layer + 2 <= FRONTIER_DETOUR_EXCESS) {
+        if (layer + 2 <= excess) {
             frontier_detour_seed_away(rows, frontier_detour_rows[(layer + 2) % 3], &bounds,
                                      active.top, active.bottom);
             active_lengths |= 1u << (layer + 2);
