@@ -29,7 +29,35 @@ and 7,680-byte pool with 16 descriptors kept the larger-pool hit counts
 and used 13,964 bytes.
 
 The timings measure the route kernel and regularly scheduled rebuilds
-on a host. Before choosing a layout, measure target cycles for hits,
-rejected packets and cold fills across goal streams with different reuse
-and grid-change rates. The synthetic fixtures ship with the existing
-cache limits.
+on a host. The synthetic fixtures ship with the existing cache limits.
+
+## ARM7TDMI result
+
+A target probe compiled both layouts with arm-none-eabi-gcc at `-O2`.
+It used the GBA cascaded timers in mGBA 0.10.5 to sum the cycles spent
+inside each of the 384 cache lookups and their dependent route fills.
+Grid rebuild, hit bookkeeping and result verification took place outside
+the timed sections. After every lookup it independently ran the uncached
+linear flood on the same grid and compared all 6,144 packed direction
+bytes and the reachable-cell count. All 3,072 comparisons matched.
+
+| Layout | Eight descriptors | Twelve descriptors | Cycle reduction |
+| --- | ---: | ---: | ---: |
+| Open | 407,412,796 | 366,644,848 | 10.01% |
+| Corridors | 371,368,728 | 334,075,572 | 10.04% |
+| Moving gates | 389,045,515 | 362,993,688 | 6.70% |
+| Winding lane | 59,428,864 | 59,428,864 | 0.00% |
+
+Both probes allocated 7,756 bytes to the cache and had the same EWRAM
+end address. The comparison measures a synthetic kernel workload.
+A second probe alternated four destination alignments and added an
+all-distinct goal stream and a grid rebuilt every four requests. All
+4,608 additional route comparisons matched. In the two new layouts,
+the capacity change tied cycle for cycle. In the original layouts the
+unaligned probe saved 6.93–10.22% on three and tied on the winding
+lane. A mixed workload through the gameplay dispatcher would establish
+how much this change saves in real play.
+
+The local qualification archives `wide-route-synthetic-arm-holdout.tar.gz`
+and `wide-route-synthetic-arm.tar.gz`
+record the probe source, build and observer commands, hashes and results.
