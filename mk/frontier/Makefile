@@ -63,8 +63,10 @@ test: test-frontier-route-cache
 
 # Frontier minimap center-sample and framebuffer differential oracle.
 .PHONY: test-frontier-minimap
-build/test-frontier-minimap: tests/frontier_minimap.c starcraft/frontier_minimap.h build/gba-minimap-test.o common/gba.h Makefile | build
-	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -DGBA_HOST -DGBA_SCENE_CLIP -Icommon -Istarcraft $< build/gba-minimap-test.o -o $@
+build/gba-frontier-minimap-test.o: common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -DGBA_HOST -DGBA_SCENE_CLIP -DSC_FRONTIER_FACTION=0 -Wno-unused-variable -Icommon -c $< -o $@
+build/test-frontier-minimap: tests/frontier_minimap.c starcraft/frontier_minimap.h build/gba-frontier-minimap-test.o Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -DGBA_HOST -DGBA_SCENE_CLIP -DSC_FRONTIER_FACTION=0 -Icommon -Istarcraft $< build/gba-frontier-minimap-test.o -o $@
 test-frontier-minimap: build/test-frontier-minimap
 	./build/test-frontier-minimap
 test: test-frontier-minimap

@@ -110,11 +110,26 @@ frontier_draw_hud_commands(void)
     }
     int key[FRONTIER_COMMAND_KEY_WORDS] = {0};
     frontier_command_key(key);
+    int copied = 0;
     if (frontier_command_pages[other].valid &&
-        frontier_command_pages[other].generation == gfx_clear_generation(other) &&
-        memcmp(key, frontier_command_pages[other].key, sizeof(key)) == 0) {
-        gfx_copy_band_from_front(120, 40);
-    } else draw_hud_commands();
+        frontier_command_pages[other].generation == gfx_clear_generation(other)) {
+        const int *previous = frontier_command_pages[other].key;
+        if (memcmp(key, previous, sizeof(key)) == 0) {
+            gfx_copy_band_from_front(120, 40);
+            frontier_panel_reused = frontier_panel_clean[other];
+            copied = 1;
+        } else if (key[1] == 6 && key[4] > 1 &&
+                   memcmp(key, previous, 9 * sizeof(*key)) == 0 &&
+                   memcmp(key + 11, previous + 11, 7 * sizeof(*key)) == 0) {
+            /* A multi-unit panel prints only the bar for its summed HP.
+             * The text, icons and hint are all governed by the other keys. */
+            gfx_copy_band_from_front(120, 40);
+            frontier_panel_reused = frontier_panel_clean[other];
+            gfx_bar(50, 127, 60, 3, key[9], key[10], C_GREEN, C_RED_DARK);
+            copied = 1;
+        }
+    }
+    if (!copied) draw_hud_commands();
     memcpy(frontier_command_pages[page].key, key, sizeof(key));
     frontier_command_pages[page].generation = gfx_clear_generation(page);
     frontier_command_pages[page].valid = 1;

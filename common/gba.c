@@ -622,6 +622,36 @@ void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
   if(col<right)*d=(*d&0xff00)|s[col];
  }
 }
+#ifdef SC_FRONTIER_FACTION
+/* Fixed 24x24 minimap at an odd x origin. Preserve the two neighboring
+ * pixels and transfer the six interior words without an inner loop. */
+HOT void gfx_frontier_minimap_blit(const u32 *in)
+{
+#ifdef GBA_SCENE_CLIP
+    if (gfx_clip_top > 129 || gfx_clip_bottom < 153) {
+        gfx_blit_opaque(197, 129, 24, 24, (const u8 *)in);
+        return;
+    }
+#endif
+    GFX_TILE_TOUCH(197,129,221,153);
+    typedef u32 __attribute__((may_alias)) word;
+    volatile word *out = (volatile word *)(pixels + 129 * 120 + 98);
+    for (int row = 0; row < 24; ++row) {
+        u32 a = in[0], b = in[1], c = in[2], d = in[3], e = in[4], f = in[5];
+        out[0] = (out[0] & 255u) | (a << 8);
+        out[1] = (a >> 24) | (b << 8);
+        out[2] = (b >> 24) | (c << 8);
+        out[3] = (c >> 24) | (d << 8);
+        out[4] = (d >> 24) | (e << 8);
+        out[5] = (e >> 24) | (f << 8);
+        volatile u16 *tail = (volatile u16 *)(out + 6);
+        *tail = (*tail & 0xff00u) | (u16)(f >> 24);
+        out += 60;
+        in += 6;
+    }
+}
+#endif
+
 /* Opaque clipped 240-pixel window from aligned, padded source rows. Areas
    outside the source keep the framebuffer's current background. The shifted
    word path preserves every camera pixel without unaligned ARM7 loads. */

@@ -25,7 +25,7 @@ static int body_check(void)
                         for (int px=0; px<240; ++px) expected[row*240+px]=gfx_test_pixel(px,row);
                     gfx_begin(C_PURPLE);
                     if (i & 1u) gfx_set_clip_y(12, 120);
-                    gfx_blit_sprite_words(x-5,y-5,frontier_bodies[group][hostile]);
+                    frontier_draw_body(group,x,y,hostile);
                     for (int row=0; row<160; ++row)
                         for (int px=0; px<240; ++px)
                             if (expected[row*240+px]!=gfx_test_pixel(px,row)) return 0;
