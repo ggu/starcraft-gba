@@ -19,18 +19,21 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
-- **Frontier near-capacity pacing.** A controller tape holds 90–95 of
-  96 unit slots for 600 consecutive battle frames. Release `e105f807`
-  has 142 three-VBlank updates on each faction cartridge. Finer target
-  bins and faster HUD and actor drawing brought this to 54 in mGBA.
-  Packed visibility, sprite rows and muzzle effects now bring this to 11
-  on each faction cartridge. Two of the longest updates make six
-  repeated fallback target searches after the human command center
-  falls. A planning-pulse cache trial saved about 29,500 cycles on those
-  two updates, and both still missed the presentation deadline. Profile
-  the remaining draw and update work at those boundaries and measure
-  the same battle on a physical GBA SP.
-  [Paired battle measurements](audits/2026-12-04-frontier-battle-pacing.md)
+- **Frontier full-pool skirmish pacing.** Stone Gardens Free-for-All
+  holds 88–96 live units through 600 game frames and fills the 96-slot
+  pool for 57 frames. Reusing collision and target lookups, sharing CPU
+  planning scans, and drawing fewer HUD pixels cut late updates from
+  44 to five on each faction cartridge. Profile the five remaining
+  misses, starting at tick 24,356, and measure the same battle on a
+  physical GBA SP.
+  [Paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
+
+- **Frontier near-capacity team pacing.** On Stone Gardens, the same
+  90–95-unit battle went from 142 to 54 to 11 three-VBlank updates in
+  earlier releases. All 600 updates now present within two VBlanks in
+  mGBA on each faction cartridge and after reloading the dense Bulwark
+  save. Maintain the team and free-for-all windows in the replay matrix.
+  [Earlier paired battle measurements](audits/2026-12-04-frontier-battle-pacing.md)
 
 - **Frontier dense Transit Yard coverage.** A second controller tape holds
   87–88 units through 600 game frames on Transit Yard. Foundry plays

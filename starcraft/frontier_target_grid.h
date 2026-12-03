@@ -18,6 +18,14 @@ static u32 frontier_target_rows[FRONTIER_TARGET_BINS][FRONTIER_TARGET_WORDS];
 static u32 frontier_target_owners[5][FRONTIER_TARGET_WORDS];
 static u32 frontier_target_hostile[5][FRONTIER_TARGET_WORDS];
 static int frontier_target_grid_active;
+static u16 frontier_target_keys[MAX_UNITS + MAX_BUILDINGS];
+
+static inline u16
+frontier_target_key(int owner, unsigned x, unsigned y)
+{
+    return (u16)(0x8000u | ((unsigned)owner << 10) | (y & 0x3e0u) | (x >> 5));
+}
+
 
 enum { FRONTIER_TARGET_RECTS = 32 };
 /* Cache only coarse membership. A new snapshot or a sector crossing
@@ -59,6 +67,7 @@ frontier_target_cross(const Unit *q, int nx, int ny)
     if (!(frontier_target_owners[q->owner][word] & bit)) return;
     int ox = q->x >> 5, oy = q->y >> 5;
     frontier_target_invalidate_rects();
+    frontier_target_keys[slot] = frontier_target_key(q->owner, (unsigned)nx, (unsigned)ny);
     frontier_target_cols[ox][word] &= ~bit;
     frontier_target_rows[oy][word] &= ~bit;
     frontier_target_cols[nx >> 5][word] |= bit;

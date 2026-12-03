@@ -13,11 +13,7 @@ static void frontier_minimap_panel_note(int x, int y)
 
 static void frontier_minimap_panel_draw(void)
 {
-    /* Standalone Skirmish still uses a partially transparent scalar
-     * terrain overlay, so it always needs the original panel reset. */
-#ifdef SC_FRONTIER_FACTION
     if (!frontier_panel_reused)
-#endif
     {
         gfx_rect(181, 124, 56, 34, C_BLACK);
         gfx_frame(181, 124, 56, 34, C_EDGE);

@@ -18,6 +18,14 @@ frontier_draw_hud_resources(void)
     u8 other = (u8)(page ^ 1);
     int used = supply_used / 2;
     int cap = sc64_supply_limit(supply_cap) / 2;
+    if (screen == SCREEN_PLAY && frontier_top_hud_pages[page].valid &&
+        frontier_top_hud_pages[page].generation == gfx_clear_generation(page) &&
+        frontier_top_hud_pages[page].minerals == minerals &&
+        frontier_top_hud_pages[page].gas == gas &&
+        frontier_top_hud_pages[page].used == used &&
+        frontier_top_hud_pages[page].limit == cap) {
+        return;
+    }
     if (screen == SCREEN_PLAY && frontier_top_hud_pages[other].valid &&
         frontier_top_hud_pages[other].generation == gfx_clear_generation(other) &&
         frontier_top_hud_pages[other].minerals == minerals &&

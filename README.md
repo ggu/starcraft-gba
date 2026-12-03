@@ -69,6 +69,8 @@ for a complete command and the recorded matches.
 Near-capacity replays on [Stone Gardens](docs/audits/2026-12-03-frontier-near-capacity.md)
 and [Transit Yard](docs/audits/2026-12-04-frontier-transit-yard-battle.md)
 report unit counts, draw and update costs, and VBlank intervals on each cartridge.
+The [Stone Gardens free-for-all](docs/audits/2026-12-04-frontier-stone-gardens-ffa.md)
+reaches all 96 unit slots against three independent Foundry CPUs.
 
 ## Optional StarCraft 64 profiles
 

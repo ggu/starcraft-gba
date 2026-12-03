@@ -11768,9 +11768,16 @@ static void sc64_hud_bottom_band_invalidate(void);
 #include "frontier_minimap_panel.h"
 #endif
 
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_IMPORTED_MISSION)
+#include "frontier_minimap.h"
+#endif
+
 static void
 sc64_minimap_dot(int x, int y, u8 color)
 {
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_minimap_raster_dot(x, y, color)) return;
+#endif
     gfx_pixel(x, y, color);
 #ifdef SC_FRONTIER_COMMAND_REUSE
     frontier_minimap_panel_note(x, y);
@@ -11782,10 +11789,6 @@ sc64_minimap_dot(int x, int y, u8 color)
         sc64_hud_bottom_band_invalidate();
 #endif
 }
-
-#if defined(SC_FRONTIER_FACTION) && !defined(SC64_IMPORTED_MISSION)
-#include "frontier_minimap.h"
-#endif
 
 static void
 draw_minimap(void)
@@ -11826,23 +11829,8 @@ draw_minimap(void)
     sc64_minimap_draw_terrain(map_x, map_y,
                               sc64_minimap_visible, sc64_minimap_explored);
 #endif
-#elif defined(SC_FRONTIER_FACTION)
-    frontier_minimap_draw_terrain(map_x, map_y);
 #elif defined(SC_ORIGINAL_SKIRMISH)
-    /* Column samples are independent of the row; compute each only once. */
-    int sample_col[map_size];
-    for (int col = 0; col < map_size; col++)
-        sample_col[col] = (2 * col + 1) * MAP_COLS / (2 * map_size);
-    for (int row = 0; row < map_size; row++) {
-        int grid_row = (2 * row + 1) * MAP_ROWS / (2 * map_size);
-        for (int col = 0; col < map_size; col++) {
-            int cell = grid_row * MAP_COLS + sample_col[col];
-            if (SC64_GRID_GET(visible, cell))
-                gfx_pixel(map_x + col, map_y + row, C_GRASS);
-            else if (SC64_GRID_GET(explored, cell))
-                gfx_pixel(map_x + col, map_y + row, C_FOG);
-        }
-    }
+    frontier_minimap_gather();
 #else
     /* Neighboring tiles of the same shade can be painted together.
      * Unexplored tiles leave the panel's background and frame intact. */
@@ -11958,6 +11946,9 @@ draw_minimap(void)
 	}
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
 	{
+#ifdef SC_ORIGINAL_SKIRMISH
+            frontier_minimap_transfer(map_x, map_y);
+#endif
 	    int vx = map_x +
 #ifdef SC64_RACES
         sc64_minimap_pixel(camx,MAP_COLS)

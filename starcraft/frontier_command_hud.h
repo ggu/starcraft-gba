@@ -111,7 +111,21 @@ frontier_draw_hud_commands(void)
     int key[FRONTIER_COMMAND_KEY_WORDS] = {0};
     frontier_command_key(key);
     int copied = 0;
-    if (frontier_command_pages[other].valid &&
+    if (frontier_command_pages[page].valid &&
+        frontier_command_pages[page].generation == gfx_clear_generation(page)) {
+        const int *previous = frontier_command_pages[page].key;
+        if (memcmp(key, previous, sizeof(key)) == 0) {
+            frontier_panel_reused = frontier_panel_clean[page];
+            copied = 1;
+        } else if (key[1] == 6 && key[4] > 1 &&
+                   memcmp(key, previous, 9 * sizeof(*key)) == 0 &&
+                   memcmp(key + 11, previous + 11, 7 * sizeof(*key)) == 0) {
+            frontier_panel_reused = frontier_panel_clean[page];
+            gfx_bar(50, 127, 60, 3, key[9], key[10], C_GREEN, C_RED_DARK);
+            copied = 1;
+        }
+    }
+    if (!copied && frontier_command_pages[other].valid &&
         frontier_command_pages[other].generation == gfx_clear_generation(other)) {
         const int *previous = frontier_command_pages[other].key;
         if (memcmp(key, previous, sizeof(key)) == 0) {
