@@ -20,12 +20,22 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 - **Frontier campaign progression.** The three faction cartridges each have
-  a mobilization and a raid with their own force composition. Campaign wins
-  unlock the next mission and persist across a cold boot. The checkpoint
-  journal keeps both copies of the skirmish save intact. Add longer original
-  objectives that exercise defense and base construction under pressure.
-  Qualify extended play and the pause controls on a physical GBA SP.
-  [Campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+  a mobilization, a raid and a relay defense with their own forces. In the
+  defense mission, build a Supply Depot on the marker and hold it against
+  two waves. Wins unlock the next mission and persist across a cold boot.
+  The progress journal keeps both skirmish saves intact. Add missions that
+  make the player split a force between objectives or establish a second
+  base, and qualify extended play on a physical GBA SP.
+  [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
+  [Earlier campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+
+- **Native formation orders and saves.** Fresh Wasteland runs assign the
+  same five destination offsets for Move and Attack Move. Two ordinary
+  FlashRAM reloads restore the pending Attack Move, positions and HP and
+  clear selection. Four target-word pairs initially floor to four-pixel
+  boundaries. Use intent and endpoint checks as well as trajectory when
+  comparing a GBA resume against native behavior.
+  [Native Attack Move and cold reload](audits/2026-12-04-native-wasteland-attack-resume.md)
 
 - **Frontier full-pool skirmish pacing.** Stone Gardens Free-for-All
   holds 88–96 live units through 600 game frames and fills the 96-slot
@@ -178,9 +188,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   A synthetic ARM replay matched all 256 checked decodes. Cache hits
   decoded in about 108,000 cycles, 8.5 to 10.1 times faster than the
   corresponding full floods. Encoding took 171,000 to 1,625,000 cycles
-  per field. Test hit rate, admission cost and a bounded packet pool on
-  a recoverable campaign or skirmish tape. The moving-gate synthetic
-  layout required much more memory.
+  per field. The recovered 4,901-input Z7 replay validates path outputs
+  and exposes a tail regression in the first adaptive memo trial. Its
+  average advancing rate rises from 9.63 to 9.95/s, while its busiest
+  update takes 8.1% longer and one sample presents a different bitmap
+  page. Two narrower trials together cut the worst interval by 5.12%
+  with matching route fields and cross-loads. Check a second wide workload
+  and prioritize the 1.39 million non-flood order cycles at the peak.
+  [Recovered route benchmark](audits/2026-12-04-dense-wide-cache-replay.md)
 
 - **Crowded Z7 movement.** Copying aligned route fields four words per loop
   saves 1.39% across the 4,901-input battle on top of the wide-field cache.

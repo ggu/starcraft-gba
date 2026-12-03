@@ -372,13 +372,49 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && frontier_campaign_completed == 2 &&
           owner_command_center(ENEMY) >= 0, "raid finishes at the forward post");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == 1, "final result returns to missions");
-    press(KEY_UP);
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_RELAY_MISSION,
+          "raid victory deploys the relay mission");
+    check(spawn_build(SIDE, B_DEPOT, FRONTIER_RELAY_X + 40, FRONTIER_RELAY_Y, 0) >= 0,
+          "stage a depot outside the relay site");
+    int relay = spawn_build(SIDE, B_DEPOT, FRONTIER_RELAY_X, FRONTIER_RELAY_Y, 1);
+    check(relay >= 0, "stage an incomplete relay depot");
+    press(0);
+    check(!frontier_relay_started, "only a completed depot on the marker starts the hold");
+    frame = FRONTIER_RELAY_BUILD_LIMIT;
+    press(0);
+    check(screen == SCREEN_RESULT && lost && frontier_campaign_completed == 2,
+          "a missed build deadline reports defeat without awarding progress");
+
+    press(KEY_A);
+    relay = spawn_build(SIDE, B_DEPOT, FRONTIER_RELAY_X, FRONTIER_RELAY_Y, 0);
+    game_update(0, 0);
+    check(relay >= 0 && frontier_relay_depot == relay && frontier_relay_started == frame,
+          "a completed depot starts the hold");
+    destroy_building(relay, ENEMY);
+    frame = frontier_relay_started + FRONTIER_RELAY_HOLD_TICKS - 1;
+    press(0);
+    check(screen == SCREEN_RESULT && lost && frontier_campaign_completed == 2,
+          "relay loss wins precedence over the last hold tick");
+
+    press(KEY_A);
+    check(spawn_build(SIDE, B_DEPOT, FRONTIER_RELAY_X, FRONTIER_RELAY_Y, 0) >= 0,
+          "stage a new relay after retry");
+    press(0);
+    frame = frontier_relay_started + FRONTIER_RELAY_HOLD_TICKS - 2;
+    game_update(0, 0);
+    check(!won, "the hold requires the last live update");
+    press(0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 3,
+          "holding the relay records the third win");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_RELAY_MISSION,
+          "final result returns to missions");
+    press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 2, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 3, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&
