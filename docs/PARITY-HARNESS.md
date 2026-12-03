@@ -350,10 +350,14 @@ tape writes guest memory (`poke`) is labelled `n64-staged`.
 ## Tech-tree labs
 
 `tech-*` scenarios (phase 2 of the [coverage map](audits/2026-11-27-parity-coverage-map.md);
-results in [`audits/2026-11-27-parity-tech-labs.md`](audits/2026-11-27-parity-tech-labs.md))
+results in [`audits/2026-11-27-parity-tech-labs.md`](audits/2026-11-27-parity-tech-labs.md)
+and [`audits/2026-11-29-parity-tech-zerg.md`](audits/2026-11-29-parity-tech-zerg.md))
 measure what the human's own production costs and takes. The tape edits the human bank
 (10,000 minerals and gas) and zeroes the computer's bank every 200 steps, so the computer
-never builds or attacks; both are guest edits, so the golden is `n64-staged`. Measurement
+never attacks. In `tech-terran` it still made a Drone, a Spawning Pool and four Zerglings
+between edits; `tech-zerg` also empties every mineral field outside the human's own mineral
+line at the start, so its computer never earns again. All are guest edits, so the golden is
+`n64-staged`. Measurement
 is in `tools/sc64_parity_tech.py`, the same rules for both engines:
 
 | Check | N64 | GBA | Band |
@@ -363,10 +367,30 @@ is in `tools/sc64_parity_tech.py`, the same rules for both engines:
 | `tech.cost` | the minerals debited, corrected for minerals gathered in the tick, for the command a tape mark names (`supply_depot2`: the product's name in lower case with underscores, digits allowed after it): a building or add-on at its first birth after the mark (the worker pays on arrival), a unit at the first debit within 12 frames after it. A debit another mark could also claim counts for neither | the debit within one step of the step the command was taken (a worker's building: the step its foundation was seen), corrected by the runner's gather log (required); a debit another command's window holds counts for neither | exact |
 | `tech.gas_cost` | the same for gas (report only: the gas bank is a candidate field) | | exact |
 
+Zerg products (`tech-zerg`) follow the same checks with three more rules, again the same on
+both engines:
+
+- **Larva products.** A unit is timed from its Egg: on the N64 from the tick a row turns into
+  an Egg (type 36) to the tick that row turns into a unit a Larva makes; on the GBA from the
+  step the Egg unit is born to the step its type changes. A pair's second Zergling or Scourge
+  is a new row and never a product of its own. The rules read types and the status bit only;
+  the queue stays a candidate field.
+- **Unit morphs.** A Guardian or Devourer is timed from its Cocoon (59), a Lurker from its
+  Lurker Egg (97), by the same rule (a cancelled one returns to its unit and is no product);
+  the GBA runner issues them as unit morphs.
+- **Building morphs.** A Lair, Hive, Greater Spire, Sunken Colony or Spore Colony is born in
+  place: on the N64 when a finished building's status bit clears, on the GBA when a standing
+  building's under-construction flag sets again. Each ends when it is finished as another
+  type (a cancelled morph finishes as the same building and is no product).
+
 The GBA run issues each product at the source frame the N64 paid for it: a building at
 the halved site of the N64 building, with any human worker; a unit or add-on at the human
 building nearest the halved N64 producer (an add-on's producer is the building at the
-add-on's centre less (96, 16)). A command waits until the engine takes it, because a
+add-on's centre less (96, 16)); a Larva product at the Hatchery, Lair or Hive nearest its
+Egg; a building morph at the building's own site; a unit morph at the unit's own site. A
+Drone is consumed by the building it starts, so its build counts as taken when it dies
+with its order on a live building of the command's type. The engine has no unit morph, so
+those commands read `absent`. A command waits until the engine takes it, because a
 prerequisite can finish later here (a worker's building counts as taken when that worker
 commits its foundation, and is given again if it is cancelled on arrival); a cartridge id
 with no engine identity or production
@@ -395,7 +419,7 @@ so both stay in the private fixture home; the compiler and its tests
 | --- | --- |
 | `start` | `{"load": NAME.state, "step": N}`, `{"boot": "t1"}`, `{"boot": {"lobby": "blood-bath", "human": R, "computer": R}}` or `{"boot": {"episode": R, "mission": N}}` (the progress-byte guest edit; staged) |
 | `select`, `cursor` | Cursor onto a world point (panning with Z first when needed); `select` then presses A and checks the selection list (below) |
-| `box` | A held while the cursor drags to the second corner |
+| `box` | A held while the cursor drags to the second corner; `"replace": true` (with both `row` and `count`) lets it replace a standing selection |
 | `order` | `move` (C-Right), `attack` (B), `hold` (C-Left), `stop` (C-Down) at the point under the cursor; `"mark": NAME` puts `# mark NAME` right before the issuing press |
 | `build` | A production grid (`wheel` button, then `cell` `c`, `n`, `ne`, … one stick push per cell from the centre, A), the cursor onto the site, A; the worker's order (`worker`, a row) must read PlaceBuilding (30). With no `cell` the wheel button itself starts the placement (a Terran add-on); `confirm` names other evidence (a field, `cmp`, value) |
 | `train` | A producer's grid (`wheel`, default C-Right) and `cell`, A; the queue slot (`slot`: the circular queue's units so far mod 5) must be free before and hold exactly `unit` (the cartridge id) after; B closes the grid |
@@ -407,7 +431,12 @@ so both stay in the private fixture home; the compiler and its tests
 address + 312 × index), and then requires the selection list to hold
 exactly that row; `box` needs `"count"` (exactly that many units selected)
 or `"row"` (the first one), and nothing selected before the drag, so a
-failed drag never leaves a stale group that passes. Scenarios written before this rule set
+failed drag never leaves a stale group that passes. The cartridge has no
+way to clear a selection (B attacks with units selected, and A on open
+ground keeps it), so a box with `"replace": true` may be drawn over one:
+it needs both `row` and `count`, and the expected row must be in no
+slot of the standing selection, so a failed drag (which leaves that
+selection, or what is left of it) still fails the row check. Scenarios written before this rule set
 `"legacy_selection": true`, which keeps their recorded tapes unchanged and
 only checks that something is selected. A `sc64-tape-scenario/1` file
 with a `select` lacking `row`, or a `box` lacking `row` and `count`,

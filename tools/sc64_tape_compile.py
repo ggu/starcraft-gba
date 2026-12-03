@@ -68,6 +68,7 @@ FORMAT = 'sc64-tape-scenario/1'
 CURSOR_X, CURSOR_Y = 0x800AFDCC, 0x800AFDCE
 CAMERA_X, CAMERA_Y = 0x800A2EE8, 0x800A2EEC
 SELECTION = 0x800C0C00
+SELECTION_SLOTS = 12   # u32 unit rows; the box count check reaches slot 12 (count < 12)
 PAUSE = 0x800F0C20
 SEED = 0x800EFF20
 
@@ -588,7 +589,23 @@ def compile_step(tape, step):
         # first corner's side of the far one, so each drag leg runs the intended way.
         if a == b or any(0 < abs(e - s0) <= 2 * REACH for s0, e in zip(a, b)):
             raise ScenarioError(f'a box needs two corners, each moving side longer than {2 * REACH} px')
-        if not tape.legacy_selection:
+        replace = step.get('replace', False)
+        if not isinstance(replace, bool):
+            raise ScenarioError('replace must be true or false')
+        if replace:
+            # The cartridge has no way to clear a selection (B attacks with a unit selected; A on
+            # open ground keeps it). A drag may replace one when the result is checked by both
+            # row and count, and the expected row is in no slot of the standing selection: a
+            # failed drag leaves that selection (or what is left of it), which then fails the
+            # row check. Each check takes a step, and a dead unit's entry compacts toward slot
+            # 0, so the slots are checked from the last down: an entry can only move into a
+            # slot still to be checked.
+            if 'row' not in step or 'count' not in step:
+                raise ScenarioError('a box with "replace" needs both "row" and "count"')
+            expected = field_of(f'{step["row"]}:4')[0]
+            for slot in reversed(range(SELECTION_SLOTS)):
+                tape.until(SELECTION + 4 * slot, 4, 'ne', expected, 1)
+        elif not tape.legacy_selection:
             # Nothing selected before the drag: a failed drag then leaves an empty selection,
             # never a stale group of the expected size that the checks below would accept.
             tape.until(SELECTION, 4, 'eq', 0, 1)

@@ -23,7 +23,7 @@ only on screen.
 | Evidence | A worker's order byte (`+0x4D`) reads 30 (PlaceBuilding) one tick after the placing A. The building's row is born when the worker arrives, and the bank is debited then, not at the command. The production queue is five u16 slots at `+0x94` (228 empty) with a head index byte at `+0xA0`, so a new unit goes into slot (units queued so far) mod 5. A unit's row is born when its production starts, and status bit 31 sets at completion |
 | Gas workers | After building a Refinery the SCV starts harvesting gas (order 84) and never idles |
 | Own targets | B over one of the player's own buildings gives an attack-move (order 14) and no damage: the cartridge has no attack on own units, so the arsenal labs need enemy targets |
-| Bank edits | A guest write to the human bank (10,000 minerals and gas) holds. Writing 0 to the computer's bank every 200 steps keeps it from building or attacking for the whole run |
+| Bank edits | A guest write to the human bank (10,000 minerals and gas) holds. Writing 0 to the computer's bank every 200 steps keeps it from attacking for the whole run. It does not stop all building: in `tech-terran` the computer still made a Drone, a Spawning Pool and four Zerglings between edits ([`tech-zerg`](2026-11-29-parity-tech-zerg.md#stopping-the-computer) empties its mineral fields as well) |
 
 `tools/sc64_tape_compile.py` turns these into closed-loop ops (`build`, `train`, and `wait`
 with repeated `pokes`; [`PARITY-HARNESS.md`](../PARITY-HARNESS.md#tape-compiler)). Every press

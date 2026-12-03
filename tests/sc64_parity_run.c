@@ -809,7 +809,10 @@ static int pr_launch_match(void)
  *   kind 0  set the human bank to x minerals, y gas (the N64 tape's guest edit)
  *   kind 1  build raw at the halved site x,y with any live human worker
  *   kind 2  train raw at the human building nearest x,y
- *   kind 3  add-on raw at the human building nearest x,y
+ *   kind 3  add-on or in-place building morph (Lair, Hive, Greater Spire,
+ *           Sunken and Spore Colony) raw at the human building nearest x,y
+ *   kind 4  unit morph raw (Guardian, Devourer, Lurker) of the human unit
+ *           nearest x,y: the engine has no unit morph, so it reads absent
  * A command waits until the engine accepts it (prerequisites can finish later
  * here than on the N64), up to PR_TECH_PATIENCE steps; a cartridge id with no
  * engine identity, or with no production path, is reported absent and never
@@ -829,6 +832,7 @@ static struct {
     unsigned long step[PR_TECH_CAP], issued[PR_TECH_CAP];
     int kind[PR_TECH_CAP], raw[PR_TECH_CAP], x[PR_TECH_CAP], y[PR_TECH_CAP], state[PR_TECH_CAP], slot[PR_TECH_CAP];
     int tx[PR_TECH_CAP], ty[PR_TECH_CAP];   /* a travelling build's site as the engine stored it */
+    int found[PR_TECH_CAP];                 /* a consumed Drone's foundation (building slot), or -1 */
 } tech;
 static unsigned long pr_tech_last_step;
 static unsigned long pr_starve_from, pr_starve_to;
@@ -839,11 +843,11 @@ static int pr_parse_tcmd(const char *text)
     int kind, raw, x, y;
     char tail;
     if (tech.n >= PR_TECH_CAP || sscanf(text, "%ld,%d,%d,%d,%d%c", &step, &kind, &raw, &x, &y, &tail) != 5 ||
-        kind < 0 || kind > 3 || raw < 0 || raw > 65535 || step < 2 || step > 100000000L ||
+        kind < 0 || kind > 4 || raw < 0 || raw > 65535 || step < 2 || step > 100000000L ||
         (kind && (x < 0 || x > 4095 || y < 0 || y > 4095)) || (!kind && (x < 0 || x > 65535 || y < 0 || y > 65535)))
         return 0;
     tech.step[tech.n] = step; tech.kind[tech.n] = kind; tech.raw[tech.n] = raw;
-    tech.x[tech.n] = x; tech.y[tech.n] = y; tech.slot[tech.n] = -1; ++tech.n;
+    tech.x[tech.n] = x; tech.y[tech.n] = y; tech.slot[tech.n] = -1; tech.found[tech.n] = -1; ++tech.n;
     return 1;
 }
 
@@ -851,10 +855,35 @@ static int pr_parse_tcmd(const char *text)
 /* A travelling build is placed when its own worker commits a foundation of its
  * type (the worker's order turns to BUILD on that building): 1 placed, 0 still
  * travelling, -1 cancelled (the worker gave the build up or died). */
+/* A Zerg Drone is consumed by the building it starts (race_builder_arrived), and
+ * its slot can be reused in the same update, so its foundation is found by
+ * owner, type and site instead: an unfinished human building of the command's
+ * type at exactly the site the engine stored (race_start_build places the
+ * foundation there; only an Extractor's site moves, to its geyser, before it is
+ * stored) that no other command has claimed. */
+static int pr_tech_site_foundation(int k)
+{
+    int type = sc64_race_building_from_raw(tech.raw[k]);
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        int claimed = 0;
+        if (!b[i].alive || b[i].owner != SIDE || b[i].type != type || !b[i].under_construction ||
+            b[i].x != tech.tx[k] || b[i].y != tech.ty[k]) continue;
+        for (int j = 0; j < tech.n; ++j) claimed |= j != k && tech.found[j] == i;
+        if (!claimed) return i;
+    }
+    return -1;
+}
+
 static int pr_tech_placed(int k)
 {
     int w = tech.slot[k], type = sc64_race_building_from_raw(tech.raw[k]), t;
-    if (w < 0 || w >= MAX_UNITS || !u[w].alive) return -1;
+    if (w < 0 || w >= MAX_UNITS) return -1;
+    if (race_owner_identity(SIDE) == R_ZERG &&
+        (!u[w].alive || (u[w].order != ORDER_BUILD_PENDING && u[w].order != ORDER_BUILD))) {
+        tech.found[k] = pr_tech_site_foundation(k);
+        return tech.found[k] >= 0 ? 1 : -1;
+    }
+    if (!u[w].alive) return -1;
     /* Still this command's own pending build (the worker may since have taken another). */
     if (u[w].order == ORDER_BUILD_PENDING)
         return u[w].target == type && u[w].tx == tech.tx[k] && u[w].ty == tech.ty[k] ? 0 : -1;
@@ -864,13 +893,17 @@ static int pr_tech_placed(int k)
     return -1;
 }
 
-static int pr_tech_building_near(int x, int y)
+/* The human building nearest x,y. which: 0 finished ones only; 1 also a Hatchery
+ * morphing into a Lair or Hive, which still makes Larva products (as
+ * race_site_creep counts it); 2 any live one, finished or not. */
+static int pr_tech_building_near(int x, int y, int which)
 {
     int best = -1;
     long best_d = 0;
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
         long dx, dy, d;
-        if (!b[i].alive || b[i].owner != SIDE || !building_complete(i)) continue;
+        int hall = which == 1 && race_mode && (b[i].type == B_LAIR || b[i].type == B_HIVE);
+        if (!b[i].alive || b[i].owner != SIDE || (!building_complete(i) && !hall && which != 2)) continue;
         dx = b[i].x - x; dy = b[i].y - y; d = dx * dx + dy * dy;
         if (best < 0 || d < best_d) { best = i; best_d = d; }
     }
@@ -901,18 +934,31 @@ static int pr_tech_try(int k)
     case 2: {
         int type = sc64_race_unit_from_raw(raw);
         if (type < 0) { tech.state[k] = PR_TECH_ABSENT; return 0; }
-        producer = pr_tech_building_near(tech.x[k], tech.y[k]);
+        producer = pr_tech_building_near(tech.x[k], tech.y[k], 1);
         if (producer < 0 || !race_queue_unit(SIDE, producer, type)) return 0;
         tech.slot[k] = producer;
         return 1;
     }
+    case 4:
+        /* The catalog lists Guardian, Devourer and Lurker as unit morphs, but the
+           engine has no entry point that starts one: no production path. */
+        tech.state[k] = PR_TECH_ABSENT;
+        return 0;
     default: {
         const Sc64SkirmishRecord *r = race_skirmish_build_record(SIDE, raw);
-        if (!r || r->kind != SC64_SK_ADDON || sc64_race_building_from_raw(raw) < 0) {
+        if (!r || (r->kind != SC64_SK_ADDON && r->kind != SC64_SK_BUILDING_MORPH) ||
+            sc64_race_building_from_raw(raw) < 0) {
             tech.state[k] = PR_TECH_ABSENT;
             return 0;
         }
-        producer = pr_tech_building_near(tech.x[k], tech.y[k]);
+        /* A morph changes the building at the command's own site: that one, finished
+           or not (race_skirmish_start_record refuses it until it is ready, and the
+           command is retried), never a neighbour. The replay places buildings at the
+           halved N64 sites, so the parent stands within 8 px of the command (no two
+           buildings stand that close); an empty site waits for its parent. */
+        producer = pr_tech_building_near(tech.x[k], tech.y[k], r->kind == SC64_SK_BUILDING_MORPH ? 2 : 0);
+        if (producer >= 0 && r->kind == SC64_SK_BUILDING_MORPH &&
+            (abs(b[producer].x - tech.x[k]) > 8 || abs(b[producer].y - tech.y[k]) > 8)) producer = -1;
         if (producer < 0 || !race_skirmish_start_record(SIDE, producer, r)) return 0;
         tech.slot[k] = producer;
         return 1;
