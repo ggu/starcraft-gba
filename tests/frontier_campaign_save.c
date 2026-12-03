@@ -93,13 +93,12 @@ int main(void)
     frontier_campaign_progress_save(faction,2);
     assert(sram_get32(second + 4) == 1);
     assert(frontier_campaign_progress_load(faction) == 2);
-    frontier_campaign_progress_save(faction,4);
     frontier_campaign_progress_save(faction,5);
-    assert(frontier_campaign_progress_load(faction) == 5);
-    /* The predecessor reader rejects count five and can still load four
-     * from the other record. A missing commit byte exercises the fallback. */
-    assert(sram_get32(first + 8) == 4 && sram_get32(second + 8) == 5);
+    frontier_campaign_progress_save(faction,6);
+    assert(frontier_campaign_progress_load(faction) == 6);
+    /* A missing commit byte leaves count five readable in the other record. */
+    assert(sram_get32(first + 8) == 5 && sram_get32(second + 8) == 6);
     second[3] = 0;
-    assert(frontier_campaign_progress_load(faction) == 4);
+    assert(frontier_campaign_progress_load(faction) == 5);
     return 0;
 }

@@ -485,14 +485,59 @@ static void check_campaign_session(void)
     check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 5,
           "split-front win records the fifth completion");
     press(KEY_A);
-    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_SPLIT_MISSION,
+    check(screen == SCREEN_PLAY && frontier_campaign_selected == FRONTIER_EVAC_MISSION,
+          "the fifth result deploys evacuation");
+    int courier = frontier_evac_courier;
+    int other = spawn_unit(SIDE, U_SCV, FRONTIER_EVAC_CORE_X, FRONTIER_EVAC_CORE_Y);
+    check(courier >= 0 && other >= 0, "both a tagged courier and an ordinary worker exist");
+    u[courier].x = FRONTIER_EVAC_LIFT_X;
+    u[courier].y = FRONTIER_EVAC_LIFT_Y;
+    frontier_evac_check();
+    check(!frontier_evac_loaded && !won, "only the tagged courier can collect the core");
+
+    u[courier].x = FRONTIER_EVAC_CORE_X + FRONTIER_EVAC_CORE_RADIUS + 1;
+    u[courier].y = FRONTIER_EVAC_CORE_Y;
+    frontier_evac_check();
+    check(!frontier_evac_loaded, "a near miss leaves the core on its marker");
+    --u[courier].x;
+    frontier_evac_check();
+    check(frontier_evac_loaded && !won, "entering the pickup radius loads the core");
+    u[courier].x = FRONTIER_EVAC_LIFT_X;
+    u[courier].y = FRONTIER_EVAC_LIFT_Y;
+    frontier_evac_check();
+    check(!won, "hostile fighters can contest the lift");
+
+    hit_target_impl_ex(courier, 200, U_MARINE, ENEMY, -1, 0);
+    check(!frontier_evac_courier_alive(), "lethal combat invalidates the courier identity");
+    check(spawn_unit(SIDE, U_SCV, FRONTIER_EVAC_LIFT_X, FRONTIER_EVAC_LIFT_Y) == courier,
+          "a trained engineer can reuse the dead courier slot before the outcome check");
+    press(0);
+    check(screen == SCREEN_RESULT && lost && !won && frontier_campaign_completed == 5,
+          "another engineer cannot extract a fallen courier's core");
+
+    press(KEY_A);
+    courier = frontier_evac_courier;
+    check(courier >= 0 && !frontier_evac_loaded && frame == 1, "retry resets the courier and core");
+    u[courier].x = FRONTIER_EVAC_CORE_X;
+    u[courier].y = FRONTIER_EVAC_CORE_Y;
+    frontier_evac_check();
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY && u[i].type == U_MARINE)
+            hit_target_impl_ex(i, 200, U_MARINE, SIDE, -1, 0);
+    u[courier].x = FRONTIER_EVAC_LIFT_X;
+    u[courier].y = FRONTIER_EVAC_LIFT_Y;
+    game_update(0, 0);
+    check(screen == SCREEN_RESULT && won && !lost && frontier_campaign_completed == 6,
+          "a live loaded courier extracts after the lift is clear");
+    press(KEY_A);
+    check(screen == SCREEN_TITLE && frontier_campaign_selected == FRONTIER_EVAC_MISSION,
           "final result returns to missions");
     press(KEY_DOWN);
     press(KEY_A);
     check(screen == SCREEN_PLAY && frontier_campaign_selected == 0, "completed missions can be replayed");
 
     game_init();
-    check(frontier_campaign_completed == 5, "fresh boot reads campaign completion");
+    check(frontier_campaign_completed == 6, "fresh boot reads campaign completion");
     game_update(KEY_B, KEY_B);
     check(screen == SCREEN_PLAY && frame == saved_frame && frontier_campaign_selected < 0 &&
           original_skirmish_map == 1 && skirmish_bots == 3 && frontier_cpu_team &&

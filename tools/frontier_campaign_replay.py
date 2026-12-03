@@ -25,6 +25,10 @@ EXPANSION_VICTORY = 2538
 SPLIT_X, SPLIT_NORTH, SPLIT_SOUTH = 416, 120, 248
 SPLIT_FIRST_WAVE, SPLIT_SECOND_WAVE, SPLIT_HOLD, SPLIT_DEADLINE = 330, 390, 420, 1380
 SPLIT_ROSTERS = {"foundry": (5, 3), "rovers": (6, 2), "bulwark": (5, 3)}
+EVAC_START = (304, 384)
+EVAC_CORE = (328, 416)
+EVAC_LIFT = (512, 416)
+EVAC_DEADLINE = 2250
 
 
 class CampaignReplay:
@@ -213,13 +217,13 @@ def qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save):
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
-        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=4, frontier_campaign_completed=5))
+        checks.append(play.expect("evacuation from result", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=5, frontier_campaign_completed=5))
 
     with boot(runner, rom, elf, output / "split-complete", save_input=fifth_save) as play:
         play.tap(SELECT)
-        checks.append(play.expect("fifth completion persists", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=4, frontier_campaign_completed=5))
+        checks.append(play.expect("fifth completion persists and unlocks evacuation", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=5, frontier_campaign_completed=5))
 
     with boot(runner, rom, elf, output / "split-defeat", save_input=fourth_save) as play:
         play.tap(SELECT, A)
@@ -238,6 +242,116 @@ def qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save):
     return checks
 
 
+def move_cursor(play, x, y):
+    for axis, dest, reverse, forward in (("cx", x, LEFT, RIGHT), ("cy", y, UP, DOWN)):
+        delta = dest - play.read(axis)
+        if delta % 2:
+            raise RuntimeError(f"cannot reach cursor coordinate {dest} from {axis} with two-pixel steps")
+        fast, slow = divmod(abs(delta), 4)
+        direction = forward if delta > 0 else reverse
+        if fast:
+            play.advance(fast, direction | R)
+        if slow:
+            play.advance(slow // 2, direction)
+    play.expect("field cursor positioned", cx=x, cy=y)
+
+
+def escort_to_lift(play):
+    play.tap(R, B, DOWN, A)
+    play.expect("escort Attack Move armed", mode=2)
+    move_cursor(play, 494, 414)
+    play.tap(A)
+    while play.read("frame") < 1100:
+        if not any(owner == 1 and kind == 1 for _, owner, kind
+                   in play.rows("u", "Unit", "owner", "type")):
+            # Move the assault group off the lift approach before bringing
+            # the smaller courier through the same exit.
+            play.tap(R)
+            command_move(play, (530, 346))
+            play.advance(175)
+            return
+        play.advance(20)
+    raise RuntimeError("escort did not clear the east lift")
+
+
+def command_move(play, target):
+    move_cursor(play, *target)
+    play.tap(B)
+    for _ in range(play.read("menu_cursor")):
+        play.tap(UP)
+    play.tap(A)
+    play.expect("Move armed", mode=1)
+    play.tap(A)
+
+
+def collect_core(play):
+    move_cursor(play, *EVAC_START)
+    play.tap(A)
+    slot = play.read("frontier_evac_courier")
+    if (slot, 1) not in play.rows("u", "Unit", "selected"):
+        raise RuntimeError("the tagged courier is not selected")
+    command_move(play, EVAC_CORE)
+    play.advance(100)
+    return play.expect("tagged engineer picks up the core", frontier_evac_loaded=1, won=0, lost=0)
+
+
+def qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save):
+    checks = []
+    with boot(runner, rom, elf, output / "evacuation", save_input=fifth_save,
+              save_output=sixth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("sixth unlocked on cold boot", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=5, frontier_campaign_completed=5))
+        play.tap(A)
+        timing = play.start_pacing(f"{cartridge}-evacuation")
+        escort_to_lift(play)
+        checks.append(play.expect("cleared lift still needs its core", frontier_evac_loaded=0, won=0, lost=0))
+        checks.append(collect_core(play))
+        command_move(play, EVAC_LIFT)
+        slot = play.read("frontier_evac_courier")
+        orders = play.rows("u", "Unit", "order", "tx", "ty")
+        if (slot, 1, *EVAC_LIFT) not in orders:
+            raise RuntimeError(f"{cartridge}: the courier lacks its Move order to the lift")
+        samples = []
+        while play.read("screen") == win.SCREEN_PLAY:
+            row = next(row for row in play.rows("u", "Unit", "x", "y") if row[0] == slot)
+            _, x, y = row
+            if 352 <= x < 448 and 352 <= y < 448:
+                raise RuntimeError(f"{cartridge}: courier entered a blocked garden tile at {(x, y)}")
+            samples.append([play.read("frame"), x, y])
+            play.advance(8)
+        if not any(352 <= x < 448 and (y < 352 or y >= 448) for _, x, y in samples):
+            raise RuntimeError(f"{cartridge}: no ordinary detour around the garden was observed")
+        checks.append(play.expect("core delivered by courier", won=1, lost=0, frontier_campaign_completed=6))
+        checks[-1]["pacing"] = timing.summary()
+        checks[-1]["courier_path"] = samples
+        checks[-1]["victory_tick"] = play.read("frame")
+        play.on_update = None
+        play.replay.export_sram()
+        play.tap(A)
+        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=5, frontier_campaign_completed=6))
+
+    with boot(runner, rom, elf, output / "evac-complete", save_input=sixth_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("sixth completion persists", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=5, frontier_campaign_completed=6))
+
+    with boot(runner, rom, elf, output / "evac-defeat", save_input=fifth_save) as play:
+        play.tap(SELECT, A)
+        checks.append(collect_core(play))
+        command_move(play, EVAC_LIFT)
+        play.advance(EVAC_DEADLINE + 1 - play.read("frame"))
+        checks.append(play.expect("unescorted courier was lost", screen=win.SCREEN_RESULT,
+                                  won=0, lost=1, frontier_campaign_completed=5, frontier_evac_courier=-1))
+        checks[-1]["defeat_tick"] = play.read("frame")
+        play.tap(A)
+        checks.append(play.expect("retry replaces courier and restores the core", screen=win.SCREEN_PLAY,
+                                  frame=1, frontier_campaign_completed=5, frontier_campaign_selected=5,
+                                  frontier_evac_loaded=0, won=0, lost=0))
+    return checks
+
+
 def qualify(runner, output, cartridge, idle_loss):
     rom = win.ROOT / f"build/Frontier-{cartridge.title()}-GBA.gba"
     elf = win.ROOT / f"build/frontier-{cartridge}.elf"
@@ -247,6 +361,7 @@ def qualify(runner, output, cartridge, idle_loss):
     relay_save = output / "mission-3.sav"
     fourth_save = output / "mission-4.sav"
     fifth_save = output / "mission-5.sav"
+    sixth_save = output / "mission-6.sav"
     fighters = FIGHTERS[cartridge]
     checks = []
     with boot(runner, rom, elf, output / "mobilization", save_output=first_save) as play:
@@ -438,6 +553,7 @@ def qualify(runner, output, cartridge, idle_loss):
                                   frontier_campaign_selected=4, frontier_campaign_completed=4))
 
     checks.extend(qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save))
+    checks.extend(qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save))
 
     if idle_loss:
         with boot(runner, rom, elf, output / "relay-deadline", save_input=raid_save) as play:
@@ -464,7 +580,7 @@ def qualify(runner, output, cartridge, idle_loss):
     return {
         "cartridge": cartridge,
         "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save)},
+                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save, sixth_save)},
         "checks": checks,
     }
 
