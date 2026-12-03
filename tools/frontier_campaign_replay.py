@@ -29,6 +29,8 @@ EVAC_START = (304, 384)
 EVAC_CORE = (328, 416)
 EVAC_LIFT = (512, 416)
 EVAC_DEADLINE = 2250
+WORKS_X, WORKS_NORTH, WORKS_SOUTH = 416, 104, 300
+WORKS_DEADLINE = 3300
 
 
 class CampaignReplay:
@@ -329,13 +331,13 @@ def qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save
         play.on_update = None
         play.replay.export_sram()
         play.tap(A)
-        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=5, frontier_campaign_completed=6))
+        checks.append(play.expect("works mission from result", screen=win.SCREEN_PLAY, frame=1,
+                                  frontier_campaign_selected=6, frontier_campaign_completed=6))
 
     with boot(runner, rom, elf, output / "evac-complete", save_input=sixth_save) as play:
         play.tap(SELECT)
         checks.append(play.expect("sixth completion persists", screen=win.SCREEN_TITLE,
-                                  frontier_campaign_selected=5, frontier_campaign_completed=6))
+                                  frontier_campaign_selected=6, frontier_campaign_completed=6))
 
     with boot(runner, rom, elf, output / "evac-defeat", save_input=fifth_save) as play:
         play.tap(SELECT, A)
@@ -352,6 +354,142 @@ def qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save
     return checks
 
 
+def works_site(play, y):
+    return next((row for row in play.rows("b", "Building", "owner", "type", "x", "y",
+                                           "under_construction", "queue_count", "queue_progress")
+                 if row[1:5] == (1, 1, WORKS_X, y)), None)
+
+
+def check_works_birth(play, tick, y):
+    play.advance(tick - play.read("frame"))
+    rows = play.rows("u", "Unit", "owner", "type", "x", "y", "order", "tx", "ty")
+    born = next((row for row in rows if row[1:] == (1, 1, 436, y + 4, 2, 160, 160)), None)
+    if born is None:
+        raise RuntimeError(f"no works reinforcement at y={y} on tick {tick}")
+    return {"label": "ordinary queue launches a raid", "frame": tick, "unit": born}
+
+
+def strike_works(play, y, *, first=False):
+    if first:
+        play.tap(B, DOWN, A)
+    else:
+        play.tap(B, A)
+    play.expect("Attack Move armed for works", mode=2)
+    move_cursor(play, WORKS_X, y)
+    play.tap(A)
+    orders = play.rows("u", "Unit", "owner", "type", "selected", "order", "tx", "ty")
+    chosen = [row for row in orders if row[1:4] == (0, 1, 1)]
+    if not chosen or not all(order == 2 and abs(x - WORKS_X) <= 16 and abs(ty - y) <= 16
+                             for _, _, _, _, order, x, ty in chosen):
+        raise RuntimeError(f"faction fighters have no targeted Attack Move at {y}")
+    return {"label": "Attack Move issued at works", "frame": play.read("frame"),
+            "site_y": y, "selected_fighters": chosen}
+
+
+def wait_for_works(play, y, predicate, timeout):
+    while play.read("screen") == win.SCREEN_PLAY and play.read("frame") < timeout:
+        row = works_site(play, y)
+        if predicate(row):
+            return row
+        play.advance(8)
+    raise RuntimeError(f"works y={y} did not change as expected by update {play.read('frame')}")
+
+
+def qualify_works(runner, rom, elf, output, cartridge, sixth_save, seventh_save):
+    checks = []
+    with boot(runner, rom, elf, output / "works", save_input=sixth_save,
+              save_output=seventh_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("seventh unlocked on cold boot", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=6, frontier_campaign_completed=6))
+        play.tap(A)
+        timing = play.start_pacing(f"{cartridge}-works")
+        checks.append(check_works_birth(play, 100, WORKS_NORTH))
+        checks.append(check_works_birth(play, 160, WORKS_SOUTH))
+        move_cursor(play, 304, 150)
+        play.advance(13, L | R | DOWN | RIGHT)
+        play.advance(2, L | R | RIGHT)
+        play.advance(1)
+        reserves = [row for row in play.rows("u", "Unit", "owner", "type", "x", "selected")
+                    if row[1:3] == (0, 1) and row[3] < 240]
+        if len(reserves) != 6 or any(row[-1] for row in reserves):
+            raise RuntimeError(f"{cartridge}: assault selection must leave the six base guards at home")
+        checks.append(strike_works(play, WORKS_NORTH, first=True))
+        wait_for_works(play, WORKS_NORTH, lambda site: site is None, 1100)
+        checks.append(play.expect("first works down, second still active", won=0, lost=0))
+        checks[-1]["frame"] = play.read("frame")
+        if not works_site(play, WORKS_SOUTH):
+            raise RuntimeError("south works was inadvertently destroyed")
+        command_move(play, (302, 180))
+        if play.read("frame") < 610:
+            checks.append(check_works_birth(play, 610, WORKS_SOUTH))
+        foundation = wait_for_works(play, WORKS_NORTH,
+                                    lambda site: site is not None and site[5:] == (1, 0, 0), 1650)
+        builder = next((row for row in play.rows("u", "Unit", "owner", "type", "order", "target")
+                        if row[1:] == (1, 0, 5, foundation[0])), None)
+        if builder is None:
+            raise RuntimeError("replacement shell lacks its enemy construction worker")
+        checks.append({"label": "clear site receives a replacement shell", "frame": play.read("frame"),
+                       "foundation": foundation, "builder": builder})
+        if cartridge == "bulwark":
+            # The shorter-ranged Wardens must close on the raiders already
+            # shooting headquarters before committing to the next works.
+            play.tap(B, DOWN, A)
+            play.expect("home interception Attack Move armed", mode=2)
+            move_cursor(play, 168, 218)
+            play.tap(A)
+            checks.append(play.expect("assault detours to defend headquarters", won=0, lost=0))
+        complete = wait_for_works(play, WORKS_NORTH,
+                                  lambda site: site is not None and site[5:7] == (0, 1), 2250)
+        checks.append({"label": "engineer completes replacement and production resumes",
+                       "frame": play.read("frame"), "works": complete})
+
+        checks.append(strike_works(play, WORKS_SOUTH, first=cartridge != "bulwark"))
+        wait_for_works(play, WORKS_SOUTH, lambda site: site is None, 2700)
+        checks.append(play.expect("south works destroyed", won=0, lost=0))
+        checks.append(strike_works(play, WORKS_NORTH))
+        while play.read("screen") == win.SCREEN_PLAY:
+            # Destroy an attempted south replacement as well if the first
+            # surviving army cannot reach the north before it is begun.
+            play.advance(12)
+            north_down = works_site(play, WORKS_NORTH) is None
+            if north_down and play.read("screen") == win.SCREEN_PLAY:
+                checks.append(strike_works(play, WORKS_SOUTH))
+                break
+        while play.read("screen") == win.SCREEN_PLAY:
+            play.advance(12)
+        checks.append(play.expect("both works shut down", screen=win.SCREEN_RESULT,
+                                  won=1, lost=0, frontier_campaign_completed=7))
+        checks[-1]["victory_tick"] = play.read("frame")
+        checks[-1]["pacing"] = timing.summary()
+        play.on_update = None
+        play.replay.export_sram()
+        play.tap(A)
+        checks.append(play.expect("final result returns to selector", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=6, frontier_campaign_completed=7))
+
+    with boot(runner, rom, elf, output / "works-complete", save_input=seventh_save) as play:
+        play.tap(SELECT)
+        checks.append(play.expect("seventh completion persists", screen=win.SCREEN_TITLE,
+                                  frontier_campaign_selected=6, frontier_campaign_completed=7))
+
+    with boot(runner, rom, elf, output / "works-defeat", save_input=sixth_save) as play:
+        play.tap(SELECT, A)
+        play.advance(WORKS_DEADLINE + 1 - play.read("frame"))
+        checks.append(play.expect("production left online leads to defeat", screen=win.SCREEN_RESULT,
+                                  won=0, lost=1, frontier_campaign_completed=6))
+        checks[-1]["defeat_tick"] = play.read("frame")
+        play.tap(A)
+        checks.append(play.expect("retry reinstates the two works", screen=win.SCREEN_PLAY,
+                                  frame=1, frontier_campaign_selected=6,
+                                  frontier_campaign_completed=6, won=0, lost=0))
+        for y in (WORKS_NORTH, WORKS_SOUTH):
+            site = works_site(play, y)
+            if site is None or site[5:7] != (0, 1):
+                raise RuntimeError(f"replacement retry does not contain a ready queue at {y}")
+    return checks
+
+
 def qualify(runner, output, cartridge, idle_loss):
     rom = win.ROOT / f"build/Frontier-{cartridge.title()}-GBA.gba"
     elf = win.ROOT / f"build/frontier-{cartridge}.elf"
@@ -362,6 +500,7 @@ def qualify(runner, output, cartridge, idle_loss):
     fourth_save = output / "mission-4.sav"
     fifth_save = output / "mission-5.sav"
     sixth_save = output / "mission-6.sav"
+    seventh_save = output / "mission-7.sav"
     fighters = FIGHTERS[cartridge]
     checks = []
     with boot(runner, rom, elf, output / "mobilization", save_output=first_save) as play:
@@ -554,6 +693,7 @@ def qualify(runner, output, cartridge, idle_loss):
 
     checks.extend(qualify_split(runner, rom, elf, output, cartridge, fourth_save, fifth_save))
     checks.extend(qualify_evacuate(runner, rom, elf, output, cartridge, fifth_save, sixth_save))
+    checks.extend(qualify_works(runner, rom, elf, output, cartridge, sixth_save, seventh_save))
 
     if idle_loss:
         with boot(runner, rom, elf, output / "relay-deadline", save_input=raid_save) as play:
@@ -580,7 +720,7 @@ def qualify(runner, output, cartridge, idle_loss):
     return {
         "cartridge": cartridge,
         "sha256": {path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save, sixth_save)},
+                   for path in (runner, rom, elf, first_save, raid_save, relay_save, fourth_save, fifth_save, sixth_save, seventh_save)},
         "checks": checks,
     }
 

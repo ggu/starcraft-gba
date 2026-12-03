@@ -20,12 +20,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 ## Current integration priorities
 
 - **Frontier campaign progression.** Each faction cartridge has an original
-  mobilization, raid, relay defense, forward expansion, split-front defense
-  and courier evacuation. In chapter six, recover the core with the tagged
-  engineer and clear the lift across Stone Gardens before extraction. Victories
-  unlock the next mission across cold boots, preserving both skirmish records.
-  Define active-mission checkpoints that coexist with both match slots and
-  qualify extended play on a physical GBA SP.
+  mobilization, raid, relay defense, forward expansion, split-front defense,
+  courier evacuation and production interdiction. Chapter seven requires
+  shutting down two enemy works while their raids pressure headquarters.
+  A surviving lane lets an engineer rebuild a destroyed works if the
+  footprint clears. Victories persist across cold boots alongside both
+  skirmish saves. Define active-mission checkpoints that coexist with both
+  match slots and qualify extended play on a physical GBA SP.
+  [Production interdiction](audits/2026-12-04-frontier-works.md)
   [Courier evacuation](audits/2026-12-04-frontier-evacuation.md)
   [Split-front defense](audits/2026-12-04-frontier-split-front.md)
   [Forward expansion](audits/2026-12-04-frontier-expansion.md)
@@ -203,6 +205,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   [Bounded ally-yield scans and native allied approach](audits/2026-12-04-ally-yield-scan.md)
 
 - **Dense Z7 follow-up.** Release #978 averages 10.56 advancing world updates/s in the dense Z7 window. Orders take 879,273 cycles on average, exceeding the entire 30 Hz budget. Prioritize repeated one-to-seven route builds per update and measure contact blocking on zero-build updates. Four packing trials provided at most 0.72% over the whole battle and the fastest reduced stack headroom. Keep the existing placement. [Updated cycle measurements](audits/2026-11-26-post-facility-z7-profile.md)
+
+- **Dense Z7 portal field splice.** The separate prototype reduces the
+  worst guest interval from 17.41M to 8.05M cycles and improves the
+  whole window by 1.16%. All 72 sampled world and display checks match.
+  Common updates can still cost about 38,000 extra cycles. Investigate
+  that cost before adopting the prototype.
 
 - **Repeated wide fields.** The archived dense Z7 census recorded 3,024
   full linear floods for 32 goal cells on the same grid. A scratch

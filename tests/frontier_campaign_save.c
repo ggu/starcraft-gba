@@ -93,12 +93,12 @@ int main(void)
     frontier_campaign_progress_save(faction,2);
     assert(sram_get32(second + 4) == 1);
     assert(frontier_campaign_progress_load(faction) == 2);
-    frontier_campaign_progress_save(faction,5);
     frontier_campaign_progress_save(faction,6);
-    assert(frontier_campaign_progress_load(faction) == 6);
-    /* A missing commit byte leaves count five readable in the other record. */
-    assert(sram_get32(first + 8) == 5 && sram_get32(second + 8) == 6);
+    frontier_campaign_progress_save(faction,7);
+    assert(frontier_campaign_progress_load(faction) == 7);
+    /* A missing commit byte leaves count six readable in the other record. */
+    assert(sram_get32(first + 8) == 6 && sram_get32(second + 8) == 7);
     second[3] = 0;
-    assert(frontier_campaign_progress_load(faction) == 5);
+    assert(frontier_campaign_progress_load(faction) == 6);
     return 0;
 }

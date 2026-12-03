@@ -70,6 +70,8 @@ frontier_campaign_pause_draw(int mission)
         gfx_text(32, 60, "GUARD BOTH MARKERS / 14 SEC", C_DIM);
     else if (mission == FRONTIER_EVAC_MISSION)
         gfx_text(32, 60, "TAGGED ENGINEER TO EAST LIFT", C_DIM);
+    else if (mission == FRONTIER_WORKS_MISSION)
+        gfx_text(32, 60, "BOTH WORKS DOWN / STOP REBUILD", C_DIM);
     gfx_text(32, 72, "A RESUME      R RESTART", C_CYAN);
     gfx_text(32, 81, "B MISSIONS", C_CYAN);
     gfx_text(32, 104, "D-PAD CURSOR   B COMMAND", C_DIM);
@@ -96,6 +98,9 @@ frontier_campaign_result_draw(int won, int has_next)
     else if (frontier_campaign_selected == FRONTIER_EVAC_MISSION &&
              has_building(SIDE, B_COMMAND))
         status = frontier_evac_courier_alive() ? "EXTRACTION WINDOW CLOSED" : "COURIER LOST";
+    else if (frontier_campaign_selected == FRONTIER_WORKS_MISSION &&
+             has_building(SIDE, B_COMMAND))
+        status = "WORKS DEADLINE MISSED";
     gfx_text(32, 67, status, C_WHITE);
     gfx_text(32, 88, won ? (has_next ? "A NEXT    B MISSIONS" : "A/B MISSIONS")
                         : "A RETRY   B MISSIONS", C_CYAN);
