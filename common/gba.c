@@ -74,6 +74,12 @@ static volatile u16 *pixels=(volatile u16*)0x0600a000;
 #define GBA_PRESENT_VBLANK_EPOCH_ACTIVE 1
 static volatile u32 vblank_epoch;
 static u32 last_flip_epoch;
+#ifdef SC_FRONTIER_PACING_PROBE
+u32 frontier_pacing_flip_epoch(void)
+{
+    return last_flip_epoch;
+}
+#endif
 
 /* The BIOS enters the callback in ARM state. Only VBlank is enabled. */
 __attribute__((target("arm"), noinline)) static void present_epoch_irq(void)
@@ -528,7 +534,10 @@ void gfx_begin_preserve(void) {
 static int gfx_band_valid(int y,int height,const void *buffer) {
  return buffer&&(((uintptr_t)buffer&3)==0)&&y>=0&&height>0&&height<=160&&y<=160-height;
 }
-FRONTIER_OPTIONAL_HOT_MODE4(gfx_read_band) int gfx_read_band(int y,int height,u8 *dst) {
+#ifndef SC_ORIGINAL_SKIRMISH
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_read_band)
+#endif
+int gfx_read_band(int y,int height,u8 *dst) {
  if(!gfx_band_valid(y,height,dst))return 0;
 #ifdef GBA_HOST
  for(int row=0;row<height;row++) {
@@ -546,7 +555,10 @@ FRONTIER_OPTIONAL_HOT_MODE4(gfx_read_band) int gfx_read_band(int y,int height,u8
 #endif
  return 1;
 }
-FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_band) int gfx_blit_band(int y,int height,const u8 *src) {
+#ifndef SC_ORIGINAL_SKIRMISH
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_band)
+#endif
+int gfx_blit_band(int y,int height,const u8 *src) {
  if(!gfx_band_valid(y,height,src))return 0;
  GFX_TILE_TOUCH(0,y,240,y+height);
 #ifdef GBA_HOST
@@ -1957,6 +1969,10 @@ u32 rng_next(u32*s){u32 x=*s;if(!x)x=0x6d2b79f5u;x^=x<<13;x^=x>>17;x^=x<<5;*s=x;
 static u32 hash_bytes(const u8*p,u32 n){u32 h=2166136261u;while(n--){h^=*p++;h*=16777619u;}return h;}
 #ifdef GBA_HOST
 #define SRAM_BASE host_save
+#elif defined(SC_FRONTIER_PACING_PROBE)
+/* The standalone probe never addresses cartridge SRAM. */
+extern u8 frontier_pacing_save[32768];
+#define SRAM_BASE frontier_pacing_save
 #else
 #define SRAM_BASE ((u8*)0x0e000000)
 #endif

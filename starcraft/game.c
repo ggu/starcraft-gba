@@ -6335,6 +6335,9 @@ issue_order(int order, int tx, int ty)
 {
     int i, n = 0;
     int group_order = selected_count() > 1;
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_REACHABLE_FORMATION)
+    int group_dx = -16, group_dy = -8;
+#endif
 #ifdef SC64_IMPORTED_MISSION
     Sc64GroupFormation formation = sc64_group_formation_begin(order, group_order, tx, ty);
 #endif
@@ -6413,6 +6416,11 @@ issue_order(int order, int tx, int ty)
 		sc64_group_formation_slot(&formation, &u[i], n, tx, ty, 1, &slot_x, &slot_y);
 		u[i].tx = slot_x;
 		u[i].ty = slot_y;
+#elif defined(SC_ORIGINAL_SKIRMISH)
+        u[i].tx = limit(tx + group_dx, 8, WORLD_W - 8);
+        u[i].ty = limit(ty + group_dy, 8, WORLD_H - 8);
+        group_dx += 8;
+        if (group_dx == 24) { group_dx = -16; group_dy += 8; }
 #else
 		u[i].tx = limit(tx + ((n % 5) - 2) * 8, 8, WORLD_W - 8);
 		u[i].ty = limit(ty + ((n / 5) - 1) * 8, 8, WORLD_H - 8);
@@ -13354,6 +13362,13 @@ int game_text_box_up(void) { return sc64_text_box_count() != 0; }
 #endif
 
 #include "game_audio.h"
+
+#ifdef SC_FRONTIER_PACING_PROBE
+int frontier_pacing_game_tick(void)
+{
+    return screen == SCREEN_PLAY ? frame : -1;
+}
+#endif
 
 void
 game_render(void)

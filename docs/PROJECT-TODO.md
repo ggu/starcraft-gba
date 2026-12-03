@@ -23,9 +23,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   holds 88–96 live units through 600 game frames and fills the 96-slot
   pool for 57 frames. Reusing collision and target lookups, sharing CPU
   planning scans, and drawing fewer HUD pixels cut late updates from
-  44 to five on each faction cartridge. Profile the five remaining
-  misses, starting at tick 24,356, and measure the same battle on a
-  physical GBA SP.
+  44 to five on each faction cartridge. The formation offset and
+  command panel changes bring this to two. Profile the remaining
+  intervals at game ticks 24,081 and 24,357 and measure the full-pool
+  probe on a physical GBA SP.
+  [Handheld pacing guide](FRONTIER-HANDHELD-PACING.md)
   [Paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
 
 - **Frontier near-capacity team pacing.** On Stone Gardens, the same

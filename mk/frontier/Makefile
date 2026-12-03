@@ -41,6 +41,23 @@ $(eval $(call frontier_faction,bulwark,Bulwark,2,FR BULWARK,XFB1))
 
 .PHONY: frontier-factions test-frontier-factions
 frontier-factions: frontier-foundry frontier-rovers frontier-bulwark
+
+# Optional self-timing cartridge. The normal faction builds never use this data.
+FRONTIER_PACING_TAPE := tests/frontier_battle_inputs/stone-gardens-bulwark-three-foundry-ffa.json
+FRONTIER_PACING_SAVE ?=
+FRONTIER_PACING_SAVE_ARG := $(if $(FRONTIER_PACING_SAVE),--resume-save "$(FRONTIER_PACING_SAVE)")
+.PHONY: frontier-pacing-probe frontier-pacing-data
+frontier-pacing-probe: build/Frontier-Pacing-Probe.gba
+	$(PYTHON) tools/verify_roms.py --frontier-pacing-probe
+frontier-pacing-data:
+build/frontier-pacing-data.c: frontier-pacing-data tools/frontier_pacing_fixture.py tools/frontier_win_replay.py $(FRONTIER_PACING_TAPE) | build
+	$(PYTHON) tools/frontier_pacing_fixture.py $(FRONTIER_PACING_TAPE) $(FRONTIER_PACING_SAVE_ARG) $@
+build/frontier-pacing-probe.elf: build/frontier-pacing-data.c common/frontier_pacing_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile | build
+	$(CC) $(CFLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 -DSC_FRONTIER_PACING_PROBE $(COMMON) $(STARCRAFT) common/frontier_pacing_probe.c build/frontier-pacing-data.c $(LDFLAGS) -Wl,-Map,build/frontier-pacing-probe.map -lgcc -o $@
+build/Frontier-Pacing-Probe.gba: build/frontier-pacing-probe.elf tools/fix_rom.py
+	$(OBJCOPY) -O binary $< $@
+	$(PYTHON) tools/fix_rom.py $@ 'FR PACE' XFPM
+
 test-frontier-factions: build/test-frontier-foundry build/test-frontier-rovers build/test-frontier-bulwark
 	./build/test-frontier-foundry
 	./build/test-frontier-rovers
