@@ -19,7 +19,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
-- **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. Measure the descriptor scan and repeat the comparison on ARM7TDMI before choosing a layout. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
+
+- **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
+  won all 13 recorded normal-input skirmishes in mGBA. Setup and terminal
+  game tick matched across cartridges. The matches spanned both original
+  maps, one to three independent CPUs and three team cases. Average
+  throughput was 29.06–29.81 updates/s in the emulator after launch.
+  Physical GBA SP timing and an earned three-CPU Team win on Transit Yard
+  remain open. [Frontier build and replay instructions](../README.md)
+
+- **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. The ARM7TDMI probe saves 6.70–10.04% of route cycles on three layouts and ties on the winding lane. Low-reuse and rapidly changing grids tie on ARM7TDMI. A gameplay workload that uses this cache is still needed to establish full-loop savings. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
 
 - **Campaign handoffs.** All ten Zerg and all ten Protoss victories on the #977 ROM link from blank SRAM through the finale. Each victory survived a fresh emulator reload. The #978 ROMs separately passed 30 chapter-result handoffs and 180 custom lobby launch/save/continue cases. Qualify full campaign play when shared rules or assets change. [Protoss replay](audits/2026-11-26-protoss-linked-release.md) · [Zerg replay and staged recovery](audits/2026-11-26-zerg-linked-release.md)
 
