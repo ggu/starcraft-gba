@@ -19,6 +19,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier walkability rebuilds.** Stamp new building footprints into
+  an already-current walk grid and pack cold route rows four tiles at a
+  time. All 44,459 gameplay updates in three stress replays present
+  within two VBlanks. Broader lineup and physical GBA SP timing remain
+  open. [Implementation and measurements](audits/2026-12-03-frontier-walkability-stamp.md)
+
 - **Frontier routes across blocked terrain.** Prove exact shortest
   paths across a sparse row using the live walkability grid. In the
   three-CPU Transit Yard replay, late updates fall from 12 to zero and
@@ -65,12 +71,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 
 - **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
-  won all 13 recorded normal-input skirmishes in mGBA. Setup and terminal
+  won all 14 recorded normal-input skirmishes in mGBA. Setup and terminal
   game tick matched across cartridges. The matches spanned both original
-  maps, one to three independent CPUs and three team cases. Average
-  throughput was 29.06–29.81 updates/s in the emulator after launch.
-  Physical GBA SP timing and an earned three-CPU Team win on Transit Yard
-  remain open. [Frontier build and replay instructions](../README.md)
+  maps, one to three independent CPUs and four team cases. The Transit
+  Yard three-CPU Team replay uses Foundry against three allied Rovers
+  and wins at game tick 22,321. Physical GBA SP timing remains open.
+  [Frontier build and replay instructions](../README.md)
 
 - **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. The ARM7TDMI probe saves 6.70–10.04% of route cycles on three layouts and ties on the winding lane. Low-reuse and rapidly changing grids tie on ARM7TDMI. A gameplay workload that uses this cache is still needed to establish full-loop savings. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
 
@@ -2470,7 +2476,9 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   by protecting its miners with one early barracks and attacking with a
   larger force later. The same field input reached victory on Foundry,
   Rovers and Bulwark with identical opening state and at 28.53 updates
-  per second in mGBA. A corresponding Transit Yard replay remains open.
+  per second in mGBA. The checked-in Transit Yard replay now beats
+  three allied Rovers at tick 22,321 on all three cartridges using
+  button input from a fresh boot.
   To replay the checked-in inputs, build Foundry
   and pass the physical observer from `tools/sc64_headless_replay.c` to
   the optional test.
