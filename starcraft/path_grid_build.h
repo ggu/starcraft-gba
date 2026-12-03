@@ -286,8 +286,9 @@ frontier_path_grid_stamp_building(int i)
 {
     int x = b[i].x, y = b[i].y;
     int c = x / 16, r = y / 16;
-    int c0 = limit(c - 2, 0, MAP_COLS - 1), c1 = limit(c + 2, 0, MAP_COLS - 1);
-    int r0 = limit(r - 2, 0, MAP_ROWS - 1), r1 = limit(r + 2, 0, MAP_ROWS - 1);
+    /* Two tiles away, every map tile center is at least 24 pixels away. */
+    int c0 = limit(c - 1, 0, MAP_COLS - 1), c1 = limit(c + 1, 0, MAP_COLS - 1);
+    int r0 = limit(r - 1, 0, MAP_ROWS - 1), r1 = limit(r + 1, 0, MAP_ROWS - 1);
     for (int row = r0; row <= r1; ++row)
         for (int col = c0; col <= c1; ++col)
             if (dist2(col * 16 + 8, row * 16 + 8, x, y) < 18 * 18)
