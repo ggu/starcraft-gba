@@ -846,6 +846,9 @@ _Static_assert(SC64_FRONT_MAP_COUNT == SC64_SKIRMISH_IMPORTED_COUNT + 1,
 #if !defined(SC64_CONSTRUCTION_COLOR_MODIFIERS_VERSION) || SC64_CONSTRUCTION_COLOR_MODIFIERS_VERSION != 1
 #error "Regenerate construction art with tools/sc64_construction_sprites.py for blue warp blending"
 #endif
+#if !defined(SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION) || SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION != 1
+#error "Regenerate construction art with tools/sc64_construction_sprites.py for current source wait timing"
+#endif
 #endif
 #ifdef SC64_DEATH_SOURCE_ART
 #include "sc64_death_source.h"

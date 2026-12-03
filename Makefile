@@ -301,6 +301,12 @@ CAMPAIGN_INPUTS := $(BACKWATER_INPUTS) .local/sc64/campaign/generated/sc64_campa
 SC64_CONSTRUCTION_ART ?= 1
 CONSTRUCTION_ART_DIR := .local/sc64/construction/generated
 CONSTRUCTION_ART_HEADER := $(CONSTRUCTION_ART_DIR)/sc64_construction_sprites_generated.h
+# Rebuild preexisting banks from before source waits used the current clock.
+ifneq ($(shell grep -q 'SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION 1u$$' "$(CONSTRUCTION_ART_HEADER)" 2>/dev/null && printf current),current)
+CONSTRUCTION_ART_CLOCK_STALE := force-sc64-construction-source-clock
+endif
+.PHONY: force-sc64-construction-source-clock
+force-sc64-construction-source-clock:
 RACE_CONSTRUCTION_FLAGS :=
 RACE_CONSTRUCTION_INPUTS :=
 ifneq ($(SC64_CONSTRUCTION_ART),0)
@@ -3613,7 +3619,7 @@ test-starcraft: test-sc64-construction-animation
 # Optional source-art preview. It reuses already-prepared private race inputs;
 # the default profile never extracts or links game art.
 CONSTRUCTION_ART_FLAGS := $(UNIFIED_FLAGS) -DSC64_CONSTRUCTION_SOURCE_ART -I$(CONSTRUCTION_ART_DIR)
-$(CONSTRUCTION_ART_HEADER): tools/sc64_construction_sprites.py tools/sc64_construction_programs.py tools/sc64_sprites.py common/gba.c common/gba.h starcraft/sc64_display.h .local/sc64/backwater/generated/palette.json
+$(CONSTRUCTION_ART_HEADER): tools/sc64_construction_sprites.py tools/sc64_construction_programs.py tools/sc64_sprites.py common/gba.c common/gba.h starcraft/sc64_display.h .local/sc64/backwater/generated/palette.json $(CONSTRUCTION_ART_CLOCK_STALE)
 	$(PYTHON) tools/sc64_construction_sprites.py
 build/test-sc64-construction-source: tests/sc64_construction_source_game.c $(STARCRAFT) $(wildcard starcraft/*.h) $(RACES_INPUTS) $(CONSTRUCTION_ART_HEADER) common/gba.h common/gba.c Makefile | build
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -DGBA_HOST -Icommon $(CONSTRUCTION_ART_FLAGS) $< common/gba.c -o $@

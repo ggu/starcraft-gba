@@ -12,6 +12,7 @@ import json
 import re
 import struct
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -101,6 +102,23 @@ IMAGE_REFERENCE_OPS = {8, 9, 10, 11, 13, 14, 61}
 CONSTRUCTION_ANIMATION_IDS = (0, 13, 14, 15)
 GAS_OVERLAY_ACTIVE_BASE = 430
 GAS_OVERLAY_DEPLETED_BASE = 435
+CONSTRUCTION_SOURCE_CLOCK_VERSION = 1
+
+
+def write_generated_text(path: Path, text: str, encoding: str) -> None:
+    """Replace a local cached output without following a pinned input symlink."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    stream = tempfile.NamedTemporaryFile(
+        mode="w", encoding=encoding, prefix=f".{path.name}.", dir=path.parent, delete=False
+    )
+    temporary = Path(stream.name)
+    try:
+        with stream:
+            stream.write(text)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
 
 def load_sprites(path: Path):
     spec = importlib.util.spec_from_file_location("sc64_sprites", path)
@@ -579,6 +597,7 @@ def write_header(path: Path, images: Sequence[dict[str, Any]], remap: bytes,
         "#ifdef SC64_CONSTRUCTION_SOURCE_ART",
         '#include "sc64_construction_source.h"',
         "#define SC64_CONSTRUCTION_COLOR_MODIFIERS_VERSION 1u",
+        f"#define SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION {CONSTRUCTION_SOURCE_CLOCK_VERSION}u",
         "",
     ]
     for image in images:
@@ -697,8 +716,7 @@ def write_header(path: Path, images: Sequence[dict[str, Any]], remap: bytes,
         lines.extend(["        default: return (const SC64ConstructionSourceStage *)0;", "        }"])
     lines.extend(["    default: return (const SC64ConstructionSourceStage *)0;", "    }", "}",
                   "#endif /* SC64_CONSTRUCTION_SOURCE_ART */", "#endif /* SC64_CONSTRUCTION_SPRITES_GENERATED_H */", ""])
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(lines), encoding="ascii")
+    write_generated_text(path, "\n".join(lines), "ascii")
 
 def generate(rom_path: Path, remap_path: Path, header_path: Path,
              out_dir: Path, upstream_path: Path = UPSTREAM) -> dict[str, Any]:
@@ -790,6 +808,7 @@ def generate(rom_path: Path, remap_path: Path, header_path: Path,
     manifest = {
         "generator": {
             "extractor_commit": base.UPSTREAM_COMMIT,
+            "source_clock_version": CONSTRUCTION_SOURCE_CLOCK_VERSION,
             "source_sha256": {
                 name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
                 for name in ("tools/sc64_construction_sprites.py",
@@ -856,8 +875,7 @@ def generate(rom_path: Path, remap_path: Path, header_path: Path,
                                for layer in stage["program"]["layers"]]} for stage in stage_programs],
         "generated_header": str(header_path),
     }
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
+    write_generated_text(out_dir / "manifest.json", json.dumps(manifest, indent=2) + "\n", "utf8")
     return manifest
 
 def main(argv=None):

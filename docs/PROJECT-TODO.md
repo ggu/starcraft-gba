@@ -38,6 +38,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   observed destinations when checking group command changes.
   [Native split-force replay](audits/2026-12-04-native-split-force.md)
 
+- **Construction timing cache.** Cached prepared art now identifies the
+  source-update clock used by its timelines. Keep source wait timing
+  current even when a bank was restored with newer file timestamps.
+  Measure live gas attachment timing separately from construction metadata.
+  [Construction clock checks](audits/2026-12-04-construction-clock.md)
+
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
   same five destination offsets for Move and Attack Move. Two ordinary
   FlashRAM reloads restore the pending Attack Move, positions and HP and
