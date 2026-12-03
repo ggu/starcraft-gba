@@ -94,13 +94,55 @@ class ReplayPacing:
         }
 
 
-def run_case(case, runner, output, sym, sizes, cartridge="foundry", *, pacing=False):
+def match_setup(case):
     cpu = case["cpu"]
-    if not isinstance(cpu, list) or not 1 <= len(cpu) <= 3:
+    map_id, player = case["map"], case["player"]
+    if type(map_id) is not int or map_id not in (0, 1):
+        raise ValueError("map must be a Frontier map ID")
+    if type(player) is not int or not 0 <= player < len(CARTRIDGES):
+        raise ValueError("player must be a Frontier faction ID")
+    if (not isinstance(cpu, list) or not 1 <= len(cpu) <= 3 or
+            any(type(faction) is not int or not 0 <= faction < len(CARTRIDGES) for faction in cpu)):
         raise ValueError("cpu must contain one to three faction IDs")
     cpu_team = case.get("cpu_team", False)
     if type(cpu_team) is not bool:
         raise ValueError("cpu_team must be a boolean")
+    setup = {"screen": SCREEN_PLAY, "map": map_id, "player": player,
+             "bots": len(cpu), "cpu": cpu}
+    if "cpu_team" in case:
+        setup["cpu_team"] = cpu_team
+    return setup
+
+
+def check_title(replay, sym, sizes, case_name, cartridge):
+    if (read_value(replay, sym, sizes, "screen", 4) != SCREEN_TITLE or
+            read_value(replay, sym, sizes, "frontier_human_faction", 1) != CARTRIDGES.index(cartridge)):
+        raise RuntimeError(f"{case_name}: wrong title state for {cartridge}")
+
+
+def check_match_setup(replay, sym, sizes, case_name, expected):
+    setup = {
+        "screen": read_value(replay, sym, sizes, "screen", 4),
+        "map": read_value(replay, sym, sizes, "original_skirmish_map", 4),
+        "player": read_value(replay, sym, sizes, "frontier_human_faction", 1),
+        "bots": read_value(replay, sym, sizes, "skirmish_bots", 4),
+    }
+    if sizes.get("frontier_cpu_faction") != 3:
+        raise ValueError("missing or unexpected symbol frontier_cpu_faction")
+    setup["cpu"] = list(replay.read(sym["frontier_cpu_faction"], expected["bots"]))
+    if "frontier_cpu_team" in sym or expected.get("cpu_team", False):
+        team = read_value(replay, sym, sizes, "frontier_cpu_team", 4)
+        if team != int(expected.get("cpu_team", False)):
+            raise RuntimeError(f"{case_name}: wrong CPU team mode")
+    if "cpu_team" in expected:
+        setup["cpu_team"] = expected["cpu_team"]
+    if setup != expected:
+        raise RuntimeError(f"{case_name}: setup {setup} != {expected}")
+    return setup
+
+
+def run_case(case, runner, output, sym, sizes, cartridge="foundry", *, pacing=False):
+    expected = match_setup(case)
     edges, setup_update, end = case_inputs(case, cartridge)
     if end <= setup_update:
         raise ValueError("case must continue beyond the setup checkpoint")
@@ -109,9 +151,7 @@ def run_case(case, runner, output, sym, sizes, cartridge="foundry", *, pacing=Fa
     proc, replay, log = physical.start(runner, rom, output, sym, sizes)
     try:
         replay.play_to(TITLE_UPDATE, edges)
-        if (read_value(replay, sym, sizes, "screen", 4) != SCREEN_TITLE or
-                read_value(replay, sym, sizes, "frontier_human_faction", 1) != CARTRIDGES.index(cartridge)):
-            raise RuntimeError(f"{case['name']}: wrong title state for {cartridge}")
+        check_title(replay, sym, sizes, case["name"], cartridge)
         if pacing:
             timings = ReplayPacing(case["name"], setup_update)
 
@@ -124,24 +164,7 @@ def run_case(case, runner, output, sym, sizes, cartridge="foundry", *, pacing=Fa
             replay.play_to(setup_update, edges, on_update=observe)
         else:
             replay.play_to(setup_update, edges)
-        setup = {
-            "screen": read_value(replay, sym, sizes, "screen", 4),
-            "map": read_value(replay, sym, sizes, "original_skirmish_map", 4),
-            "player": read_value(replay, sym, sizes, "frontier_human_faction", 1),
-            "bots": read_value(replay, sym, sizes, "skirmish_bots", 4),
-        }
-        if sizes.get("frontier_cpu_faction") != 3:
-            raise ValueError("missing or unexpected symbol frontier_cpu_faction")
-        setup["cpu"] = list(replay.read(sym["frontier_cpu_faction"], len(cpu)))
-        expected = {"screen": SCREEN_PLAY, "map": case["map"], "player": case["player"],
-                    "bots": len(cpu), "cpu": cpu}
-        if setup != expected:
-            raise RuntimeError(f"{case['name']}: setup {setup} != {expected}")
-        if "frontier_cpu_team" in sym or cpu_team:
-            if read_value(replay, sym, sizes, "frontier_cpu_team", 4) != int(cpu_team):
-                raise RuntimeError(f"{case['name']}: wrong CPU team mode")
-        if "cpu_team" in case:
-            setup["cpu_team"] = cpu_team
+        setup = check_match_setup(replay, sym, sizes, case["name"], expected)
         start_cycle = replay.clock()
         if pacing:
             replay.play_to(end, edges, on_update=observe)

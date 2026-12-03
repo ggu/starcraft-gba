@@ -66,6 +66,10 @@ update takes and detect restarts during a match. See the
 [mixed-team replay audit](docs/audits/2026-12-03-frontier-mixed-lineups.md)
 for a complete command and the recorded matches.
 
+The [near-capacity battle replay](docs/audits/2026-12-03-frontier-near-capacity.md)
+measures a live fight with 90–95 units and reports unit counts, draw and
+update costs, and VBlank intervals on each cartridge.
+
 ## Optional StarCraft 64 profiles
 
 This profile requires a legally obtained StarCraft 64 USA ROM that you are entitled to use. The project does not provide the ROM, imported content, or converted assets. Preparation accepts a `.z64`, `.v64`, or `.n64` image, or a ZIP containing exactly one 32 MiB N64 image. It normalizes byte order and checks the resulting image against SHA-1 `a36d91b5aac7bb95df0d7de5f9814f5270e25c2b`.

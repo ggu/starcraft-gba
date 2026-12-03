@@ -19,6 +19,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier near-capacity pacing.** A controller tape holds 90–95 of
+  96 unit slots for 600 consecutive battle frames. Release `e105f807`
+  has 142 three-VBlank updates on each faction cartridge. Use this
+  reproducible window to focus optimization on the measured draw and
+  orders costs, then qualify equivalent input on a physical GBA SP.
+  [Battle replay and baseline](audits/2026-12-03-frontier-near-capacity.md)
+
 - **Frontier crowded battles.** Share one collision scan across eight
   steering headings and draw unit bodies and health bars with packed
   Mode 4 writes. The two crowded Stone Gardens Team tapes go from 74
