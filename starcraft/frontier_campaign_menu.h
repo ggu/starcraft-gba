@@ -28,7 +28,7 @@ frontier_campaign_menu_draw(int selected, unsigned completed)
 
     for (int mission = 0; mission < FRONTIER_CAMPAIGN_MISSION_COUNT; mission++) {
         const FrontierCampaignMission *entry = frontier_campaign_mission(mission);
-        int y = 48 + mission * 35;
+        int y = 46 + mission * 26;
         int focused = selected == mission;
         int unlocked = frontier_campaign_menu_unlocked(mission, completed);
         int complete = (unsigned)mission < completed;
@@ -36,19 +36,19 @@ frontier_campaign_menu_draw(int selected, unsigned completed)
         int status_color = complete ? C_GREEN : unlocked ? C_CYAN : C_DIM;
 
         if (focused) {
-            gfx_frame(19, y - 4, 202, 29, C_CYAN);
+            gfx_frame(19, y - 3, 202, 24, C_CYAN);
             gfx_text(24, y, ">", C_HIGHLIGHT);
             if (unlocked) title_color = C_HIGHLIGHT;
         }
         gfx_text(35, y, entry->title, title_color);
         gfx_text(161, y, complete ? "COMPLETE" : unlocked ? "READY" : "LOCKED",
                  status_color);
-        gfx_text(35, y + 12, entry->objective, unlocked ? C_WHITE : C_DIM);
+        gfx_text(35, y + 10, entry->objective, unlocked ? C_WHITE : C_DIM);
     }
 
     gfx_text(25, 122, "UP/DOWN MISSION", C_CYAN);
     gfx_text(25, 136, frontier_campaign_menu_unlocked(selected, completed)
-             ? "A DEPLOY  B BACK" : "FINISH MISSION 1  B BACK", C_CYAN);
+             ? "A DEPLOY  B BACK" : "FINISH PRIOR MISSION  B BACK", C_CYAN);
 }
 
 static void
@@ -59,7 +59,9 @@ frontier_campaign_pause_draw(int mission)
     gfx_frame(20, 25, 200, 103, C_CYAN);
     gfx_text(32, 35, entry->title, C_GOLD);
     gfx_text(32, 49, entry->objective, C_WHITE);
-    gfx_text(32, 68, "A RESUME      R RESTART", C_CYAN);
+    if (mission == FRONTIER_RELAY_MISSION)
+        gfx_text(32, 60, "MARKED SITE / HOLD 30 SEC", C_DIM);
+    gfx_text(32, 72, "A RESUME      R RESTART", C_CYAN);
     gfx_text(32, 81, "B MISSIONS", C_CYAN);
     gfx_text(32, 104, "D-PAD CURSOR   B COMMAND", C_DIM);
     gfx_text(32, 115, "R ARMY   L HOLD SELECT BOX", C_DIM);
@@ -72,8 +74,12 @@ frontier_campaign_result_draw(int won, int has_next)
     gfx_frame(20, 40, 200, 72, won ? C_GOLD : C_RED);
     gfx_text(32, 51, won ? "MISSION COMPLETE" : "OUTPOST LOST",
              won ? C_GOLD : C_RED);
-    gfx_text(32, 67, won ? (has_next ? "NEXT MISSION READY" : "CAMPAIGN COMPLETE")
-                        : "DEFEND YOUR COMMAND CENTER", C_WHITE);
+    const char *status = "DEFEND YOUR COMMAND CENTER";
+    if (won) status = has_next ? "NEXT MISSION READY" : "CAMPAIGN COMPLETE";
+    else if (frontier_campaign_selected == FRONTIER_RELAY_MISSION &&
+             has_building(SIDE, B_COMMAND))
+        status = frontier_relay_started ? "RELAY DEPOT DESTROYED" : "RELAY DEADLINE MISSED";
+    gfx_text(32, 67, status, C_WHITE);
     gfx_text(32, 88, won ? (has_next ? "A NEXT    B MISSIONS" : "A/B MISSIONS")
                         : "A RETRY   B MISSIONS", C_CYAN);
 }

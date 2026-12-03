@@ -15,15 +15,18 @@ frontier_campaign_mission(unsigned mission)
     static const FrontierCampaignMission missions[FRONTIER_FACTION_COUNT][FRONTIER_CAMPAIGN_MISSION_COUNT] = {
         {
             {"SHIFT CHANGE", "FIELD 6 RIFLERS", 0, FRONTIER_ROVERS, 6, 0},
-            {"BREAK THE LINE", "RAZE EAST BARRACKS", 1, FRONTIER_BULWARK, 9, 2}
+            {"BREAK THE LINE", "RAZE EAST BARRACKS", 1, FRONTIER_BULWARK, 9, 2},
+            {"FAR SIGNAL", "BUILD AND HOLD A DEPOT", 0, FRONTIER_ROVERS, 8, 5}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
-            {"DUST RUN", "RAZE EAST BARRACKS", 0, FRONTIER_FOUNDRY, 9, 4}
+            {"DUST RUN", "RAZE EAST BARRACKS", 0, FRONTIER_FOUNDRY, 9, 4},
+            {"KEEP THE FREQUENCY", "BUILD AND HOLD A DEPOT", 1, FRONTIER_BULWARK, 10, 5}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
-            {"STONE BREACH", "RAZE EAST BARRACKS", 1, FRONTIER_ROVERS, 6, 4}
+            {"STONE BREACH", "RAZE EAST BARRACKS", 1, FRONTIER_ROVERS, 6, 4},
+            {"LAST LIGHT", "BUILD AND HOLD A DEPOT", 1, FRONTIER_FOUNDRY, 10, 3}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -40,14 +43,96 @@ frontier_campaign_configure(int mission)
     frontier_cpu_faction[0] = setup->opponent;
 }
 
-enum { FRONTIER_CAMPAIGN_POST_X = 384, FRONTIER_CAMPAIGN_POST_Y = 160 };
+enum {
+    FRONTIER_CAMPAIGN_POST_X = 384, FRONTIER_CAMPAIGN_POST_Y = 160,
+    FRONTIER_RELAY_MISSION = 2,
+    FRONTIER_RELAY_X = 256, FRONTIER_RELAY_Y = 176,
+    FRONTIER_RELAY_BUILD_LIMIT = 45 * 30,
+    FRONTIER_RELAY_HOLD_TICKS = 30 * 30,
+    FRONTIER_RELAY_REINFORCE = 12 * 30
+};
+
+/* The relay uses an ordinary paid supply depot. The mission tracks when it
+ * finishes, so a foundation cannot start the defense timer. */
+static int frontier_relay_started;
+static int frontier_relay_depot;
+
+static void
+frontier_relay_wave(int fighters, int north)
+{
+    for (int i = 0; i < fighters; ++i) {
+        int x = 352 + 16 * (i % 3);
+        int y = (north ? 96 : 248) + 16 * (i / 3);
+        int slot = spawn_unit(ENEMY, U_MARINE, x, y);
+        if (slot < 0) break;
+        u[slot].order = ORDER_ATTACK_MOVE;
+        u[slot].tx = FRONTIER_RELAY_X;
+        u[slot].ty = FRONTIER_RELAY_Y;
+    }
+}
+
+static int
+frontier_relay_depot_ready(int i)
+{
+    return building_complete(i) && b[i].owner == SIDE && b[i].type == B_DEPOT &&
+        b[i].x == FRONTIER_RELAY_X && b[i].y == FRONTIER_RELAY_Y;
+}
+
+static void
+frontier_relay_check(const FrontierCampaignMission *setup)
+{
+    if (!frontier_relay_started) {
+        if (frame > FRONTIER_RELAY_BUILD_LIMIT) {
+            lost = 1;
+            return;
+        }
+        for (int i = 0; i < MAX_BUILDINGS; ++i) {
+            if (frontier_relay_depot_ready(i)) {
+                frontier_relay_depot = i;
+                frontier_relay_started = frame;
+                frontier_relay_wave(setup->guards, 1);
+                break;
+            }
+        }
+        return;
+    }
+    if (!frontier_relay_depot_ready(frontier_relay_depot)) {
+        lost = 1;
+        return;
+    }
+    int elapsed = frame - frontier_relay_started;
+    if (elapsed == FRONTIER_RELAY_REINFORCE) frontier_relay_wave(setup->guards + 2, 0);
+    if (elapsed >= FRONTIER_RELAY_HOLD_TICKS) won = 1;
+}
+
+static void
+frontier_relay_draw(void)
+{
+    int x = FRONTIER_RELAY_X - camx, y = 12 + FRONTIER_RELAY_Y - camy;
+    if (!frontier_relay_started && x > -15 && x < 255 && y > -3 && y < 135)
+        gfx_frame(x - 15, y - 15, 31, 31, C_CYAN);
+    int ticks = frontier_relay_started
+        ? FRONTIER_RELAY_HOLD_TICKS - (frame - frontier_relay_started)
+        : FRONTIER_RELAY_BUILD_LIMIT - frame;
+    gfx_rect(4, 15, 118, 12, C_PANEL);
+    gfx_text(8, 17, frontier_relay_started ? "HOLD RELAY" : "DEPOT ON MARK", C_CYAN);
+    gfx_num(99, 17, (limit(ticks, 0, FRONTIER_RELAY_BUILD_LIMIT) + 29) / 30, C_WHITE);
+}
 
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (!setup->guards) {
+    if (mission == FRONTIER_RELAY_MISSION) {
+        frontier_relay_started = 0;
+        frontier_relay_depot = -1;
+        cx = FRONTIER_RELAY_X;
+        cy = FRONTIER_RELAY_Y;
+        spawn_unit(SIDE, U_SCV, cx - 20, cy - 24);
+        for (int i = 0; i < setup->fighters; ++i)
+            spawn_unit(SIDE, U_MARINE, cx - 24 - (i % 3) * 16, cy + 16 + (i / 3) * 14);
+    } else if (!setup->guards) {
         cx = 160;
         cy = 112;
         minerals = setup->fighters * unit_cost(U_MARINE);
@@ -72,7 +157,9 @@ frontier_campaign_check(int mission)
         lost = 1;
         return;
     }
-    if (setup->guards) {
+    if (mission == FRONTIER_RELAY_MISSION) {
+        frontier_relay_check(setup);
+    } else if (setup->guards) {
         for (int i = 0; i < MAX_BUILDINGS; ++i)
             if (b[i].alive && b[i].owner == ENEMY && b[i].type == B_BARRACKS &&
                 b[i].x == FRONTIER_CAMPAIGN_POST_X && b[i].y == FRONTIER_CAMPAIGN_POST_Y)

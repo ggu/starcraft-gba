@@ -10812,7 +10812,11 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC64_IMPORTED_MISSION
     update_imported_mission();
 #elif defined(SC_ORIGINAL_SKIRMISH)
-    skirmish_update();
+#ifdef SC_FRONTIER_FACTION
+    /* The authored assault waves keep their relay objective. */
+    if (frontier_campaign_selected != FRONTIER_RELAY_MISSION)
+#endif
+        skirmish_update();
 #endif
 #if defined(SC64_IMPORTED_MISSION) && defined(SC64_DIAGNOSTIC_UPDATE)
     sc64_update_mission_cycles = gba_clock() - sc64_update_stage_start;
@@ -13406,6 +13410,9 @@ game_render(void)
         gfx_set_clip_y(12,120);
 #endif
 	draw_map();
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected == FRONTIER_RELAY_MISSION) frontier_relay_draw();
+#endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);
 #endif

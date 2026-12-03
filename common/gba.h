@@ -139,7 +139,7 @@ void save_write(const void *data,u32 length,u32 tag);
 #ifdef SC_FRONTIER_FACTION
 /* Two 16 KiB match slots each reserve a 16-byte header and progress tail. */
 #define FRONTIER_CAMPAIGN_MATCH_PAYLOAD_MAX (16384u - 16u - 16u)
-enum { FRONTIER_CAMPAIGN_MISSION_COUNT = 2 };
+enum { FRONTIER_CAMPAIGN_MISSION_COUNT = 3 };
 /* Number of consecutively completed missions. Blank progress reads as zero. */
 unsigned frontier_campaign_progress_load(unsigned faction);
 void frontier_campaign_progress_save(unsigned faction,unsigned completed);
