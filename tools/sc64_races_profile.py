@@ -219,7 +219,7 @@ def parse_dwarf_struct(text: str, name: str, elf_label: str = 'ELF') -> tuple[in
 def dwarf_struct_layout(elf: Path, name: str) -> tuple[int, DwarfOffsets]:
     """Read a C struct's DWARF size, field offsets, and scalar ABI widths."""
     text = subprocess.run(['arm-none-eabi-readelf', '--debug-dump=info', str(elf)],
-                          check=True, text=True, capture_output=True).stdout
+                          check=True, encoding='utf-8', errors='replace', capture_output=True).stdout
     return parse_dwarf_struct(text, name, elf.name)
 
 
