@@ -21,7 +21,8 @@ frontier_campaign_mission(unsigned mission)
             {"TWO CROSSINGS", "HOLD NORTH AND SOUTH", 1, FRONTIER_ROVERS, 5, 3},
             {"FURNACE LIFT", "EVACUATE THE SEALED CORE", 1, FRONTIER_BULWARK, 9, 3},
             {"COLD FOUNDRIES", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 12, 2},
-            {"SHELTER WATCH", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 3}
+            {"SHELTER WATCH", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 3},
+            {"TWIN FREQUENCY", "SYNC BOTH SIGNALS", 1, FRONTIER_ROVERS, 12, 4}
         },
         {
             {"FUEL THE RUN", "FIELD 8 SKIMMERS", 1, FRONTIER_FOUNDRY, 8, 0},
@@ -31,7 +32,8 @@ frontier_campaign_mission(unsigned mission)
             {"DIVIDE THE WATCH", "HOLD NORTH AND SOUTH", 0, FRONTIER_BULWARK, 6, 2},
             {"LAST LOAD OUT", "EVACUATE THE SEALED CORE", 1, FRONTIER_FOUNDRY, 10, 3},
             {"CUT THE SUPPLY", "SHUT DOWN BOTH WORKS", 1, FRONTIER_FOUNDRY, 12, 2},
-            {"RELIEF CORRIDOR", "RESTORE BOTH SHELTERS", 0, FRONTIER_FOUNDRY, 12, 3}
+            {"RELIEF CORRIDOR", "RESTORE BOTH SHELTERS", 0, FRONTIER_FOUNDRY, 12, 3},
+            {"OPEN CHANNEL", "SYNC BOTH SIGNALS", 0, FRONTIER_FOUNDRY, 12, 4}
         },
         {
             {"GATE WATCH", "FIELD 5 WARDENS", 0, FRONTIER_FOUNDRY, 5, 0},
@@ -41,7 +43,8 @@ frontier_campaign_mission(unsigned mission)
             {"TWIN SENTINELS", "HOLD NORTH AND SOUTH", 1, FRONTIER_FOUNDRY, 5, 3},
             {"LIFT SIGNAL", "EVACUATE THE SEALED CORE", 1, FRONTIER_ROVERS, 9, 4},
             {"SILENCE THE WORKS", "SHUT DOWN BOTH WORKS", 0, FRONTIER_ROVERS, 11, 3},
-            {"LIGHTS IN THE RIDGE", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 4}
+            {"LIGHTS IN THE RIDGE", "RESTORE BOTH SHELTERS", 1, FRONTIER_ROVERS, 12, 4},
+            {"BEACON LINE", "SYNC BOTH SIGNALS", 1, FRONTIER_ROVERS, 12, 4}
         }
     };
     return &missions[SC_FRONTIER_FACTION][mission];
@@ -101,7 +104,12 @@ enum {
     FRONTIER_RELIEF_RANGE = 36, FRONTIER_RELIEF_HOSTILE_RANGE = 69,
     FRONTIER_RELIEF_COST = 2, FRONTIER_RELIEF_RATE = 12, FRONTIER_RELIEF_PERIOD = 15,
     FRONTIER_RELIEF_FIRST = 300, FRONTIER_RELIEF_SECOND = 750, FRONTIER_RELIEF_LAST = 1140,
-    FRONTIER_RELIEF_DEADLINE = 95 * 30
+    FRONTIER_RELIEF_DEADLINE = 95 * 30,
+    FRONTIER_SIGNAL_MISSION = 8, FRONTIER_SIGNAL_X = 360,
+    FRONTIER_SIGNAL_NORTH = 128, FRONTIER_SIGNAL_SOUTH = 288,
+    FRONTIER_SIGNAL_RANGE = 36, FRONTIER_SIGNAL_COST = 4,
+    FRONTIER_SIGNAL_PERIOD = 30, FRONTIER_SIGNAL_PULSES = 12,
+    FRONTIER_SIGNAL_WAVE = 450, FRONTIER_SIGNAL_DEADLINE = 90 * 30
 };
 
 /* The relay uses an ordinary paid supply depot. The mission tracks when it
@@ -634,12 +642,88 @@ frontier_relief_draw(void)
     gfx_num(150, 17, (ticks + 29) / 30, C_WHITE);
 }
 
+/* Both stations must be staffed at once. Each paired pulse consumes ore;
+ * leaving either station pauses the sequence without discarding progress. */
+static int frontier_signal_post[2], frontier_signal_pulses;
+static const int frontier_signal_y[2] = {FRONTIER_SIGNAL_NORTH, FRONTIER_SIGNAL_SOUTH};
+
+static int
+frontier_signal_alive(int site)
+{
+    int n = frontier_signal_post[site];
+    return n >= 0 && b[n].alive && b[n].owner == SIDE && b[n].type == B_DEPOT &&
+        b[n].x == FRONTIER_SIGNAL_X && b[n].y == frontier_signal_y[site];
+}
+
+static void
+frontier_signal_spawn(const FrontierCampaignMission *setup)
+{
+    frontier_signal_pulses = 0;
+    minerals = 100;
+    cx = 270; cy = 200;
+    for (int site = 0; site < 2; ++site) {
+        frontier_signal_post[site] = spawn_build(SIDE, B_DEPOT, FRONTIER_SIGNAL_X,
+                                                 frontier_signal_y[site], 0);
+        spawn_unit(SIDE, U_SCV, 290, frontier_signal_y[site]);
+    }
+    for (int i = 0; i < setup->fighters; ++i)
+        spawn_unit(SIDE, U_MARINE, 250 + (i % 4) * 12, 170 + (i / 4) * 14);
+}
+
+static void
+frontier_signal_check(const FrontierCampaignMission *setup)
+{
+    if (frame > FRONTIER_SIGNAL_DEADLINE || !frontier_signal_alive(0) ||
+        !frontier_signal_alive(1)) { lost = 1; return; }
+    if (frame == FRONTIER_SIGNAL_WAVE) {
+        for (int i = 0; i < setup->guards; ++i) {
+            int n = spawn_unit(ENEMY, U_MARINE, 448, 180 + i * 14);
+            if (n < 0) break;
+            u[n].order = ORDER_ATTACK_MOVE; u[n].tx = 160; u[n].ty = 160;
+        }
+    }
+    if (!(frame % FRONTIER_SIGNAL_PERIOD) && frontier_signal_pulses < FRONTIER_SIGNAL_PULSES &&
+        minerals >= FRONTIER_SIGNAL_COST) {
+        int staffed = 0;
+        for (int i = 0; i < MAX_UNITS; ++i) {
+            const Unit *unit = &u[i];
+            if (!unit->alive || unit->owner != SIDE || !IS_WORKER(unit->type) ||
+                unit->order != ORDER_IDLE) continue;
+            for (int site = 0; site < 2; ++site)
+                if (dist2(unit->x, unit->y, FRONTIER_SIGNAL_X, frontier_signal_y[site]) <=
+                    FRONTIER_SIGNAL_RANGE * FRONTIER_SIGNAL_RANGE) staffed |= 1 << site;
+        }
+        if (staffed == 3) { minerals -= FRONTIER_SIGNAL_COST; ++frontier_signal_pulses; }
+    }
+    if (frontier_signal_pulses < FRONTIER_SIGNAL_PULSES || frame < FRONTIER_SIGNAL_WAVE) return;
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && u[i].owner == ENEMY && !IS_WORKER(u[i].type)) return;
+    won = 1;
+}
+
+static void
+frontier_signal_draw(void)
+{
+    for (int site = 0; site < 2; ++site) {
+        int x = FRONTIER_SIGNAL_X - camx, y = 12 + frontier_signal_y[site] - camy;
+        if (x >= -16 && x < 256 && y >= -4 && y < 136)
+            gfx_frame(x - 16, y - 16, 33, 33, frontier_signal_alive(site) ? C_CYAN : C_RED);
+    }
+    gfx_rect(4, 15, 170, 12, C_PANEL);
+    gfx_text(8, 17, "SYNC", C_CYAN);
+    gfx_num(42, 17, frontier_signal_pulses, C_WHITE);
+    gfx_text(58, 17, "/12", C_WHITE);
+    gfx_num(135, 17, (limit(FRONTIER_SIGNAL_DEADLINE - frame, 0, FRONTIER_SIGNAL_DEADLINE) + 29) / 30, C_WHITE);
+}
+
 static void
 frontier_campaign_spawn(int mission)
 {
     const FrontierCampaignMission *setup = frontier_campaign_mission((unsigned)mission);
     spawn_build(SIDE, B_BARRACKS, 160, 112, 0);
-    if (mission == FRONTIER_RELIEF_MISSION) {
+    if (mission == FRONTIER_SIGNAL_MISSION) {
+        frontier_signal_spawn(setup);
+    } else if (mission == FRONTIER_RELIEF_MISSION) {
         frontier_relief_spawn(setup);
     } else if (mission == FRONTIER_WORKS_MISSION) {
         frontier_works_spawn(setup);
@@ -686,7 +770,9 @@ frontier_campaign_check(int mission)
         lost = 1;
         return;
     }
-    if (mission == FRONTIER_RELIEF_MISSION) {
+    if (mission == FRONTIER_SIGNAL_MISSION) {
+        frontier_signal_check(setup);
+    } else if (mission == FRONTIER_RELIEF_MISSION) {
         frontier_relief_check(setup);
     } else if (mission == FRONTIER_WORKS_MISSION) {
         frontier_works_check();
