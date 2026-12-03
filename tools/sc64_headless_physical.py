@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from collections.abc import Callable
 from pathlib import Path
 import select
 import subprocess
@@ -43,10 +44,20 @@ class PhysicalReplay(HeadlessReplay):
             self.completed = counter
             count -= n
 
-    def play_to(self, end: int, all_events: list[tuple[int, int]]) -> None:
-        """Play transitions with zero-based tick strictly below end."""
+    def play_to(self, end: int, all_events: list[tuple[int, int]], *,
+                on_update: Callable[[int], None] | None = None) -> None:
+        """Play transitions below end, optionally observing each completed update."""
         if type(end) is not int or end < self.completed:
             raise ValueError("physical page end precedes current update")
+
+        def advance_to(stop: int) -> None:
+            if on_update is None:
+                self._advance(stop - self.completed)
+                return
+            while self.completed < stop:
+                self._advance(1)
+                on_update(self.completed)
+
         last_tick = -1
         prior_mask = None
         for tick, mask in all_events:
@@ -63,11 +74,11 @@ class PhysicalReplay(HeadlessReplay):
             prior_mask = None
             if tick >= end:
                 break
-            self._advance(tick - self.completed)
+            advance_to(tick)
             self.set_keys(mask)
         if prior_mask is not None and prior_mask != self.held:
             raise ValueError("consumed transitions disagree with held keys")
-        self._advance(end - self.completed)
+        advance_to(end)
 
     def play_page(self, page: dict) -> None:
         first, end, events = page.get("first"), page.get("end"), page.get("events")
