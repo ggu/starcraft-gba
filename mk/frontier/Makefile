@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Independently authored battle maps and the deterministic standalone bot AI.
-FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE
+FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE -DSC_FRONTIER_PACKED_BFS
 ORIGINAL_SKIRMISH_FLAGS := -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH $(FRONTIER_ROUTE_CACHE_FLAGS)
 .PHONY: original-skirmish test-original-skirmish
 original-skirmish: build/Frontier-Skirmish-GBA.gba

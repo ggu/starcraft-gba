@@ -1977,7 +1977,10 @@ static void sc64_routes_grid_commit(void);
 static void sc64_range_route_forget_target(int target);
 #endif
 #else
-static u16 bfs_first[MAP_CELLS], bfs_queue[MAP_CELLS];
+static u16 bfs_queue[MAP_CELLS];
+#if !defined(SC_ORIGINAL_SKIRMISH) || !defined(SC_FRONTIER_PACKED_BFS)
+static u16 bfs_first[MAP_CELLS];
+#endif
 static u16 bfs_seen[MAP_CELLS], bfs_generation;
 #endif
 /* Boolean cache state; a byte avoids padding before route/save scratch. */
@@ -3880,62 +3883,7 @@ is_traversable(int col, int row, int from_cell)
 #include "sc64_depot_goal.h"
 _Static_assert(MAX_BUILDINGS < 0x4000, "facility slot keys must fit the tagged route namespace");
 
-#ifndef SC64_IMPORTED_MISSION
-/* Keep column and row in the queue so visiting a tile never divides by the
- * map width. Each entry inherits the first step of the parent that found it. */
-_Static_assert(MAP_COLS <= 256 && MAP_ROWS <= 256, "walk queue packs tile coordinates in bytes");
-
-static inline __attribute__((always_inline)) int
-walk_search_begin(int cell, int packed)
-{
-    if (!path_grid_valid)
-        build_path_grid();
-    if (++bfs_generation == 0) {
-        memset(bfs_seen, 0, sizeof(bfs_seen));
-        bfs_generation = 1;
-    }
-    bfs_seen[cell] = bfs_generation;
-    bfs_first[cell] = (u16)packed;
-    bfs_queue[0] = (u16)packed;
-    return 1;
-}
-
-static inline __attribute__((always_inline)) void
-walk_search_enqueue(int cell, int packed, int first, int *tail)
-{
-    if (bfs_seen[cell] == bfs_generation || !SC64_GRID_GET(path_walkable, cell))
-        return;
-    bfs_seen[cell] = bfs_generation;
-    bfs_first[cell] = (u16)(first < 0 ? packed : first);
-    bfs_queue[(*tail)++] = (u16)packed;
-}
-
-static inline __attribute__((always_inline)) int
-walk_search_expand(int packed, int col, int row, int cell, int start, int tail)
-{
-    int first = cell == start ? -1 : bfs_first[cell];
-    /* Keep the original neighbor order for equally short approaches. The
-     * blocked start can be processed but is already seen and never reentered. */
-    if (col + 1 < MAP_COLS)
-        walk_search_enqueue(cell + 1, packed + 1, first, &tail);
-    if (col > 0)
-        walk_search_enqueue(cell - 1, packed - 1, first, &tail);
-    if (row + 1 < MAP_ROWS)
-        walk_search_enqueue(cell + MAP_COLS, packed + 256, first, &tail);
-    if (row > 0)
-        walk_search_enqueue(cell - MAP_COLS, packed - 256, first, &tail);
-    return tail;
-}
-
-static inline __attribute__((always_inline)) void
-walk_search_step(int cell, int *next_x, int *next_y)
-{
-    unsigned first = bfs_first[cell];
-    *next_x = (first & 255u) * 16 + 8;
-    *next_y = (first >> 8) * 16 + 8;
-}
-
-#endif
+#include "walk_search.h"
 
 /* Breadth-first on the bounded walk grid; return the first tile toward goal. */
 static int GBA_HOT
@@ -3961,17 +3909,17 @@ path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
         return frontier_route_result(first, tx, ty, next_x, next_y);
     }
 #endif
-    int tail = walk_search_begin(start, start_col + start_row * 256);
+    int tail = walk_search_begin(start, start_col, start_row);
     int goal_open = SC64_GRID_GET(path_walkable, goal_col + goal_row * MAP_COLS);
     while (head < tail) {
 	int packed = bfs_queue[head++];
-	int col = packed & 255, row = packed >> 8;
-	int cell = col + row * MAP_COLS;
+	int cell = walk_search_cell(packed);
+	int col = walk_search_col(packed), row = walk_search_row(packed);
 	if (FAST_ABS(col - goal_col) <= 1 && FAST_ABS(row - goal_row) <= 1) {
 	    int d = (col - goal_col) * (col - goal_col) + (row - goal_row) * (row - goal_row);
 	    if (d < bestd) {
 		bestd = d;
-		best = cell;
+		best = packed;
 	    }
 	    /* A blocked building/terrain target is approached from its nearest
 	     * reachable neighbour. Do not flood the entire map seeking that same
@@ -3981,18 +3929,19 @@ path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
 	}
 	tail = walk_search_expand(packed, col, row, cell, start, tail);
     }
+    int result = best < 0 ? -1 : walk_search_cell(best) == start ? -2 :
+                 (int)walk_search_first(best, start);
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_CACHE)
-    frontier_route_cache_put(start, goal_col + goal_row * MAP_COLS,
-                             best < 0 ? -1 : best == start ? -2 : bfs_first[best]);
+    frontier_route_cache_put(start, goal, result);
 #endif
-    if (best < 0)
-	return 0;
-    if (best == start) {
-	*next_x = tx;
-	*next_y = ty;
-	return 1;
+    if (result == -1)
+        return 0;
+    if (result == -2) {
+        *next_x = tx;
+        *next_y = ty;
+        return 1;
     }
-    walk_search_step(best, next_x, next_y);
+    walk_search_step((unsigned)result, next_x, next_y);
     return 1;
 #endif
 }
@@ -4008,20 +3957,21 @@ worker_depot_next(int x, int y, int home, int *next_x, int *next_y)
 #else
     int col = limit(x / 16, 0, MAP_COLS - 1), row = limit(y / 16, 0, MAP_ROWS - 1);
     int start = col + row * MAP_COLS, head = 0, goal = -1, gx = 0, gy = 0;
-    int tail = walk_search_begin(start, col + row * 256);
+    int tail = walk_search_begin(start, col, row);
     while (head < tail) {
         int packed = bfs_queue[head++];
-        col = packed & 255; row = packed >> 8;
-        int cell = col + row * MAP_COLS;
+        int cell = walk_search_cell(packed);
+        col = walk_search_col(packed);
+        row = walk_search_row(packed);
         if (SC64_GRID_GET(path_walkable, cell) &&
             sc64_depot_cell_point(b[home].x, b[home].y, col, row, &gx, &gy)) {
-            goal = cell; break;
+            goal = packed; break;
         }
         tail = walk_search_expand(packed, col, row, cell, start, tail);
     }
     if (goal < 0) return 0;
-    if (goal == start) { *next_x = gx; *next_y = gy; return 1; }
-    walk_search_step(goal, next_x, next_y);
+    if (walk_search_cell(goal) == start) { *next_x = gx; *next_y = gy; return 1; }
+    walk_search_step(walk_search_first(goal, start), next_x, next_y);
     return 1;
 #endif
 }
