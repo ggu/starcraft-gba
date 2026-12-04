@@ -969,7 +969,7 @@ static unsigned sc64_p7_arbiter_detected_mask(int target, const u8 powered_canno
 volatile u32 sc64_arbiter_reset_cycles, sc64_arbiter_aura_cycles, sc64_arbiter_update_cycles, sc64_arbiter_detect_cycles;
 #endif
 
-static void sc64_p7_arbiter_cache_source_tick(void)
+static void __attribute__((noinline)) sc64_p7_arbiter_cache_source_tick_full(void)
 {
     unsigned i,j;
 #ifdef SC64_DIAGNOSTIC_SETUP
@@ -1200,6 +1200,42 @@ static void sc64_p7_arbiter_cache_source_tick(void)
 #endif
     RACE_PROTOSS_SERVICE_CLOCK[1]=(u8)global;
     RACE_PROTOSS_SERVICE_CLOCK[2]=(u8)(global>>8);
+}
+
+/* A tick without aura or intrinsic cloak needs no detector traversal.
+ * Keep the complete source service for any row needing live cache work. */
+static int __attribute__((noinline))
+sc64_p7_arbiter_cache_quiet_tick(void)
+{
+    const unsigned old_clock=(unsigned)RACE_PROTOSS_SERVICE_CLOCK[1] |
+                             ((unsigned)RACE_PROTOSS_SERVICE_CLOCK[2]<<8);
+    /* The full path handles first initialization and stagger resets. */
+    if (!sc64_p7_arbiter_cache_initialized || old_clock<=1u) return 0;
+    const unsigned dead_cache=sc64_p7_arbiter_pack(0,0,0,0);
+    for (unsigned i=0;i<MAX_UNITS;++i) {
+        const unsigned old=(unsigned)u[i].weapon;
+        if (!u[i].alive) {
+            /* The full aura and detector passes exclude dead units.
+             * Their cache normalization is idempotent on a decline. */
+            if (old!=dead_cache && !sc64_p7_arbiter_cache_empty_slot(i))
+                u[i].weapon=(u16)dead_cache;
+            continue;
+        }
+        if ((old & ~(31u<<8))!=SC64_P7_ARBITER_VALID ||
+            !SC64_P7_ARBITER_CACHE_VALID(old)) return 0;
+        const unsigned raw=(unsigned)RACE_PROTOSS_RAW(&u[i]);
+        if (raw==71u || sc64_p7_observer_is_cloaked(raw)) return 0;
+    }
+    const unsigned clock=old_clock-1u;
+    RACE_PROTOSS_SERVICE_CLOCK[1]=(u8)clock;
+    RACE_PROTOSS_SERVICE_CLOCK[2]=(u8)(clock>>8);
+    return 1;
+}
+
+static void sc64_p7_arbiter_cache_source_tick(void)
+{
+    if (!sc64_p7_arbiter_cache_quiet_tick())
+        sc64_p7_arbiter_cache_source_tick_full();
 }
 
 static void sc64_p7_arbiter_cache_frame_tick(void)
