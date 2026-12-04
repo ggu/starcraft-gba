@@ -779,6 +779,44 @@ static void fallback_differential(void)
     printf("fallback exact differential: %u comparisons\n", fallback_checks);
 }
 
+static void
+construction_approach_yields(void)
+{
+    const int owners[] = {SIDE, ENEMY};
+    memset(path_walkable, 255, sizeof(path_walkable));
+    path_grid_valid = 1;
+    for (unsigned k = 0; k < sizeof(owners) / sizeof(owners[0]); ++k) {
+        memset(u, 0, sizeof(u));
+        u[0].alive = u[1].alive = 1;
+        u[0].type = u[1].type = U_SCV;
+        u[0].raw_type = u[1].raw_type = sc64_race_raw_unit(U_SCV);
+        u[0].owner = SIDE;
+        u[0].order = ORDER_BUILD;
+        u[0].target = 2;
+        u[0].x = 64;
+        u[0].y = u[1].y = 64;
+        u[1].owner = owners[k];
+        u[1].order = ORDER_IDLE;
+        u[1].x = 70;
+        sc64_unit_buckets_begin();
+        assert(!unit_step_clear(&u[0], 65, 64));
+        for (int update = 0; update < 24; ++update) {
+            ++frame;
+            move_toward(&u[0], 100, 64);
+        }
+        assert(u[0].order == ORDER_BUILD && u[0].target == 2);
+        assert(u[1].order == ORDER_IDLE);
+        if (owners[k] == SIDE) {
+            assert(u[1].x != 70 || u[1].y != 64);
+            assert(u[0].x > 70);
+        } else {
+            assert(u[1].x == 70 && u[1].y == 64);
+        }
+        sc64_unit_buckets_end();
+    }
+    invalidate_path_grid();
+}
+
 int
 main(void)
 {
@@ -803,6 +841,7 @@ main(void)
     dirty_overflow();
 #endif
     drone_construction_invalidates();
+    construction_approach_yields();
     printf("sc64 contact cache: %lu step, %lu strict, %lu mask, %lu inactive-mask, "
            "%lu stock checks; %lu passes (%lu P6-active), %lu mutations; "
            "%lu failures\n", step_checks, strict_checks, mask_checks, inactive_mask_checks,

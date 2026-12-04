@@ -10,9 +10,8 @@
  * loc14 behind idle Marines, two of them in ORDER_MOVE 7-8 px short of their
  * slots).
  *
- * When a Move or attack-move mover's intended nonzero step is taken,
- * move_toward() calls sc64_move_blocked() (one out-of-line call: move_toward
- * is IWRAM code):
+ * When a Move, attack-move, or builder's intended nonzero step is blocked,
+ * move_toward() calls sc64_move_blocked() (one out-of-line call from IWRAM):
  *  1. Yield: of the idle allies of its owner that block that step (a unit
  *     the step does not move away from, as in unit_step_clear()), the
  *     nearest of up to SC64_ALLY_YIELD_TRIES that can moves
@@ -233,7 +232,7 @@ sc64_ally_yield_rank_mask(Unit *q, int nx, int ny, const u32 *seen,
 
 /* The mover's intended step (nx, ny) is taken. Returns 1 when the mover
  * may take it after all (an idle ally stepped aside), else 0 and the engine
- * steers as before. A Move or attack-move mover only, with a nonzero step:
+ * steers as before. A Move, attack-move, or builder with a nonzero step:
  *  1. Yield: the idle ally nearest the step that blocks it moves aside.
  *  2. Give up: with no ally moved, a Move within SC64_MOVE_GIVE_UP_RADIUS
  *     of its own point whose mover has no free step in any of the 8
@@ -249,7 +248,9 @@ sc64_move_blocked(Unit *q, int nx, int ny)
     static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
     static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
     int near[SC64_ALLY_YIELD_TRIES], near_distance[SC64_ALLY_YIELD_TRIES], count = 0;
-    if ((q->order != ORDER_MOVE && q->order != ORDER_ATTACK_MOVE) || (nx == q->x && ny == q->y)) return 0;
+    /* A stopped builder may occupy the only clear approach to its site. */
+    if ((q->order != ORDER_MOVE && q->order != ORDER_ATTACK_MOVE &&
+         q->order != ORDER_BUILD) || (nx == q->x && ny == q->y)) return 0;
     /* The SC64_ALLY_YIELD_TRIES nearest blockers, nearest first (slot order
      * on ties); the first that can step aside does. */
 #if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)

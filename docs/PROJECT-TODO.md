@@ -109,6 +109,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   DMA has zero eligible transfers while the camera snaps to four pixels.
   [Replays and next checks](audits/2026-12-04-engine-performance-holdouts.md)
 
+- **Terran builder replacement.** A paid foundation keeps its progress
+  after the builder leaves. Select a spare SCV and use the existing
+  contextual A action over the foundation. The replacement retains the
+  current progress and can move past an idle allied blocker on the
+  approach. Compare additional building types and occupied-site group
+  behavior before widening the command.
+  [Paired native and GBA checks](audits/2026-12-04-construction-clock.md#replacing-a-lost-builder)
+
 - **Packed Starport and attack sprites.** The completed Starport now
   uses the existing word compositor on Terran, Z10, P10 and Showcase.
   The current P10 battle saves 1.60% of guest cycles, and all 1,542

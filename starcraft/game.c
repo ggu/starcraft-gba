@@ -6396,6 +6396,8 @@ static int race_command_race(void)
 }
 #endif
 
+#include "construction_resume.h"
+
 /* Automatic construction selection must not steal an existing build order.
  * Explicit player orders may still interrupt construction normally. */
 static int
@@ -7735,6 +7737,7 @@ interact(void)
     {
 	int worker = find_selected_worker();
 	int refinery = nearest_refinery(cx, cy);
+        if (construction_resume_selected(worker)) return;
 	if (worker >= 0 && refinery >= 0 && dist2(cx, cy, b[refinery].x, b[refinery].y) < 24 * 24) {
 	    sc64_worker_reset_repair_for_gather(&u[worker]);
 	    u[worker].work_timer = 0;

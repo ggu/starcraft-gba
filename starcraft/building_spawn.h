@@ -36,6 +36,11 @@ spawn_build(int owner, int type, int x, int y, int constructing)
 #ifdef SC64_CAMPAIGN_CONTROLLER_HOST_STAGE
     sc64_current_building[i] = 255;
 #endif
+    /* A reused slot must never inherit an old worker order. */
+    for (int j = 0; j < MAX_UNITS; ++j)
+        if (u[j].alive && u[j].order == ORDER_BUILD && u[j].target == i) {
+            u[j].order = ORDER_IDLE; u[j].target = -1;
+        }
     /* Destruction leaves the selection index on the dead slot; a new
        structure there must not inherit it (and its selected vital bar). */
     if (selected_building == i)
