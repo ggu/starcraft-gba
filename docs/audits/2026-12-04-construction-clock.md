@@ -127,3 +127,18 @@ classic, Terran, Z10 and P10 readers verified the old zero case.
 
 Only the player-paid Refinery is covered. Source gas overlay playback
 and cancellation for other buildings remain separate work.
+
+## Native commands while two gas children are attached
+
+With the working SCV as the sole selected unit, three fresh input
+branches sent B and A, C-Right and A, or C-Down during the overlap.
+Each matched 46 paired neutral ticks for worker position, build
+order and target, foundation HP and timer, bank and mining counters,
+and the two active links. Images 430 and 432 unlinked at ticks 894
+and 901 on each branch. C-Down was a physical-input probe since the
+SCV HUD offered no Stop action in this state.
+
+The same SCV accepted C-Right as Move by tick 1360 after the foundation
+finished at tick 1356. The command cleared the construction target.
+All five emulator runs used zero guest-memory writes. The test leaves
+a genuinely abandoned foundation and its resumption unobserved.

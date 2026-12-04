@@ -51,3 +51,35 @@ passenger enters a Bunker. With the bounded fallback, that cuts update
 95th percentile rises slightly. Moving that prototype into release
 builds requires comparing subsequent indexed queries against the full
 scan across all actor types and transport transitions.
+
+## Check the nearest Bunker approach before live occupancy
+
+A Bunker has 24 candidate approach positions in the existing 8-pixel
+annulus. The boarding pass keeps all terrain-valid positions in a local
+mask and checks the nearest one against live actors first. When that
+point is blocked, the fallback visits the other terrain-valid points in
+the original order and skips a point whose distance cannot beat the best
+clear point. Exact distance ties keep the first row-major position.
+
+In the P10 Blood Bath control, the first Marine to board invalidates the
+collision index. The next two boarders each issue 13 full collision scans.
+The nearest terrain-valid point is clear for both, so the candidate issues
+one scan for each Marine. The other 46 full scans and both ordinary
+movement calls match. There is no persistent cache or change to Bunker
+capacity, boarding, arrival or retry rules.
+
+Against the prepared route release tree `3dec3cb5`, the sampled cold input
+falls from 1,878,672 to 1,611,536 guest cycles. Bunker boarding itself
+falls from 341,031 to 74,440 inclusive cycles. Both 1,200-input warm and
+cold continuations improve 0.56% in the mean. All 80 world, camera,
+palette and display observations match, and pause and re-exported SRAM
+agree byte for byte. The focused production check covers map edges,
+active and inactive actor buckets, a blocked nearest point, no clear
+point and distance ties. Physical hardware pacing remains open.
+
+The same replay on release `45f7481d` and the combined patch reproduces
+the reduction. The cold peak is 1,878,706 to 1,611,551 cycles. The
+three boarding calls use 341,047 to 74,415 inclusive cycles. The save
+bytes, all sampled worlds and the paired rendered pages agree. The
+presented page differs at input 870 during a pending flip and agrees
+at 871. The raw bitmap pages and palette match throughout that cut.
