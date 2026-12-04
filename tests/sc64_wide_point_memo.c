@@ -104,6 +104,49 @@ static int wide_memo_contains(int goal)
     return 0;
 }
 
+/* The stock prefix fixture defaults to donor-capable physical fields.
+ * Select the fixed wide layout used by the cartridge's prefix reader. */
+static void check_cold_prefix_memo(void)
+{
+    enum { FAR_ORIGIN = 126, WORKSPACE_INDEX = 1000, CANARY = 0x5c6a };
+    race_cols = race_rows = 128;
+    sc64_routes_reset();
+    build_benchmark_grid(WINDING_LANE, 0);
+    assert(sc64_route_configure());
+    sc64_route_pcount = 0;
+    check_memo_goal(1);
+    check_memo_goal(2);
+    assert(sc64_wide_memo.reached && sc64_wide_memo.goal == 1);
+    assert(wide_memo_contains(2));
+    for (int goal = 1; goal <= 2; ++goal) {
+        bfs_queue[WORKSPACE_INDEX] = CANARY;
+        const u32 builds = sc64_route_builds;
+        const int slot = sc64_route_slot_for(goal, FAR_ORIGIN);
+        assert(slot >= 0 && sc64_route_builds == builds + 1);
+        assert(sc64_route_goal[slot] == goal && !sc64_point_prefix_find(slot));
+        assert(bfs_queue[WORKSPACE_INDEX] == CANARY);
+        reference_bfs(&oracle[POOL], goal);
+        for (int cell = 0; cell < MAP_COLS * MAP_ROWS; ++cell)
+            assert(sc64_route_get(slot, cell) == oracle[POOL].dir[cell]);
+    }
+
+    sc64_routes_reset();
+    sc64_route_pcount = 0;
+    build_path_grid();
+    check_memo_goal(1);
+    const int near_slot = sc64_route_slot_for(1, 2);
+    assert(near_slot >= 0);
+    const Sc64PointPrefix *prefix = sc64_point_prefix_find(near_slot);
+    assert(prefix && prefix->count == SC64_POINT_CERTIFIED_ONLY);
+    desired[3] = 0;
+    invalidate();
+    build_path_grid();
+    assert(!wide_memo_contains(1));
+    assert(!sc64_point_prefix_find(near_slot));
+    check_grid_unchanged();
+    puts("Cold point hits reuse exact anchor and delta fields after the local certificate declines.");
+}
+
 static double time_benchmark(enum BenchmarkLayout layout, int use_memo, unsigned queries)
 {
     static _Alignas(4) u8 output[SC64_MEMO_BYTES];
@@ -354,6 +397,7 @@ int main(int argc, char **argv)
     memset(desired, 1, sizeof(desired)); build_path_grid();
     check_memo_goal(81);
     check_repeated_rejection();
+    check_cold_prefix_memo();
     check_seed_alias();
     check_portal_splice();
     puts("Packed directions, discovery counts, canaries and edited walk grids matched scalar BFS.");
