@@ -17,15 +17,15 @@ BANKS = (
 PACKED = (
     'terran-base-building-words',
     'z10-terran-building-words',
-    'p10-hatchery-overmind-nexus-command_center-barracks-supply_depot-words',
+    'p10-hatchery-overmind-nexus-command_center-barracks-supply_depot-starport-words',
     'showcase-terran-base-building-words',
 )
 STOCK = ('', 'generated', 'p10-hatchery-overmind-nexus-words', '')
 DEFAULT = (
-    'terran-command_center-barracks-supply_depot-pylon-gateway-forge-words',
+    'terran-command_center-barracks-supply_depot-starport-pylon-gateway-forge-words',
     PACKED[1],
-    'p10-hatchery-overmind-nexus-command_center-barracks-supply_depot-pylon-gateway-forge-words',
-    'showcase-command_center-barracks-supply_depot-pylon-gateway-forge-words',
+    'p10-hatchery-overmind-nexus-command_center-barracks-supply_depot-starport-pylon-gateway-forge-words',
+    'showcase-command_center-barracks-supply_depot-starport-pylon-gateway-forge-words',
 )
 PROTOSS_ONLY = (
     'terran-pylon-gateway-forge-words', STOCK[1],

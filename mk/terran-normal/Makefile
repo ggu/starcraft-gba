@@ -21,7 +21,7 @@ endif
 endif
 TERRAN_BUILDING_WORD_EMPTY :=
 TERRAN_BUILDING_WORD_SPACE := $(TERRAN_BUILDING_WORD_EMPTY) $(TERRAN_BUILDING_WORD_EMPTY)
-TERRAN_BUILDING_WORD_NAMES := $(strip $(if $(filter 1,$(TERRAN_BUILDING_WORDS)),command_center barracks supply_depot) $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),pylon gateway forge))
+TERRAN_BUILDING_WORD_NAMES := $(strip $(if $(filter 1,$(TERRAN_BUILDING_WORDS)),$(SC64_TERRAN_WORD_BUILDINGS)) $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),pylon gateway forge))
 TERRAN_BUILDING_WORD_LEGACY_DIR := build/generated/terran-base-building-words
 TERRAN_BUILDING_WORD_DIR := $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),build/generated/terran-$(subst $(TERRAN_BUILDING_WORD_SPACE),-,$(TERRAN_BUILDING_WORD_NAMES))-words,$(TERRAN_BUILDING_WORD_LEGACY_DIR))
 TERRAN_BUILDING_WORD_BANK := $(TERRAN_BUILDING_WORD_DIR)/sc64_building_words_generated.h
@@ -30,7 +30,7 @@ TERRAN_BUILDING_WORD_FLAGS := -DSC64_BUILDING_WORDS_PROBE -I$(TERRAN_BUILDING_WO
 
 $(TERRAN_BUILDING_WORD_LEGACY_DIR)/sc64_building_words_generated.h: $(LATE_TERRAN_STAGE)/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build
 	mkdir -p $(dir $@)
-	$(PYTHON) tools/sc64_building_words.py $< --frame command_center --frame barracks --frame supply_depot > $@.tmp
+	$(PYTHON) tools/sc64_building_words.py $< $(foreach frame,$(SC64_TERRAN_WORD_BUILDINGS),--frame $(frame)) > $@.tmp
 	mv $@.tmp $@
 
 build/generated/terran-%-words/sc64_building_words_generated.h: $(LATE_TERRAN_STAGE)/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build

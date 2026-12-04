@@ -70,13 +70,15 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   against the full battle windows to close the 30 fps gap.
   [Projectile lookup measurements](audits/2026-12-04-projectile-animation-index.md)
 
-- **Packed Starport and attack sprites.** The Starport accounts for 31.5%
-  of the clipped byte-sprite extents in eight sampled P10 battle updates.
-  Its separate packed trial saves 1.59% of total cycles on P10 and is flat
-  on Terran. Combining it with the existing Marine and Zealot packed poses
-  saves 2.57% on P10 and adds 370 kB of ROM code and data. Confirm dense
-  Z10 and Showcase timing and test all rendered frames before making a
-  default pack change. Private receipts are in `starport-word-attribution`.
+- **Packed Starport and attack sprites.** The completed Starport now
+  uses the existing word compositor on Terran, Z10, P10 and Showcase.
+  The current P10 battle saves 1.60% of guest cycles, and all 1,542
+  rendered battle frames match across paired neutral and recorded-control
+  windows. Paired Terran and Z10 timing is flat. The unshipped Marine and
+  Zealot pack adds 343 kB by itself. A compact row-extent prototype took
+  3.75% more total P10 cycles when placed in ROM. Leave it out and measure
+  larger reductions in orders and actor rendering against the same saves.
+  [Starport packing and checks](audits/2026-12-04-starport-word-packing.md)
 
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
@@ -88,10 +90,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   source-update clock used by its timelines. Keep source wait timing
   current even when a bank was restored with newer file timestamps.
   A native per-step link watch places the Refinery’s first gas image at
-  age 38 and the next at age 63. The GBA currently draws ordinary
-  construction layers and has no renderer for the stored gas requests.
-  Trace which native requests create which images and how their lifetimes
-  span construction stages before using request ages for playback.
+  age 38 and the next at age 63. A longer native run verifies a nine-tick
+  overlap between two 16-tick children. The GBA construction renderer
+  needs independent child lifetimes. The native menu pause freezes both
+  children and preserves the remainder of their lifetimes on resume.
+  Qualify placement, stage transitions and worker interruption separately
+  before activating the gas requests.
   [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
