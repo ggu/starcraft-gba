@@ -351,7 +351,7 @@ test-sc64-route-point-warm-blocked-gap: build/test-sc64-route-point-warm-blocked
 	./$< --point-certificate-only
 
 ROUTE_POINT_COMPOSED_TEST_FLAGS = $(ROUTE_POINT_RESERVE_FLAGS) $(POINT_PREFIX_COMPOSED_FLAGS)
-build/test-sc64-wide-point-memo: tests/sc64_wide_point_memo.c $(ROUTE_KEEP_TEST_DEPS) starcraft/sc64_route_wide_memo.h | build
+build/test-sc64-wide-point-memo: tests/sc64_wide_point_memo.c $(ROUTE_KEEP_TEST_DEPS) starcraft/sc64_route_wide_memo.h starcraft/sc64_route_portal_local.h | build
 	$(CLANG) $(ROUTE_POINT_COMPOSED_TEST_FLAGS) -DSC64_WIDE_POINT_MEMO_PROBE $< -o $@
 .PHONY: test-sc64-wide-point-memo
 test-sc64-wide-point-memo: build/test-sc64-wide-point-memo

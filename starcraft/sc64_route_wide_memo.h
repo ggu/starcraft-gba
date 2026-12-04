@@ -28,10 +28,17 @@ static struct {
     u8 slot;
 } sc64_wide_last_seed;
 
+typedef struct {
+    const u8 *field;
+    u16 goal, reached;
+} Sc64WidePortalDonor;
+static Sc64WidePortalDonor sc64_wide_portal_donors[SC64_ROUTE_SLOTS];
+
 static void sc64_wide_memo_reset(void)
 {
     sc64_wide_memo.reached = 0;
     sc64_wide_last_seed.reached = 0;
+    memset(sc64_wide_portal_donors, 0, sizeof(sc64_wide_portal_donors));
 }
 
 /* Packed fields occupy normal RAM. A route slot can begin at any byte. */
@@ -47,6 +54,45 @@ static void sc64_wide_copy_field(u8 *dst, const u8 *src)
 #pragma GCC unroll 4
     for (unsigned i = 0; i < SC64_MEMO_BYTES / sizeof(*in); ++i)
         out[i] = in[i];
+}
+
+#include "sc64_route_portal_local.h"
+_Static_assert(SC64_ROUTE_GRID_CELLS_PER_BYTE == 8, "portal proof needs a packed walk grid");
+_Static_assert(PORTAL_CAP * (sizeof(u16) + sizeof(u8)) + PORTAL_MARK_BYTES +
+               SC64_MEMO_BYTES <= sizeof(bfs_queue), "portal proof overlaps retained field");
+
+/* A completed field rooted beyond a single-cell separator has the same
+ * FIFO tree outside the pocket for every seed set confined to that pocket.
+ * Borrow only the nearest same-grid, completed live donor. */
+static int __attribute__((noinline))
+sc64_wide_try_portal(u8 *field, int goal)
+{
+    int donor_slot = -1, best = 9;
+    const int x = goal & 127, y = goal >> 7;
+    for (int i = 0; i < SC64_ROUTE_ACTIVE_SLOTS; ++i) {
+        const Sc64WidePortalDonor *d = &sc64_wide_portal_donors[i];
+        if (!d->reached || d->field == field || d->goal == (u16)goal ||
+            sc64_route_valid[i] != 1 || sc64_route_goal[i] != d->goal ||
+            sc64_route_field[i] != d->field || SC64_ROUTE_LAZY(i)) continue;
+#ifdef SC64_RANGE_WORK
+        if (sc64_range_route_copy_slot == i) continue;
+#endif
+#ifdef SC64_ROUTE_POINT_PREFIX_PROBE
+        if (sc64_point_prefix_find(i)) continue;
+#endif
+        int dx = (d->goal & 127) - x, dy = (d->goal >> 7) - y;
+        int distance = (dx < 0 ? -dx : dx) + (dy < 0 ? -dy : dy);
+        if (distance >= best) continue;
+        best = distance;
+        donor_slot = i;
+    }
+    if (donor_slot < 0) return -1;
+    const Sc64WidePortalDonor *d = &sc64_wide_portal_donors[donor_slot];
+    u8 *seen = (u8 *)(void *)(bfs_queue + PORTAL_CAP);
+    PortalQueue work = {bfs_queue, seen + PORTAL_MARK_BYTES};
+    int count = portal_probe(&work, seen, path_walkable, (unsigned)goal, d->goal, d->field);
+    if (!count) return -1;
+    return portal_apply(field, d->field, d->reached, &work, (unsigned)count);
 }
 
 static int __attribute__((noinline))
@@ -76,7 +122,10 @@ sc64_route_fill_wide_cached(u8 *field, int goal, const u8 *exact, int exact_reac
     }
     int reached = exact_reached;
     if (exact) sc64_wide_copy_field(field, exact);
-    else reached = sc64_route_fill_linear(field, goal);
+    else {
+        reached = sc64_wide_try_portal(field, goal);
+        if (reached < 0) reached = sc64_route_fill_linear(field, goal);
+    }
     if (reached <= SC64_MEMO_SMALL_FILL) return reached;
     /* A large flood supplies the anchor. Rotate when repeatedly queried
      * destinations are too different for a bounded packet. */
@@ -193,6 +242,10 @@ static int sc64_route_fill_wide_slot(int slot, int goal)
     }
 
     int reached = sc64_route_fill_wide_cached(field, goal, exact, exact_reached);
+    Sc64WidePortalDonor *d = &sc64_wide_portal_donors[slot];
+    d->reached = reached > SC64_MEMO_SMALL_FILL ? (u16)reached : 0;
+    d->goal = (u16)goal;
+    d->field = field;
     if (seed >= 0 && reached > SC64_MEMO_SMALL_FILL) {
         sc64_wide_last_seed.field = field;
         sc64_wide_last_seed.seed = seed;

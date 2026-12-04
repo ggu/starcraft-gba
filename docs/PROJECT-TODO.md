@@ -101,8 +101,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   overlap between two 16-tick children. The GBA construction renderer
   needs independent child lifetimes. The native menu pause freezes both
   children and preserves the remainder of their lifetimes on resume.
-  Qualify placement, stage transitions and worker interruption separately
-  before activating the gas requests.
+  New child images draw before older siblings after their parent and
+  keep the parent-frame offset chosen at birth. Native C-Down refunds
+  75 minerals on the observed paid Refinery, restores the neutral
+  geyser and removes both live overlays. Add a save-aware GBA
+  cancellation path and qualify placement, stage transitions and
+  worker interruption before activating the overlay requests.
   [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
@@ -272,11 +276,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   avoiding an expensive resume or full flood.
   [Current profiling cuts](audits/2026-12-04-race-skirmish-resume.md#dense-z7-routing-follow-up)
 
-- **Dense Z7 portal field splice.** The separate prototype reduces the
-  worst guest interval from 17.41M to 8.05M cycles and improves the
-  whole window by 1.16%. All 72 sampled world and display checks match.
-  Common updates can still cost about 38,000 extra cycles. Investigate
-  that cost before adopting the prototype.
+- **Dense Z7 single-cell route bottlenecks.** The 128×128 Z10 route
+  memo reuses a complete nearby field when both floods enter the same
+  region through one cell. The worst sampled input drops from 17.40M to
+  8.04M guest cycles, with 20 to six full floods. Total and p95 cycles
+  drop 1.16% and 2.20%. The 23 peak direction fields, 72 sampled world
+  and display observations, and reciprocal fresh loads match. The
+  next priority is the six remaining cold floods and the orders budget
+  on updates with no new route builds. Capture a fresh continuous Z7
+  victory and measure handheld pacing.
+  [Wide route replay](audits/2026-12-04-dense-wide-cache-replay.md#bounded-single-cell-exits)
 
 - **Repeated wide fields.** The archived dense Z7 census recorded 3,024
   full linear floods for 32 goal cells on the same grid. A scratch

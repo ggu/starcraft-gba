@@ -105,3 +105,52 @@ both current ARM builds. Their terminal frame and world fingerprint match
 at tick 267,585, with six hostile buildings still standing. The older
 victory does not reproduce on either current build. Retain a fresh current
 victory recording as a separate qualification task.
+
+## Bounded single-cell exits
+
+A complete live 128×128 field can supply the directions beyond a
+single-cell exit. The existing wide memo tries the nearest eligible
+completed point field within eight cells. A bounded FIFO walk expands
+the new goal's exact seeds and limits discovery to 64 cells. It reuses
+the donor only if one cell is left at a breadth boundary and the donor's
+entire seed set is on the explored side, including that cell. Every path
+to the exterior passes through the same cell. Both floods enter that
+exterior in the same order, so the packed directions and their ties
+are identical there. The splice writes the new directions for every
+discovered cell, including the exit. The donor stays immutable.
+
+Declines use the normal flood. A goal change, grid rebuild, incomplete
+field, slot reassignment or cache reset can disqualify the donor. In the
+paired replay, 140 accepted attempts average 34,708 guest cycles. The
+274 bounded declines average 16,990 cycles, with a 23,037-cycle maximum.
+Declines and no-donor lookups account for 0.069% of replay cycles. The
+splice uses 2,240 bytes in the existing work queue without touching the
+retained tail. It adds 112 bytes of EWRAM and 1,568 bytes of linked text
+on Z10. The IWRAM guard retains 352 bytes of headroom and the stack guards
+are unchanged. Terran, Protoss, Showcase and Unified produce identical
+ROM bytes to the preceding release. The ordinary route target verifies
+scalar tie order, multi-seed goals, an open-grid decline, invalidation,
+and untouched input and output guards under ASan and UBSan.
+
+The control is release `eeee08dc`. The same 4,901 ordinary inputs in the
+dense Z7 continuation reproduce these mGBA guest-cycle measurements.
+
+| Metric | Release control | Single-cell exit |
+| --- | ---: | ---: |
+| Total cycles | 7,741,109,590 | 7,650,935,982 |
+| p95 input cycles | 2,614,197 | 2,556,582 |
+| Peak input cycles | 17,396,477 | 8,038,173 |
+| Peak full linear floods | 20 | 6 |
+
+All 23 peak route-field and walkability hashes match. All 72 sampled
+world, indexed pages, palette and displayed-page observations match.
+The pause journals match byte for byte and reciprocal cold loads
+reproduce the continuation. One non-advancing input adds 222,667 cycles
+with zero route calls. The input before it adds 32,579 cycles in orders.
+The largest remaining update still exceeds the GBA frame budget.
+
+A separate continuation from an earned Z9 save wins at tick 57,399 on
+both builds. The 115 sampled world, camera, palette and display cuts
+agree. The candidate's pause and result records match the control,
+including reciprocal cold loads and the ordinary handoff to Z10.
+Current continuous Z7 victory and hardware pacing remain open.
