@@ -584,6 +584,8 @@ ui_draw_building(const Building *q)
     gfx_bar(124, 127, 54, 3, q->hp, q->maxhp, C_GREEN, C_RED_DARK);
     ui_num_right(178, 134, q->hp, C_GREEN);
     if (q->under_construction) {
+        if (paid_refinery_cancel_available(q))
+            gfx_text(98, 136, "L CANCEL", C_GOLD);
         gfx_bar(SLOTS_X, BAR_Y, 148, 2, q->build_progress, building_build_time(q->type), C_GOLD, C_SHADOW);
         return;
     }

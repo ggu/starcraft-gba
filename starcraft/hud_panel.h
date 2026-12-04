@@ -614,7 +614,11 @@ hud_draw_building(void)
         gfx_num(title_end + 12, HUD_NUMBER_Y, q->larva, C_WHITE);
     }
     hud_building_jobs(selected_building, &jobs, 1);
-    if (q->under_construction && !jobs.count) return; /* hud_panel_bars() shows its progress */
+    if (q->under_construction && !jobs.count) {
+        if (paid_refinery_cancel_available(q))
+            gfx_text(HUD_CHIP_X, HUD_HINT_Y, "L CANCEL", C_GOLD);
+        return; /* hud_panel_bars() shows its progress */
+    }
 #ifdef SC64_SHARED_NUKE_PROBE
     if (raw == SC64_NUKE_SILO_RAW) {
         int missile = race_nuke_silo_status(selected_building);

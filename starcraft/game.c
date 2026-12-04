@@ -1417,6 +1417,7 @@ typedef struct {
 #endif
 } Building;
 #endif
+#include "sc64_refinery_payment.h"
 #ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS
 #include "sc64_protoss_research_jobs.h"
 #endif
@@ -3471,6 +3472,14 @@ geyser_at(int x, int y)
     return -1;
 }
 
+static int __attribute__((noinline))
+paid_refinery_cancel_available(const Building *q)
+{
+    return q->type == B_REFINERY && q->level == PAID_REFINERY &&
+        q->alive && q->owner == SIDE && q->under_construction && q->hp > 0 &&
+        !q->queue_count && geyser_at(q->x, q->y) >= 0;
+}
+
 #if defined(SC64_CV5_COVER) && defined(SC64_RACES) && !defined(SC64_RACES_COVER_DATA)
 #error "CV5 cover requires a cover-encoded race map header"
 #endif
@@ -5062,6 +5071,7 @@ destroy_building(int slot, int source_owner)
 {
     Building *q = &b[slot];
     if (!q->alive) return;
+    if (q->type == B_REFINERY) q->level = 0;
 #ifdef SC64_SHARED_NUKE_PROBE
     race_nuke_detach_addon(slot);
 #endif
@@ -6532,6 +6542,7 @@ start_build(int type)
 	minerals += cost;
 	return;
     }
+    if (type == B_REFINERY) b[slot].level = PAID_REFINERY;
     if (IS_WORKER(u[i].type) &&
         (u[i].order == ORDER_MINE || u[i].order == ORDER_GAS))
         u[i].work_timer = 0;
@@ -9373,6 +9384,7 @@ target_lists_unavailable:
 #else
             else if (++b[q->target].build_progress >= building_build_time(b[q->target].type)) {
 		b[q->target].under_construction = 0;
+                if (b[q->target].type == B_REFINERY) b[q->target].level = 0;
 		b[q->target].hp = b[q->target].maxhp;
 		b[q->target].build_progress = 0;
 #ifdef SC64_NEAREST_RESOURCE_DEPOT
@@ -9944,6 +9956,8 @@ update_exploration(void)
 #endif
 }
 
+#include "sc64_refinery_cancel.h"
+
 static void
 cancel_queue(int building)
 {
@@ -10196,7 +10210,7 @@ update_selection_box(u16 held, u16 pressed, int old_x, int old_y)
                      b[selected_building].alive && b[selected_building].owner == SIDE &&
                      (b[selected_building].queue_count ||
                       b[selected_building].type == B_BARRACKS)) cancel_queue(selected_building);
-            else cycle_selection();
+            else if (!cancel_paid_refinery(selected_building)) cycle_selection();
             box_state = 0;
         }
     }
@@ -12781,7 +12795,8 @@ draw_hud_commands_body(void)
                  q->type == B_BUNKER ? "BUNKER" : q->type == B_INFESTED_COMMAND ? "INFESTED COMMAND" :
                  q->type == B_CREEP_COLONY ? "CREEP COLONY" : "ENGINEERING BAY", C_WHITE);
 	if (q->under_construction)
-	    gfx_text(5, 137, "UNDER CONSTRUCTION", C_GOLD);
+	    gfx_text(5, 137, paid_refinery_cancel_available(q) ?
+                     "L CANCEL CONSTRUCTION" : "UNDER CONSTRUCTION", C_GOLD);
 	else if (q->type == B_BARRACKS) {
             gfx_text(65, 126, unit_name(train_type), C_WHITE);
             gfx_text(125, 126, "Q", C_CYAN);
