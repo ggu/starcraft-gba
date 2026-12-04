@@ -335,6 +335,17 @@ path_grid_build_full(void)
     }
 #else
     int col;
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+    if (race_mode && MAP_COLS == 64 && MAP_ROWS == 64
+#ifdef SC64_IMPORTED_SKIRMISH
+        && race_skirmish_map == 0
+#endif
+#ifdef SC64_SHOWCASE_ENABLED
+        && sc64_showcase_scene < 0
+#endif
+       ) sc64_outpost_grid_seed(path_walkable);
+    else {
+#endif
 #if defined(SC64_BULK_TERRAIN_GRID) && defined(SC64_RACES) && \
     defined(SC64_IMPORTED_MISSION) && \
     (defined(SC64_LARGE_MAPS) || defined(SC64_ZP_CAMPAIGN_STORAGE))
@@ -347,6 +358,9 @@ path_grid_build_full(void)
 	    int cell = col + row * MAP_COLS;
 	    SC64_GRID_SET(path_walkable, cell, !terrain_blocked(col, row));
 	}
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+    }
+#endif
 #endif
     for (i = 0; i < MAX_BUILDINGS; i++) if (b[i].alive) {
 #ifdef SC64_BATTLECRUISER_FLIGHT_EXPERIMENT

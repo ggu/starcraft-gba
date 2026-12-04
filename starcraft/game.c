@@ -3508,6 +3508,10 @@ terrain_provides_cover(int x, int y)
 }
 #endif
 
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+#include "sc64_outpost_grid.h"
+#endif
+
 static int
 terrain_blocked(int col, int row)
 {
@@ -3521,8 +3525,12 @@ terrain_blocked(int col, int row)
 #ifdef SC64_IMPORTED_SKIRMISH
     if(race_skirmish_map>0)return (sc64_skirmish_maps[race_skirmish_map-1].blocked[col+row*MAP_COLS]&1) != 0;
 #endif
+#ifdef SC64_OUTPOST_GRID_SEED
+    return sc64_outpost_blocked(col, row);
+#else
     return (col==31&&row>3&&row<60&&!(row>=14&&row<=18)&&!(row>=45&&row<=49))||
            (row==31&&col>3&&col<60&&!(col>=14&&col<=18)&&!(col>=45&&col<=49));
+#endif
 #else
 #ifdef SC64_SKIRMISH
 #ifdef SC_ORIGINAL_SKIRMISH
