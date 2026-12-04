@@ -70,6 +70,17 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   against the full battle windows to close the 30 fps gap.
   [Projectile lookup measurements](audits/2026-12-04-projectile-animation-index.md)
 
+- **Walking-frame selection and terrain shade cost.** A shared ARM
+  reciprocal multiply preserves the exact walking phase and replaces
+  the per-pose divide. The active Z10 skirmish sample saves 0.89% against
+  the pre-route build and the dense Z7 continuation after the routing
+  release saves 0.053%. The next rendering investigation is shaded tile
+  reuse. A dense Z7 trace records 3,488 misses in 6,140 lookups, and a
+  miss takes about 4,044 guest cycles at the median. Qualify lower-cost
+  approaches against both raw and displayed pixels and same-budget
+  ordinary play on two terrain sets.
+  [Walking phase measurements](audits/2026-12-04-walk-cycle-remainder.md)
+
 - **Packed Starport and attack sprites.** The completed Starport now
   uses the existing word compositor on Terran, Z10, P10 and Showcase.
   The current P10 battle saves 1.60% of guest cycles, and all 1,542
