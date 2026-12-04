@@ -524,12 +524,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Protoss stall to Bunker boarding and 72 subsequent full collision
   scans. Rejecting distant units before reading collision facts cuts that
   update from 3.05 million to 1.88 million guest cycles. The entire window
-  still averages about 774,500 cycles per update. The next large stall
-  spends about 1.06 million cycles selecting and checking reachable
-  worker depots. Profile the facility slot search and depot reselection,
-  then rerun the busy save continuations and measure cadence on a GBA SP.
+  still averages about 774,000 cycles per update. In the next large stall,
+  a path-grid rebuild makes 64 workers miss their cached depot. An
+  ascending list of live depot slots cuts building visits from 10,240 to
+  544 and the affected update from 1.86 million to 1.34 million cycles.
+  Profile the costs common to ordinary battle updates to close the gap
+  to 30 updates per second. Rerun the busy save continuations and
+  measure cadence on a GBA SP.
   [Minimap and Blood Bath fixture audit](audits/2026-12-04-minimap-and-blood-bath-fixture.md)
   [Collision fallback audit](audits/2026-12-04-collision-fallback.md)
+  [Worker depot search audit](audits/2026-12-04-depot-search.md)
   Regenerate the private skirmish header with
   `tools/sc64_skirmish_pack.py` before building. Use `--cover` for
   cover-enabled profiles and their existing generated output path.
