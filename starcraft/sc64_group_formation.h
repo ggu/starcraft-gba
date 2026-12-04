@@ -119,6 +119,22 @@ sc64_group_formation_reaches(const Sc64GroupFormation *f, int x, int y)
     return (f->reach[at >> 3] >> (at & 7)) & 1;
 }
 
+/* A group Move leaves an SCV at a foundation it is already working on.
+ * The construction update uses the same work radius. En-route workers
+ * remain available for the group's command. */
+static inline int
+sc64_group_move_keeps_builder(const Unit *worker)
+{
+    if (worker->type != U_SCV || worker->order != ORDER_BUILD ||
+        (unsigned)worker->target >= MAX_BUILDINGS)
+        return 0;
+    const Building *foundation = &b[worker->target];
+    return foundation->alive && foundation->under_construction &&
+           foundation->owner == worker->owner &&
+           dist2(worker->x, worker->y, foundation->x, foundation->y) <=
+               BUILD_WORK_RANGE * BUILD_WORK_RANGE;
+}
+
 /* Move orders only: an attack-move keeps gathering on its point, so no unit
  * stops outside acquisition range of it. The group moves by one translation,
  * clamped as a whole so a formation at a map edge keeps its spacing. */
@@ -130,7 +146,7 @@ sc64_group_formation_begin(int order, int group_order, int tx, int ty)
     memset(&f, 0, sizeof f);
     if (!group_order || order != ORDER_MOVE) return f;
     for (int i = 0; i < MAX_UNITS; ++i) {
-        if (!sc64_command_delay_mover(i)) continue;
+        if (!sc64_command_delay_mover(i) || sc64_group_move_keeps_builder(&u[i])) continue;
         if (u[i].x < left) left = u[i].x;
         if (u[i].x > right) right = u[i].x;
         if (u[i].y < top) top = u[i].y;

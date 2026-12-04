@@ -80,6 +80,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   larger reductions in orders and actor rendering against the same saves.
   [Starport packing and checks](audits/2026-12-04-starport-word-packing.md)
 
+- **Native group Move and active builders.** The observed N64 group
+  includes a constructing SCV and three other workers. Move redirects
+  the three others and leaves the Refinery advancing. The shared GBA
+  command applies the same exception to a selected SCV in working range
+  of its own live foundation. En-route workers still move with the group.
+  [Native and GBA controls](audits/2026-12-04-group-move-builder.md)
+
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
   orders intact. Use disjoint selections and simultaneous, independently
