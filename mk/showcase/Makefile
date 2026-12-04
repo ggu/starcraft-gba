@@ -9,7 +9,7 @@ endif
 endif
 SHOWCASE_BUILDING_WORD_EMPTY :=
 SHOWCASE_BUILDING_WORD_SPACE := $(SHOWCASE_BUILDING_WORD_EMPTY) $(SHOWCASE_BUILDING_WORD_EMPTY)
-SHOWCASE_BUILDING_WORD_NAMES := $(strip $(if $(filter 1,$(SHOWCASE_TERRAN_BUILDING_WORDS)),command_center barracks supply_depot) $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),pylon gateway forge))
+SHOWCASE_BUILDING_WORD_NAMES := $(strip $(if $(filter 1,$(SHOWCASE_TERRAN_BUILDING_WORDS)),$(SC64_TERRAN_WORD_BUILDINGS)) $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),pylon gateway forge))
 SHOWCASE_BUILDING_WORD_LEGACY_DIR := build/generated/showcase-terran-base-building-words
 SHOWCASE_BUILDING_WORD_DIR := $(if $(filter 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS)),build/generated/showcase-$(subst $(SHOWCASE_BUILDING_WORD_SPACE),-,$(SHOWCASE_BUILDING_WORD_NAMES))-words,$(SHOWCASE_BUILDING_WORD_LEGACY_DIR))
 SHOWCASE_BUILDING_WORD_BANK := $(SHOWCASE_BUILDING_WORD_DIR)/sc64_building_words_generated.h
@@ -18,7 +18,7 @@ SHOWCASE_BUILDING_WORD_FLAGS := -DSC64_BUILDING_WORDS_PROBE -I$(SHOWCASE_BUILDIN
 
 $(SHOWCASE_BUILDING_WORD_LEGACY_DIR)/sc64_building_words_generated.h: .local/sc64/p7/generated/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build
 	mkdir -p $(dir $@)
-	$(PYTHON) tools/sc64_building_words.py $< --frame command_center --frame barracks --frame supply_depot > $@.tmp
+	$(PYTHON) tools/sc64_building_words.py $< $(foreach frame,$(SC64_TERRAN_WORD_BUILDINGS),--frame $(frame)) > $@.tmp
 	mv $@.tmp $@
 
 build/generated/showcase-%-words/sc64_building_words_generated.h: .local/sc64/p7/generated/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build

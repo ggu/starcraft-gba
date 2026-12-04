@@ -10,6 +10,7 @@ SC64_PRESENT_FLAGS ?= -DGBA_ASYNC_PRESENT
 # Pack the most frequently visible completed base buildings in each normal
 # product. Clear the option to compare with the preceding sprite banks.
 CANONICAL_TERRAN_BUILDING_WORDS ?= 1
+SC64_TERRAN_WORD_BUILDINGS := command_center barracks supply_depot starport
 ifneq ($(words $(filter 0 1,$(CANONICAL_TERRAN_BUILDING_WORDS))),1)
 $(error CANONICAL_TERRAN_BUILDING_WORDS must be 0 or 1)
 endif

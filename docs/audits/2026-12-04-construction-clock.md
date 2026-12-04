@@ -52,3 +52,24 @@ It reaches request ticks 32, 59, 86 and 113 at build progress 40, 74, 108
 and 142. The stage changes at progress 151, before the final three
 request ticks. Resolving the separate lifetime and stage transition
 requires a live opcode trace and a GBA playback check.
+
+## Overlapping gas images
+
+An extended neutral continuation repeated the first two attachments
+with the same pinned ares source and zero guest-memory writes. Image 430
+linked at tick 878 and unlinked at 894. Image 432 linked at 885 and
+unlinked at 901. Both remained linked on ticks 885 through 893. The two
+images therefore need independent lifetimes in a playback implementation.
+Later samples show image 431 and another image 430 after construction
+parent layers change. Keep the full simulation and overlay clocks distinct
+when comparing construction progress, attachment appearance and pause.
+
+An ordinary-controller branch opens Game Paused while both images are
+linked and selects Resume with three Down presses and A. The pause flag
+sets at global tick 887 and clears at 935. The linked list and sampled
+parent and child frame, script position and wait values stay fixed from
+tick 886 through 935. The next animation advance occurs at 936. Images
+430 and 432 unlink at global ticks 943 and 950, each 49 ticks later than
+in the neutral continuation. The menu pause preserves the remaining
+animation time for both images. A stopped or reassigned SCV remains a
+separate playback case.

@@ -220,7 +220,7 @@ $(SC64_BUILDING_WORDS_HEADER): $(ZERG_Z10_BANK)/sc64_race_sprites_generated.h to
 	mv $@.tmp $@
 $(Z10_TERRAN_BUILDING_WORD_HEADER): $(ZERG_Z10_BANK)/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build
 	mkdir -p $(dir $@)
-	$(PYTHON) tools/sc64_building_words.py $< --append-frame command_center --append-frame barracks --append-frame supply_depot > $@.tmp
+	$(PYTHON) tools/sc64_building_words.py $< $(foreach frame,$(SC64_TERRAN_WORD_BUILDINGS),--append-frame $(frame)) > $@.tmp
 	mv $@.tmp $@
 build/test-sc64-z10-building-words-pixels: tests/sc64_building_words_pixels.c $(STARCRAFT) $(wildcard starcraft/*.h) $(ZERG_Z10_CANONICAL_INPUTS) $(Z10_SELECTED_BUILDING_WORD_HEADER) build/z10-building-words-config $(Z10_BUILDING_WORDS_CONFIG) common/gba.c $(COMMON_HEADERS) tests/sc64-zerg-late/Makefile Makefile | build
 	$(CLANG) $(SHARED_MECHANICS_HOST_FLAGS) $(Z10_TERRAN_BUILDING_WORD_INCLUDE) $(ZERG_Z10_RELEASE_FLAGS) -DSC64_BUILDING_WORDS_PROBE $(if $(Z10_TERRAN_BUILDING_WORD_INCLUDE),-DSC64_Z10_TERRAN_BUILDING_WORDS_EXPECTED) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
