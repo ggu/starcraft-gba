@@ -23,6 +23,8 @@ port-free mGBA backend, and reads guest memory without writing it:
    open the same result, and loading must leave the SRAM unchanged.
 
 `run` does both for one lobby; `matrix` runs a list of lobbies.
+`capture-battle` verifies and exports the battle checkpoint for pacing
+regardless of the later result.
 
 Timing is the emulator's guest cycle clock over main-loop updates, including
 menus and presentation waits. It is not hardware frame rate.
@@ -239,10 +241,11 @@ def lobby(game: PhysicalGame, trace: dict) -> dict:
 
 
 def play_checks(game: PhysicalGame, trace: dict, inputs: list, shift: int, first: int,
-                stops: dict, label: str) -> list[dict]:
-    """Play to each recorded check after update `first`; stops maps an update to a callback."""
+                stops: dict, label: str, *, last: int | None = None) -> list[dict]:
+    """Play recorded checks and stops after `first`, through `last` if supplied."""
     rows = []
-    ticks = sorted({tick for tick in trace["checks"] if tick > first} | {t for t in stops if t > first})
+    ticks = sorted(tick for tick in trace["checks"].keys() | stops.keys()
+                   if tick > first and (last is None or tick <= last))
     for tick in ticks:
         game.rsp.play_to(tick - shift, inputs)
         if tick in trace["checks"]:
@@ -307,6 +310,80 @@ def at_resume(game: PhysicalGame, trace: dict, label: str) -> None:
     problems = compare(trace["resume"], observe(game), ("frame", "hash"))
     if problems or game.u32("screen") != SCREEN_PLAY:
         raise MatchError(f"{label}: the resumed world differs from the trace: " + "; ".join(problems))
+
+
+def check_battle_save(game: PhysicalGame, save: dict, seats: dict, loaded: int | None) -> tuple[dict, dict]:
+    actual = observe(game)
+    if actual["screen"] != SCREEN_PAUSE or compare(save, actual, ("frame", "hash")):
+        raise MatchError(f"pause save state differs from the trace: {actual} vs {save}")
+    view = viewport_counts(game, {bot["owner"] for bot in seats["bots"]}, loaded)
+    if (view["cursor"] != save["cursor"] or view["own"] != save["visible_own"] or
+            view["hostile"] != save["visible_hostile"] or view["own"] < BUSY_OWN or
+            view["hostile"] < BUSY_HOSTILE or view["own"] + view["hostile"] < BUSY_UNITS):
+        raise MatchError(f"the saved view {view} does not hold the battle the trace recorded")
+    return actual, view
+
+
+def capture_battle(args) -> dict:
+    """Export and cold-load a battle pause written by ordinary buttons."""
+    trace = load_trace(args.trace)
+    save = trace["save"]
+    if save is None:
+        raise MatchError("trace has no pause save")
+    tick, start = save["host_tick"], trace["start"]["host_tick"]
+    if start >= tick:
+        raise MatchError("the battle save must follow the lobby launch")
+    paths = ("trace", "rom", "elf", "runner")
+    input_hashes = {key: sha256(getattr(args, key)) for key in paths}
+    loaded = transported_order(args.elf)
+    out = args.output
+    out.mkdir(parents=True, exist_ok=False)
+    scratch, pause = out / "export.sav", out / "pause.sav"
+    notes = {}
+    game = PhysicalGame(args.runner, args.rom, args.elf, out / "prefix", save_output=scratch)
+    try:
+        require_home(game)
+
+        def at_start():
+            if game.u32("screen") != SCREEN_PLAY:
+                raise MatchError("the lobby keys did not launch the match")
+            notes["seats"] = lobby(game, trace)
+
+        checks = play_checks(game, trace, trace["inputs"], 0, 0, {start: at_start}, "battle prefix", last=tick)
+        game.rsp.play_to(tick, trace["inputs"])
+        saved, view = check_battle_save(game, save, notes["seats"], loaded)
+        saved_bytes = export_sram(game, scratch, pause)
+    finally:
+        game.close()
+
+    game = PhysicalGame(args.runner, args.rom, args.elf, out / "reload", save_input=pause, save_output=scratch)
+    try:
+        require_home(game)
+        game.step(0, 2)
+        game.step(KEY_L)
+        restored = observe(game)
+        if (restored["screen"] != SCREEN_PLAY or restored["frame"] != saved["frame"] or
+                restored["fingerprint"] != saved["fingerprint"]):
+            raise MatchError("the battle pause does not restore from HOME")
+        lobby(game, trace)
+        if export_sram(game, scratch, out / "pause-reloaded.sav") != saved_bytes:
+            raise MatchError("loading the battle pause changed SRAM")
+        shift, inputs = continuation_tail(trace["inputs"], tick)
+        game.rsp.play_to(trace["resume"]["host_tick"] - shift, inputs)
+        at_resume(game, trace, "battle continuation")
+    finally:
+        game.close()
+    if {key: sha256(getattr(args, key)) for key in paths} != input_hashes:
+        raise MatchError("an input changed during the battle capture")
+    result = {"ok": True, "checks": checks, "lobby": notes["seats"], "sha256": input_hashes,
+              "trace_outcome": trace["terminal"]["kind"],
+              "save": {"host_tick": tick, "frame": saved["frame"], "guest_view": view,
+                       "fingerprint": saved["fingerprint"], "sram_sha256": sha256(pause)},
+              "continuation": {"loaded": True, "resume_matches_trace": True}}
+    (out / "battle.json").write_text(json.dumps(result, indent=1) + "\n")
+    for home in out.glob("*/home"):
+        shutil.rmtree(home)
+    return result
 
 
 def displayed_bitmap(game: PhysicalGame) -> bytes:
@@ -507,15 +584,7 @@ def replay(args) -> dict:
             if game.u32("screen") != SCREEN_PLAY:
                 raise MatchError("the lobby keys did not launch the match")
         def at_save():
-            actual = observe(game)
-            if actual["screen"] != SCREEN_PAUSE or compare(save, actual, ("frame", "hash")):
-                raise MatchError(f"pause save state differs from the trace: {actual} vs {save}")
-            # The guest cursor fixes the viewport; count the battle in it again.
-            view = viewport_counts(game, {bot["owner"] for bot in notes["lobby"]["bots"]}, loaded)
-            if (view["cursor"] != save["cursor"] or view["own"] != save["visible_own"] or
-                    view["hostile"] != save["visible_hostile"] or view["own"] < BUSY_OWN or
-                    view["hostile"] < BUSY_HOSTILE or view["own"] + view["hostile"] < BUSY_UNITS):
-                raise MatchError(f"the saved view {view} does not hold the battle the trace recorded")
+            actual, view = check_battle_save(game, save, notes["lobby"], loaded)
             notes["view"] = view
             notes["saved"] = actual
             notes["pause_bytes"] = export_sram(game, out / "export.sav", pause_sram)
@@ -755,6 +824,9 @@ def main(argv=None) -> int:
     sub = commands.add_parser("replay", help="replay a trace on the ROM with save and reload checks")
     sub.add_argument("--trace", required=True, type=path)
     common(sub, False)
+    sub = commands.add_parser("capture-battle", help="verify and export the battle pause for pacing")
+    sub.add_argument("--trace", required=True, type=path)
+    common(sub, False)
     sub = commands.add_parser("pace", help="measure guest cycles while continuing a recorded battle")
     sub.add_argument("--trace", required=True, type=path)
     sub.add_argument("--save", required=True, type=path)
@@ -778,11 +850,13 @@ def main(argv=None) -> int:
             for row in rows:
                 print(json.dumps(row))
             return 0 if all(row["ok"] for row in rows) else 1
-        record = {"author": author, "replay": replay, "pace": pace, "run": run}[args.command](args)
+        record = {"author": author, "replay": replay, "capture-battle": capture_battle,
+                  "pace": pace, "run": run}[args.command](args)
     except (MatchError, OSError, RuntimeError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     summary = {key: record[key] for key in ("ok", "result", "updates", "frame", "save", "continuation",
-                                            "victory_reload", "terminal", "start_order", "exit", "updates_per_second")
+                                            "victory_reload", "terminal", "trace_outcome", "start_order", "exit",
+                                            "updates_per_second")
                if key in record}
     print(json.dumps(summary))
     return 0 if record.get("ok", args.command == "author") else 1

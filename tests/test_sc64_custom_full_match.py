@@ -7,6 +7,7 @@ import sys
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import sc64_custom_full_match as match  # noqa: E402
@@ -175,6 +176,18 @@ class Author(unittest.TestCase):
 
 
 class Continuation(unittest.TestCase):
+    def test_check_replay_stops_at_battle_cut(self):
+        passed = []
+        reached = []
+        game = SimpleNamespace(rsp=SimpleNamespace(play_to=lambda tick, inputs: reached.append(tick)))
+        recorded = {4: check("check", 4, 2), 9: check("check", 9, 7)}
+        stops = {2: lambda: passed.append(2), 4: lambda: passed.append(4), 6: lambda: passed.append(6)}
+        with patch.object(match, "observe", return_value={**recorded[4], "fingerprint": "state"}):
+            rows = match.play_checks(game, {"checks": recorded}, [], 0, 0, stops, "prefix", last=4)
+        self.assertEqual(reached, [2, 4])
+        self.assertEqual(passed, [2, 4])
+        self.assertEqual([row["host_tick"] for row in rows], [4])
+
     def test_tail_is_renumbered_for_a_fresh_load(self):
         loaded = load(trace())
         shift, tail = match.continuation_tail(loaded["inputs"], 40)
