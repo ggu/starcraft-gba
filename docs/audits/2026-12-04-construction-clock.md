@@ -73,3 +73,26 @@ tick 886 through 935. The next animation advance occurs at 936. Images
 in the neutral continuation. The menu pause preserves the remaining
 animation time for both images. A stopped or reassigned SCV remains a
 separate playback case.
+
+## Native child pose and cancellation
+
+Another read-only ares capture observed 57 active-child samples. Each
+frame advances after two native ticks. Active children 430–434 use
+script 281 and its eight frames. Child 432 keeps the offset selected
+at attachment. The observed offsets are (41, −3) and (2, 3) on two
+attachments where the parent is on frame 1 and frame 2 at entry. During the
+tick-885 overlap the parent precedes the newer child 432 and then the
+older child 430. The extracted depleted branch identifies images
+435–439 and five frames. Its runtime lifetime has yet to be captured.
+
+A paired ordinary-input capture selected a paid, unfinished Refinery
+with A. The native HUD offered C-Down Cancel. When C-Down took effect
+at tick 889, the mineral bank rose from 70 to 145 on the 100-mineral
+foundation. The control remained at 70. The same building row became
+a neutral geyser with its original 10,000 gas. Both active children
+left the draw list immediately, the SCV lost its target, and its order
+returned to idle on tick 890. The control's children retired separately
+at ticks 894 and 901. Both runs used zero guest-memory writes.
+This provides a fixture for distinguishing voluntary cancellation
+from building destruction and preserving the resource and refund through
+a GBA pause-save and fresh load.

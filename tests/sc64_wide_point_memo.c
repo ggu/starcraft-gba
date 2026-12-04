@@ -225,6 +225,79 @@ static void check_seed_alias(void)
         assert(sc64_route_get(0, cell) == oracle[POOL].dir[cell]);
 }
 
+/* Exercise the production donor lookup and packed splice on a room whose
+ * only exit is the narrow west corridor, followed by an open-grid decline. */
+static void check_portal_splice(void)
+{
+    enum { DONOR = 32 * 128 + 102, GOAL = 32 * 128 + 104,
+           DENSE_WORD = 10000, MARKER = 0x5c6a };
+    static _Alignas(4) u8 output[SC64_MEMO_BYTES + 8];
+
+    race_cols = race_rows = 128;
+    for (int blocked_goal = 0; blocked_goal <= 1; ++blocked_goal) {
+        sc64_routes_reset();
+        memset(desired, 0, sizeof(desired));
+        for (int y = 24; y <= 40; ++y)
+            for (int x = 1; x <= 63; ++x)
+                desired[y * 128 + x] = 1;
+        for (int x = 64; x <= 100; ++x) desired[32 * 128 + x] = 1;
+        for (int y = 30; y <= 34; ++y)
+            for (int x = 101; x <= 105; ++x)
+                desired[y * 128 + x] = 1;
+        desired[GOAL] = !blocked_goal;
+        invalidate();
+        build_path_grid();
+        assert(sc64_route_configure());
+        int reached = sc64_route_fill(0, DONOR);
+        assert(reached > SC64_MEMO_SMALL_FILL);
+        sc64_route_valid[0] = 1;
+        sc64_route_goal[0] = DONOR;
+
+        memset(output, 0x93, sizeof(output));
+        assert(sc64_wide_try_portal(output + 4, GOAL) == reached);
+        check_grid_unchanged();
+
+        /* The ordinary wide route entry uses the splice without initializing
+         * its dense workspace. It must produce the exact scalar tie order. */
+        bfs_queue[DENSE_WORD] = MARKER;
+        assert(sc64_route_fill(1, GOAL) == reached);
+        assert(bfs_queue[DENSE_WORD] == MARKER);
+        assert(!memcmp(output + 4, sc64_route_field[1], SC64_MEMO_BYTES));
+        for (unsigned i = 0; i < 4; ++i)
+            assert(output[i] == 0x93 && output[4 + SC64_MEMO_BYTES + i] == 0x93);
+        reference_bfs(&oracle[POOL], GOAL);
+        int count = 0;
+        for (int cell = 0; cell < 128 * 128; ++cell) {
+            assert(sc64_route_get(1, cell) == oracle[POOL].dir[cell]);
+            count += oracle[POOL].dir[cell] != SC64_ROUTE_UNREACHABLE;
+        }
+        assert(count == reached);
+        check_grid_unchanged();
+
+        /* Invalidated topology clears donor state even if slot metadata
+         * still names the same route. An open region cannot certify. */
+        memset(desired, 1, sizeof(desired));
+        invalidate();
+        build_path_grid();
+        memset(output, 0x93, sizeof(output));
+        assert(sc64_wide_try_portal(output + 4, GOAL) < 0);
+        assert(sc64_route_fill(0, DONOR) == 128 * 128);
+        sc64_route_valid[0] = 1;
+        sc64_route_goal[0] = DONOR;
+        assert(sc64_wide_try_portal(output + 4, GOAL) < 0);
+        for (unsigned i = 0; i < sizeof(output); ++i) assert(output[i] == 0x93);
+        check_grid_unchanged();
+
+        bfs_queue[DENSE_WORD] = MARKER;
+        assert(sc64_route_fill(1, GOAL) == 128 * 128);
+        assert(bfs_queue[DENSE_WORD] != MARKER);
+        reference_bfs(&oracle[POOL], GOAL);
+        for (int cell = 0; cell < 128 * 128; ++cell)
+            assert(sc64_route_get(1, cell) == oracle[POOL].dir[cell]);
+        check_grid_unchanged();
+    }
+}
+
 int main(int argc, char **argv)
 {
     if (argc == 2 && !strcmp(argv[1], "--bench")) {
@@ -282,5 +355,6 @@ int main(int argc, char **argv)
     check_memo_goal(81);
     check_repeated_rejection();
     check_seed_alias();
+    check_portal_splice();
     puts("Packed directions, discovery counts, canaries and edited walk grids matched scalar BFS.");
 }
