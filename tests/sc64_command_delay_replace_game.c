@@ -323,8 +323,41 @@ static void launch_t4(void)
     for (int k = 0; k < 30; ++k) input(0);
 }
 
+static void check_group_move_keeps_builder(void)
+{
+    launch_t1();
+    int marine = player_marine(0);
+    int x = u[marine].x + 24, y = u[marine].y;
+    int refinery = spawn_build(SIDE, B_REFINERY, x, y, 1);
+    int builder = spawn_unit(SIDE, U_SCV, x - 24, y);
+    int approaching = spawn_unit(SIDE, U_SCV, x + BUILD_WORK_RANGE + 48, y);
+    assert(refinery >= 0 && builder >= 0 && approaching >= 0);
+    u[builder].order = u[approaching].order = ORDER_BUILD;
+    u[builder].target = u[approaching].target = refinery;
+    select_only(builder, approaching);
+    u[marine].selected = 1;
+    int progress = b[refinery].build_progress;
+    player_move(x + 64, y + 64);
+    assert(u[builder].order == ORDER_BUILD && u[marine].order == ORDER_IDLE);
+    /* Change the current selection. The originals are used when the Move
+     * becomes due, then the current selection is restored. */
+    select_only(marine, -1);
+    for (int k = 0; k < SC64_COMMAND_DELAY_UPDATES + 1; ++k) input(0);
+    assert(u[builder].order == ORDER_BUILD && u[builder].target == refinery);
+    assert(b[refinery].build_progress > progress);
+    assert(u[marine].order == ORDER_MOVE && u[approaching].order == ORDER_MOVE);
+    assert(u[marine].selected && !u[builder].selected && !u[approaching].selected);
+
+    /* An explicit single-worker Move keeps the existing ability to leave. */
+    select_only(builder, -1);
+    assert(issue_order(ORDER_MOVE, x + 32, y + 64) == 1);
+    assert(u[builder].order == ORDER_MOVE && u[builder].target == -1);
+    puts("command delay: group Move keeps active refinery builder: ok");
+}
+
 int main(void)
 {
+    check_group_move_keeps_builder();
     launch_t4();
     int doors = 0;
     for (int i = 0; i < MAX_BUILDINGS; ++i)

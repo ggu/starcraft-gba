@@ -6257,6 +6257,9 @@ issue_order(int order, int tx, int ty)
 #ifdef SC64_BATTLECRUISER_YAMATO_EXPERIMENT
             if (sc64_race_raw_unit(u[i].type)==12) u[i].work_timer&=~7;
 #endif
+#ifdef SC64_IMPORTED_MISSION
+            if (group_order && order == ORDER_MOVE && sc64_group_move_keeps_builder(&u[i])) continue;
+#endif
             if (IS_WORKER(u[i].type) &&
                 (u[i].order == ORDER_MINE || u[i].order == ORDER_GAS))
                 u[i].work_timer = 0;
