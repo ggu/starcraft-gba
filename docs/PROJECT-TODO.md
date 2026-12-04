@@ -81,6 +81,23 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   ordinary play on two terrain sets.
   [Walking phase measurements](audits/2026-12-04-walk-cycle-remainder.md)
 
+- **Quiet Arbiter service.** On a due source tick, a roster with no
+  Arbiter or intrinsic cloak and only normalized live cache words
+  needs only the existing countdown and dead-row normalization.
+  P10 Blood Bath averages 2.55% fewer guest cycles. Active P7
+  averages 0.062% more with identical sampled worlds and saves.
+  Continue work on the active movement and aura-heavy budgets.
+  [Paired Arbiter measurements](audits/2026-12-04-arbiter-quiet-tick.md)
+
+- **Dense Z7 direction and validation costs.** A 64-input cycle
+  sample spends about 332,000 inclusive cycles in the point-prefix
+  path and nearly 98,000 in blocked contact masks. The separate
+  16-slot actor extent cache matches all 4,901 inputs and sampled
+  worlds but saves only 0.159% for 80 more EWRAM bytes. Retain the
+  result locally and prioritize an exact way to avoid a prefix search
+  on real route geometry. Compare complete field ties and later
+  continuations before changing routing.
+
 - **Packed Starport and attack sprites.** The completed Starport now
   uses the existing word compositor on Terran, Z10, P10 and Showcase.
   The current P10 battle saves 1.60% of guest cycles, and all 1,542

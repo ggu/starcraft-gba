@@ -142,3 +142,17 @@ The same SCV accepted C-Right as Move by tick 1360 after the foundation
 finished at tick 1356. The command cleared the construction target.
 All five emulator runs used zero guest-memory writes. The test leaves
 a genuinely abandoned foundation and its resumption unobserved.
+
+## Native resource and waypoint commands at an occupied foundation
+
+B directly over a mineral patch leaves the active builder on its
+assigned Refinery. The paired neutral comparison matches 667 ticks
+through completion. On the same actor after completion, B changes
+the order to gather from that patch. A queued waypoint using Z+B
+also preserves construction and matches 774 neutral ticks. It
+executes after construction when issued to the freed SCV.
+
+The second SCV can target the occupied foundation with C-Up Repair.
+Confirming with A leaves both orders and targets unchanged in the
+58-tick comparison. All ten runs use zero guest-memory writes. These
+captures leave resuming an actually vacant foundation open.
