@@ -27,8 +27,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   outposts to pay for synchronized pulses and defeat the counterattack.
   In chapter ten, clear the relay, hold it through two counterattacks, and
   defeat the attackers. Victories persist across cold boots alongside both
-  skirmish saves. Define active-mission checkpoints that coexist with both
-  match slots and qualify extended play on a physical GBA SP.
+  skirmish saves. Optional checkpoints cold-resume all 30 chapters in
+  mGBA. Converted saves preserve both skirmish generations when rolled
+  back to any of the three earlier cartridges. Verify capacity in
+  late-combat campaign saves and qualify SRAM and extended play on a
+  physical GBA SP before enabling checkpoint writes by default.
   [Relay finale](audits/2026-12-04-frontier-finale.md)
   [Synchronized signals](audits/2026-12-04-frontier-signals.md)
   [Shelter relief](audits/2026-12-04-frontier-relief.md)
@@ -38,6 +41,17 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   [Forward expansion](audits/2026-12-04-frontier-expansion.md)
   [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
   [Earlier campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+
+- **Current race skirmish saves and defeat.** Terran, Z10 and P10 each
+  cold-resume Outpost and Blood Bath with three CPUs and match sampled
+  persisted state at the next update and at 60 updates. The windows still
+  average beyond two VBlanks. Z10 and P10 already ship expanded impact
+  journals. A fresh Z10 Melee defeat confirms last-building loss and
+  leaves the sampled survivors human-owned. The native evidence shows a
+  worker neutralizing on defeat and a CPU reaching zero buildings before
+  human victory. Capture the native CPU survivor transition before
+  enabling the broader retirement preview.
+  [Current save and outcome audit](audits/2026-12-04-race-skirmish-resume.md)
 
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
@@ -210,6 +224,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   [Bounded ally-yield scans and native allied approach](audits/2026-12-04-ally-yield-scan.md)
 
 - **Dense Z7 follow-up.** Release #978 averages 10.56 advancing world updates/s in the dense Z7 window. Orders take 879,273 cycles on average, exceeding the entire 30 Hz budget. Prioritize repeated one-to-seven route builds per update and measure contact blocking on zero-build updates. Four packing trials provided at most 0.72% over the whole battle and the fastest reduced stack headroom. Keep the existing placement. [Updated cycle measurements](audits/2026-11-26-post-facility-z7-profile.md)
+
+- **Route work on zero-build Z7 updates.** Current instruction samples
+  still spend time resuming partial routes and checking contact masks.
+  Localizing contact coordinates slowed the paired run. Unrolling
+  prefix unpacking lowered p95 by 0.39% with the same peak. Prioritize
+  avoiding an expensive resume or full flood.
+  [Current profiling cuts](audits/2026-12-04-race-skirmish-resume.md#dense-z7-routing-follow-up)
 
 - **Dense Z7 portal field splice.** The separate prototype reduces the
   worst guest interval from 17.41M to 8.05M cycles and improves the
