@@ -685,11 +685,106 @@ drone_construction_invalidates(void)
     sc64_unit_buckets_end();
 }
 
+/* Frozen pre-optimization full scan versus the active fallback. */
+static int __attribute__((noinline))
+reference_fallback(const Unit *q, int nx, int ny)
+{
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (&u[i] != q && u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_NONCOLLIDING(&u[i])) {
+#ifdef SC64_P6_COMBAT_ENABLED
+            if (race_p6_combat_unit_burrowed(i)) continue;
+#endif
+            int radius = 6;
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+            int mover_radius = sc64_game_unit_collision_radius(q->type);
+            int candidate_radius = sc64_game_unit_collision_radius(u[i].type);
+            radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
+#endif
+            if (u[i].type == U_CHRYSALIS ||
+                sc64_race_unit_flying(u[i].type) != sc64_race_unit_flying(q->type))
+                continue;
+#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
+            if ((sc64_game_unit_actor_flags(u[i].type) &&
+                 !(sc64_game_unit_actor_flags(u[i].type)&SC64_GAME_ACTOR_COLLIDABLE)) ||
+                (sc64_game_unit_actor_flags(q->type) &&
+                 !(sc64_game_unit_actor_flags(q->type)&SC64_GAME_ACTOR_COLLIDABLE)))
+                continue;
+#endif
+            /* Exact broad-phase reject avoids a distance calculation for
+             * distant actors when the per-frame bucket index is unavailable. */
+            if (u[i].x - nx >= radius || nx - u[i].x >= radius ||
+                u[i].y - ny >= radius || ny - u[i].y >= radius) continue;
+            int next_distance = dist2(nx, ny, u[i].x, u[i].y);
+            if (next_distance < radius * radius &&
+                next_distance <= dist2(q->x, q->y, u[i].x, u[i].y))
+                return 0;
+        }
+    return 1;
+}
+static unsigned fallback_checks;
+
+static void fallback_check(int x, int y)
+{
+    int expected = reference_fallback(&u[0], x, y);
+    int actual = unit_step_clear_race_fallback(&u[0], x, y);
+    if (expected != actual)
+        fprintf(stderr, "fallback mismatch at (%d,%d): expected=%d actual=%d\n",
+                x, y, expected, actual);
+    assert(expected == actual);
+    ++fallback_checks;
+}
+
+static void fallback_differential(void)
+{
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+    /* Include table extras and unknown IDs on both sides of the legal range. */
+    for (int type = -1; type <= 256; ++type)
+        assert((unsigned)sc64_game_unit_collision_radius(type) <= unit_collision_radius_bound());
+    assert((unsigned)sc64_game_unit_collision_radius(32767) <= unit_collision_radius_bound());
+#endif
+    /* Exercise both sides of the 6/10/11/19 radius boundaries. */
+    for (int mover = 0; mover < SC_RU_COUNT; ++mover)
+        for (int other = 0; other < SC_RU_COUNT; ++other)
+            for (int dx = -20; dx <= 20; ++dx) {
+                memset(u, 0, sizeof(u));
+                u[0].alive = u[1].alive = 1;
+                u[0].type = mover; u[1].type = other;
+                u[0].x = u[0].y = 80;
+                u[1].x = 80 + dx; u[1].y = 80;
+                fallback_check(81, 80);
+                fallback_check(79, 80);
+                fallback_check(80, 81);
+            }
+    unsigned saved_rng = rng_state;
+    rng_state = 0x1234abcdu;
+    for (int state = 0; state < 4000; ++state) {
+        if (state == 0 || state == 2000) set_p6(state != 0);
+        memset(u, 0, sizeof(u));
+        u[0].alive = 1; u[0].type = next_random() % SC_RU_COUNT;
+        u[0].x = next_random() % WORLD_W;
+        u[0].y = next_random() % WORLD_H;
+        for (int i = 1; i < MAX_UNITS; ++i) {
+            u[i].alive = next_random() % 3 != 0;
+            u[i].type = next_random() % SC_RU_COUNT;
+            u[i].x = (int)u[0].x + (int)(next_random() % 81) - 40;
+            u[i].y = (int)u[0].y + (int)(next_random() % 81) - 40;
+            u[i].order = next_random() % 16 == 0 ? ORDER_TRANSPORTED : ORDER_IDLE;
+            u[i].flags = (next_random() & 1u) ? 2 : 0;
+            u[i].raw_type = (next_random() & 1u) ? 37 : 50;
+        }
+        fallback_check((int)u[0].x + (int)(next_random() % 9) - 4,
+                       (int)u[0].y + (int)(next_random() % 9) - 4);
+    }
+    rng_state = saved_rng;
+    printf("fallback exact differential: %u comparisons\n", fallback_checks);
+}
+
 int
 main(void)
 {
     const char *trace_path = getenv("SC64_CONTACT_TRACE_PATH");
     if (trace_path) { contact_trace = fopen(trace_path, "wb"); assert(contact_trace); }
+    fallback_differential();
     stock_rates();
     world_passes();
 #if defined(SC64_CONTACT_EARLY_DIRECT_ENABLED) && defined(SC64_PERSISTENT_COLLISION_BUCKETS)
