@@ -70,6 +70,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   against the full battle windows to close the 30 fps gap.
   [Projectile lookup measurements](audits/2026-12-04-projectile-animation-index.md)
 
+- **Packed Starport and attack sprites.** The Starport accounts for 31.5%
+  of the clipped byte-sprite extents in eight sampled P10 battle updates.
+  Its separate packed trial saves 1.59% of total cycles on P10 and is flat
+  on Terran. Combining it with the existing Marine and Zealot packed poses
+  saves 2.57% on P10 and adds 370 kB of ROM code and data. Confirm dense
+  Z10 and Showcase timing and test all rendered frames before making a
+  default pack change. Private receipts are in `starport-word-attribution`.
+
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
   orders intact. Use disjoint selections and simultaneous, independently
@@ -79,8 +87,8 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 - **Construction timing cache.** Cached prepared art now identifies the
   source-update clock used by its timelines. Keep source wait timing
   current even when a bank was restored with newer file timestamps.
-  Two native captures place the Refinery’s first linked gas image at age
-  50–51 and the next at age 63. The GBA currently draws ordinary
+  A native per-step link watch places the Refinery’s first gas image at
+  age 38 and the next at age 63. The GBA currently draws ordinary
   construction layers and has no renderer for the stored gas requests.
   Trace which native requests create which images and how their lifetimes
   span construction stages before using request ages for playback.

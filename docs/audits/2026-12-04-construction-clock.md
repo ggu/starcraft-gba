@@ -24,22 +24,25 @@ gas effects created on a live geyser needs a separate runtime witness.
 ## Native paid Refinery attachment
 
 Two fresh ares processes ran the same ordinary-input Blood Bath route
-from empty storage. Neither run wrote guest memory. The Refinery appeared
-at native game tick 754. The capture walks the building's sprite image
-list and checks each image's parent pointer. The nearby geyser's own
-ambient images have a different parent.
+from empty storage. A third run watched the parent image link every
+step. All runs used read-only observations. The Refinery appeared at
+native game tick 754. Following the building sprite's links and checking
+each image's parent pointer excludes the nearby geyser's ambient images.
 
-| Image | First observed game tick | Attachment age after placement | Previous observed absence | Absent again by |
-| --- | ---: | ---: | ---: | ---: |
-| 430 | 805 | 50–51 | 803 | 808 |
-| 432 | 817 | 63 | 816 | 835 |
+| Image | First observed game tick | Attachment age after placement | Retired at tick |
+| --- | ---: | ---: | ---: |
+| 430 | 792 | 38 | 808 |
+| 432 | 817 | 63 | 833 |
 
-Both runs produced identical sampled output and skipped tick 804. The
-linked-image snapshots contain script positions and wait counters.
-Use them to establish image presence. The capture leaves exact opcode
-execution, scanout, and the request-to-image mapping open. The tape,
-decoder, and two run manifests are retained in the local qualification
-folder `native-gas-attachment-sample`.
+Matching records by native tick and observing the parent link resolves
+an earlier gap that made image 430 look as if it first appeared at tick
+805. The link watch catches it at 792 and while it remains attached at
+tick 804. The parent script position advances past the selector-0 gas
+request in the same sampled game tick. This establishes linked-image
+presence and brackets the first request. Execution order within the
+tick, visual scanout and the full sequence of request-to-image mappings
+remain open. The tapes, decoder, and capture manifests are retained in
+the local qualification folder `native-gas-attachment-sample`.
 
 The GBA loads the generated gas request metadata. Its construction
 renderer consumes the root frame and ordinary image layers. To see the
