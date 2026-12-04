@@ -62,6 +62,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   and build phases before changing those paths.
   [Cold-load and steady-state measurements](audits/2026-12-04-race-skirmish-resume.md#outpost-walkability-after-loading)
 
+- **Projectile animation lookup.** Reuse the generated image index to
+  bound each projectile's Init, Death, and Flight animation search. The
+  three active neutral battle continuations save 0.12–0.58% of guest cycles.
+  All 771 rendered frames match. Z10 presents two completed pages on
+  different VBlank boundaries. Continue profiling sprite and actor costs
+  against the full battle windows to close the 30 fps gap.
+  [Projectile lookup measurements](audits/2026-12-04-projectile-animation-index.md)
+
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
   orders intact. Use disjoint selections and simultaneous, independently
@@ -71,8 +79,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 - **Construction timing cache.** Cached prepared art now identifies the
   source-update clock used by its timelines. Keep source wait timing
   current even when a bank was restored with newer file timestamps.
-  Measure live gas attachment timing separately from construction metadata.
-  [Construction clock checks](audits/2026-12-04-construction-clock.md)
+  Two native captures place the Refinery’s first linked gas image at age
+  50–51 and the next at age 63. The GBA currently draws ordinary
+  construction layers and has no renderer for the stored gas requests.
+  Trace which native requests create which images and how their lifetimes
+  span construction stages before using request ages for playback.
+  [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
   same five destination offsets for Move and Attack Move. Two ordinary
