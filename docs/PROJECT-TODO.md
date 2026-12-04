@@ -496,7 +496,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Whole-update guest cycles fell 0.50% on Outpost and 0.12% on Blood Bath.
   These short fixed-camera windows do not establish 30 fps on hardware.
 
-- **Blood Bath resource layout.** Repacking the verified N64 map restores
+- **Blood Bath resource layout.** A fresh read-only N64 opening matches
+  all 56 mineral coordinates, amounts and styles in the prepared map.
+  The split-cartridge test now checks the full resource set after launch
+  and reload. Repacking the verified N64 map restores
   56 mineral patches, with 32 containing 1,500 minerals and 24 containing
   3,000. The original pack stopped after assigning eight patches per
   starting site. The first 32 indices retain their previous coordinates
@@ -513,6 +516,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   launches across the four cartridges, both maps, three human races and
   one to three independently chosen CPU seats reached gameplay. The
   running matches retained the chosen races and occupied seats.
+
+- **Minimap visibility and sustained battles.** Minimap drawing checks
+  world coordinates before it samples a tile. Reusing that bound lowered
+  the tested Protoss Blood Bath and Outpost continuation means by about
+  1.5% and 1.3% in mGBA. AI and order updates remain the largest costs
+  in the crowded Blood Bath sample. Profile broader battle windows
+  before changing their scheduling.
+  [Minimap and Blood Bath fixture audit](audits/2026-12-04-minimap-and-blood-bath-fixture.md)
   Regenerate the private skirmish header with
   `tools/sc64_skirmish_pack.py` before building. Use `--cover` for
   cover-enabled profiles and their existing generated output path.
