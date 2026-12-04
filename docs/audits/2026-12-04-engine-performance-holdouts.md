@@ -44,3 +44,18 @@ improvement.
 
 The local `qualification-20261204` evidence folders preserve compact
 scripts, source patches, timing and outcome summaries for these trials.
+
+## Single ready defense query
+
+A separate trial on release tree `3031c0c4` runs the scalar target
+query when at most one defense is ready. The 4,901-input Z7 mean
+saves 0.096%. The sampled gameplay world and both stored pages match.
+Two samples select the other completed page. The Z9 victory and save
+continuation match, while mean flank and diversion time increase
+0.044% and 0.056%. The trial stays out.
+
+An exact entry breakpoint finds nine ready queries at each sampled
+Z7 update. The order-phase collision index is invalidated before
+mission and production writes and excludes actors that the defense
+index considers. A subsequent reuse proposal needs to account for
+both the latest mutations and those different eligibility rules.

@@ -47,5 +47,23 @@ at frame 23,896.
 Invalidating the newest match header in a copy loads the older match
 at frame 93 with chapter ten still complete. The paused and first fresh
 observations occur on successive frames. Campaign progress and the
-later unit comparison are verified. Optional active chapter checkpoint
-capacity in late combat remains open.
+later unit comparison are verified.
+
+## Late-combat active checkpoints
+
+An optional checkpoint build made from the pinned finale source and
+the archived rollback patch replayed 18 ordinary-controller win and
+loss tapes from chapters eight through ten. The highest observed
+unit counts per faction occurred at 26 units in Foundry chapter nine,
+31 in Rovers chapter ten, and 26 in Bulwark chapter nine. The three
+saves use 1,701, 1,869 and 1,674 bytes of the 4,080-byte checkpoint
+payload. Fresh loads match all 96 sampled paused and live observations
+through 120 continuation updates. Both match records and both
+campaign progress records survive.
+
+The Bulwark test starts with the saved 90-unit Stone Gardens skirmish
+and chapter-ten completion. The optional build writes its active
+campaign checkpoint alongside that saved match. A separate fresh
+Continue from the resulting SRAM matches 31 sampled skirmish states
+over 120 updates and retains completion. Higher-population campaign
+states and physical SRAM remain open.

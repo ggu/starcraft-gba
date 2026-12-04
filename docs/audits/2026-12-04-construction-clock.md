@@ -212,3 +212,20 @@ positions and the replacement keeps its construction order.
 The active neutral skirmish samples cost 0.07% more in Terran and P10
 and 0.13% more in Z10. Stored frame pixels and the sampled saved
 worlds match in these unrelated battles.
+
+### Native worker groups
+
+Two replays begin with three spare SCVs selected and the cursor over
+the same vacant Depot, before opening any special Repair command.
+They differ in one eight-step ordinary B input. At tick 4457 all
+three selected SCVs acquire build order 0x21 and target that Depot.
+The same foundation first advances at tick 4516. Two SCVs clear
+their targets at 4551 and 4571. The third retains its target until
+completion at 4865. The foundation reaches 500 HP, and the mineral
+bank never incurs a second charge. Neutral input leaves the same
+foundation at 238.25 HP with 349 ticks remaining through tick 5048.
+Both runs use zero guest-memory writes.
+
+The GBA contextual action currently dispatches one selected worker.
+Group travel, choice of the worker who stays, and persistence of the
+group's outstanding orders need separate GBA checks.

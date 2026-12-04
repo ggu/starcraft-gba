@@ -20,7 +20,7 @@ static struct {
     u8 used, next, misses;
 } sc64_wide_memo;
 
-/* One borrowed live point field. Logical ownership and physical storage are
+/* One borrowed point field. Logical ownership and physical storage are
  * checked again at every reuse. The wide memo owns no extra field bytes. */
 static struct {
     const u8 *field;
@@ -236,17 +236,25 @@ static int sc64_route_fill_wide_slot(int slot, int goal)
     const u8 *exact = 0;
     int exact_reached = 0;
     if (seed >= 0 && sc64_wide_last_seed.reached > SC64_MEMO_SMALL_FILL &&
-        sc64_wide_last_seed.seed == seed && source != slot &&
-        sc64_route_valid[source] == 1 && !SC64_ROUTE_LAZY(source) &&
-        sc64_route_goal[source] == sc64_wide_last_seed.goal &&
-        sc64_route_field[source] == sc64_wide_last_seed.field &&
-        sc64_route_field[source] != field
+        sc64_wide_last_seed.seed == seed && sc64_wide_last_seed.field != field) {
+        int owned = source != slot && sc64_route_valid[source] == 1 &&
+            !SC64_ROUTE_LAZY(source) &&
+            sc64_route_goal[source] == sc64_wide_last_seed.goal &&
+            sc64_route_field[source] == sc64_wide_last_seed.field
 #ifdef SC64_ROUTE_POINT_PREFIX_PROBE
-        && !sc64_point_prefix_find(source)
+            && !sc64_point_prefix_find(source)
 #endif
-        ) {
-        exact = sc64_wide_last_seed.field;
-        exact_reached = sc64_wide_last_seed.reached;
+            ;
+#ifdef SC64_ROUTE_POINT_TAIL_PROBE
+        /* A complete victim can retain its bytes after its slot takes the
+         * other backing. Borrow the parked field without swapping it. */
+        owned = owned || (sc64_route_point_saved == sc64_wide_last_seed.goal &&
+                        sc64_route_point_spare == sc64_wide_last_seed.field);
+#endif
+        if (owned) {
+            exact = sc64_wide_last_seed.field;
+            exact_reached = sc64_wide_last_seed.reached;
+        }
     }
 
     int reached = sc64_route_fill_wide_cached(field, goal, exact, exact_reached);

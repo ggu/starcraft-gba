@@ -31,9 +31,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   with both completion records and the older match bank preserved.
   Optional checkpoints cold-resume all 30 chapters in mGBA. Converted
   saves preserve both skirmish generations when rolled back to any of
-  the three earlier cartridges. Verify capacity in
-  late-combat campaign saves and qualify SRAM and extended play on a
-  physical GBA SP before enabling checkpoint writes by default.
+  the three earlier cartridges. Late-campaign checkpoints for all
+  three factions match fresh-load continuation at sampled peaks from
+  chapters eight through ten. The largest holds 31 units and uses
+  1,869 of 4,080 bytes. Verify higher-population capacity and qualify
+  SRAM and extended play on a physical GBA SP before enabling writes
+  by default.
   [Relay finale](audits/2026-12-04-frontier-finale.md)
   [Synchronized signals](audits/2026-12-04-frontier-signals.md)
   [Shelter relief](audits/2026-12-04-frontier-relief.md)
@@ -104,6 +107,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Z9 victory replays keep their existing timing. Profile remaining
   full-field misses and compare complete field ties and peak times.
   [Complete-field reuse](audits/2026-12-04-reuse-complete-movement-field.md)
+  The retained-tail same-seed loan removes one exact duplicate flood.
+  The largest dense sample drops from 7.87M to 7.17M guest cycles.
+  Whole-trace average changes by 0.01%.
+  [Retained-tail route checks](audits/2026-12-04-retained-tail-seed.md)
 
 - **Performance holdouts.** Reusing a collision result for actors at the
   same position saves 0.77% in dense Z7 and costs 0.66% in active Z10.
@@ -113,14 +120,20 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   through the Norad II Dropship continuation. Look for an existing
   eligibility check before building a separate roster. Halfword terrain
   DMA has zero eligible transfers while the camera snaps to four pixels.
+  A scalar shortcut for a single ready defense query saves only 0.096%
+  in dense Z7 and slightly slows both Z9 victory intervals. Exact
+  breakpoint counts show nine defense queries in the sampled Z7
+  updates. Look for index reuse with a proven mutation boundary.
   [Replays and next checks](audits/2026-12-04-engine-performance-holdouts.md)
 
 - **Terran builder replacement.** A paid foundation keeps its progress
   after the builder leaves. Select a spare SCV and use the existing
   contextual A action over the foundation. The replacement retains the
   current progress and can move past an idle allied blocker on the
-  approach. Compare additional building types and occupied-site group
-  behavior before widening the command.
+  approach. The native vacant-site group command dispatches all three
+  selected SCVs, then releases two while one finishes. The GBA currently
+  dispatches one worker. Match group approach and arbitration with the
+  existing order and save fields, and compare additional building types.
   [Paired native and GBA checks](audits/2026-12-04-construction-clock.md#replacing-a-lost-builder)
 
 - **Packed Starport and attack sprites.** The completed Starport now
