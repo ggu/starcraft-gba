@@ -268,6 +268,92 @@ static void check_seed_alias(void)
         assert(sc64_route_get(0, cell) == oracle[POOL].dir[cell]);
 }
 
+#ifdef SC64_ROUTE_POINT_TAIL_PROBE
+static void check_retained_seed(void)
+{
+    enum { A = 32 * 128 + 32, B = A + 1, SEED = A + 128, SLOT = 2,
+           EXACT_ORIGIN = -1, DENSE_WORD = 10000, MARKER = 0x5c6a };
+    enum { RETAINED, WRONG_KEY, WRONG_BACKING, ALIAS, GRID_RESET, TAIL_RELEASE };
+    static _Alignas(4) u8 other_backing[SC64_MEMO_BYTES];
+
+    for (int mode = RETAINED; mode <= TAIL_RELEASE; ++mode) {
+        race_cols = race_rows = 128;
+        memset(desired, 1, sizeof(desired));
+        for (int y = 31; y <= 33; ++y)
+            for (int x = 31; x <= 34; ++x)
+                desired[y * 128 + x] = 0;
+        desired[SEED] = 1;
+        sc64_routes_reset();
+        sc64_route_pcount = 0;
+        build_path_grid();
+        assert(sc64_wide_one_seed(A) == SEED && sc64_wide_one_seed(B) == SEED);
+        const int old_reached = sc64_route_fill(SLOT, A);
+        assert(old_reached > SC64_MEMO_SMALL_FILL);
+        sc64_route_valid[SLOT] = 1;
+        sc64_route_goal[SLOT] = A;
+        u8 *old = sc64_route_field[SLOT];
+        u8 *next = sc64_route_point_spare;
+        assert(old != next && sc64_wide_last_seed.field == old);
+        assert(!wide_memo_contains(B));
+
+        int reached;
+        if (mode == RETAINED) {
+            bfs_queue[DENSE_WORD] = MARKER;
+            reached = sc64_route_fill_point_pointer(SLOT, B, EXACT_ORIGIN);
+            assert(bfs_queue[DENSE_WORD] == MARKER);
+            assert(reached == old_reached && !sc64_point_prefix_find(SLOT));
+            assert(sc64_route_field[SLOT] == next &&
+                   sc64_route_point_spare == old && sc64_route_point_saved == A);
+            assert(!memcmp(old, next, SC64_MEMO_BYTES));
+            const int entry = sc64_wide_memo_find(B);
+            assert(entry > 0 && sc64_wide_memo.diff[entry - 1].count == 0);
+        } else {
+            /* Establish the ownership state immediately after rotation, then
+             * invalidate one premise before calling the normal full fill. */
+            sc64_route_field[SLOT] = next;
+            sc64_route_point_spare = old;
+            sc64_route_point_saved = A;
+            switch (mode) {
+            case WRONG_KEY:
+                sc64_route_point_saved = B;
+                break;
+            case WRONG_BACKING:
+                sc64_route_point_spare = other_backing;
+                break;
+            case ALIAS:
+                sc64_route_field[SLOT] = old;
+                break;
+            case GRID_RESET:
+                desired[0] = 0;
+                invalidate();
+                build_path_grid();
+                assert(!sc64_wide_last_seed.reached);
+                assert(sc64_wide_one_seed(B) == SEED);
+                break;
+            case TAIL_RELEASE:
+                SC64_ROUTE_POINT_TAIL_RELEASE();
+                assert(sc64_route_point_saved < 0);
+                break;
+            }
+            bfs_queue[DENSE_WORD] = MARKER;
+            reached = sc64_route_fill(SLOT, B);
+            assert(bfs_queue[DENSE_WORD] != MARKER);
+            if (mode == GRID_RESET) assert(reached == old_reached - 1);
+        }
+
+        reference_bfs(&oracle[POOL], B);
+        int count = 0;
+        for (int cell = 0; cell < MAP_CELLS; ++cell) {
+            assert(sc64_route_get(SLOT, cell) == oracle[POOL].dir[cell]);
+            count += oracle[POOL].dir[cell] != SC64_ROUTE_UNREACHABLE;
+        }
+        assert(count == reached);
+        check_grid_unchanged();
+    }
+    puts("Retained singleton seed reuse preserves the tail and matches scalar FIFO.");
+}
+#endif
+
 /* Exercise the production donor lookup and packed splice on a room whose
  * only exit is the narrow west corridor, followed by an open-grid decline. */
 static void check_portal_splice(void)
@@ -399,6 +485,9 @@ int main(int argc, char **argv)
     check_repeated_rejection();
     check_cold_prefix_memo();
     check_seed_alias();
+#ifdef SC64_ROUTE_POINT_TAIL_PROBE
+    check_retained_seed();
+#endif
     check_portal_splice();
     puts("Packed directions, discovery counts, canaries and edited walk grids matched scalar BFS.");
 }
