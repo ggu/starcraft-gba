@@ -19,8 +19,8 @@ static void sc64_owner_lists_test_probe(void)
         assert(found);
     }
 }
-#if !defined(SC64_DEPOT_OWNER_LIST_PROBE) || !defined(SC64_NEAREST_RESOURCE_DEPOT) || defined(SC64_ROUTE_ACTIVE_STRIDE)
-#error "fixture requires the owner-list probe, nearest depots and fixed route storage"
+#if !defined(SC64_DEPOT_OWNER_LIST_PROBE) || !defined(SC64_NEAREST_RESOURCE_DEPOT)
+#error "fixture requires the owner-list probe, nearest depots"
 #endif
 static void list_snapshot(void)
 {
@@ -32,29 +32,69 @@ static void list_snapshot(void)
     }
     target_lists_valid=sc64_depot_owner_lists_valid=1;
 }
-static void compare(Unit *q)
+static void compare_nearby_depots(Unit *worker)
 {
-    static u8 before_field[sizeof(sc64_route_field)], after_field[sizeof(sc64_route_field)];
-    u8 before_valid[sizeof(sc64_route_valid)],after_valid[sizeof(sc64_route_valid)];
-    u16 before_goal[SC64_ROUTE_SLOTS],after_goal[SC64_ROUTE_SLOTS];
-    u32 before_age[SC64_ROUTE_SLOTS],after_age[SC64_ROUTE_SLOTS];
-    u32 clock0=sc64_route_clock,hits0=sc64_route_hits,builds0=sc64_route_builds,clock1,hits1,builds1;
-    int prior=q->build,owner_valid=sc64_depot_owner_lists_valid,scalar,fast;
-    unsigned hits_before=sc64_depot_owner_list_test_hits;
-    memcpy(before_field,sc64_route_field,sizeof(before_field));memcpy(before_valid,sc64_route_valid,sizeof(before_valid));
-    memcpy(before_goal,sc64_route_goal,sizeof(before_goal));memcpy(before_age,sc64_route_age,sizeof(before_age));
-    sc64_depot_owner_lists_valid=0;scalar=race_nearest_resource_depot(q);
-    memcpy(after_field,sc64_route_field,sizeof(after_field));memcpy(after_valid,sc64_route_valid,sizeof(after_valid));
-    memcpy(after_goal,sc64_route_goal,sizeof(after_goal));memcpy(after_age,sc64_route_age,sizeof(after_age));
-    clock1=sc64_route_clock;hits1=sc64_route_hits;builds1=sc64_route_builds;
-    memcpy(sc64_route_field,before_field,sizeof(before_field));memcpy(sc64_route_valid,before_valid,sizeof(before_valid));
-    memcpy(sc64_route_goal,before_goal,sizeof(before_goal));memcpy(sc64_route_age,before_age,sizeof(before_age));
-    sc64_route_clock=clock0;sc64_route_hits=hits0;sc64_route_builds=builds0;q->build=prior;sc64_depot_owner_lists_valid=owner_valid;
-    fast=race_nearest_resource_depot(q);assert(fast==scalar && q->build==(scalar<0?-2:scalar));
-    assert(sc64_depot_owner_list_test_hits==hits_before+(unsigned)(owner_valid && target_lists_valid && q->owner>=0 && q->owner<5));
-    assert(!memcmp(after_field,sc64_route_field,sizeof(after_field))&&!memcmp(after_valid,sc64_route_valid,sizeof(after_valid)));
-    assert(!memcmp(after_goal,sc64_route_goal,sizeof(after_goal))&&!memcmp(after_age,sc64_route_age,sizeof(after_age)));
-    assert(clock1==sc64_route_clock && hits1==sc64_route_hits && builds1==sc64_route_builds);
+    int cached = worker->build;
+    int owner_list_valid = sc64_depot_owner_lists_valid;
+    int scan_count = sc64_depot_scan_count;
+    unsigned list_hits = sc64_depot_owner_list_test_hits;
+    u32 clock = sc64_route_clock, hits = sc64_route_hits, builds = sc64_route_builds;
+
+    sc64_depot_owner_lists_valid = 0;
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
+    int scalar = race_nearest_resource_depot(worker);
+    assert(sc64_route_clock == clock && sc64_route_hits == hits && sc64_route_builds == builds);
+
+    worker->build = cached;
+    sc64_depot_owner_lists_valid = owner_list_valid;
+    sc64_depot_scan_count = scan_count;
+    assert(race_nearest_resource_depot(worker) == scalar);
+    assert(worker->build == (scalar < 0 ? -2 : scalar));
+    assert(sc64_depot_owner_list_test_hits == list_hits +
+        (unsigned)(owner_list_valid && target_lists_valid && worker->owner >= 0 && worker->owner < 5));
+    assert(sc64_route_clock == clock && sc64_route_hits == hits && sc64_route_builds == builds);
+}
+
+/* Route fields must match from identical cold caches, including active-stride
+ * pool bytes and pointer aliases. The first reachable depot wins a tie. */
+static void route_fallback_compare(Unit *q, int a, int d)
+{
+#ifdef SC64_ROUTE_ACTIVE_STRIDE
+    static u8 scalar_pool[sizeof(sc64_route_pool)];
+    u8 *scalar_fields[SC64_ROUTE_SLOTS];
+    u8 scalar_valid[sizeof(sc64_route_valid)];
+    u16 scalar_goal[SC64_ROUTE_SLOTS];
+    u32 scalar_age[SC64_ROUTE_SLOTS], scalar_clock, scalar_hits, scalar_builds;
+    int scalar, fast;
+    b[a].x=340; b[d].x=460;
+    invalidate_path_grid(); build_path_grid();
+    for (int pass=0; pass<2; ++pass) {
+        sc64_route_config_cols=-1; sc64_routes_reset();
+        memset(sc64_route_pool,0,sizeof(sc64_route_pool));
+        memset(sc64_route_age,0,sizeof(sc64_route_age));
+        sc64_route_clock=sc64_route_hits=sc64_route_builds=0;
+        q->build=-1; target_lists_valid=sc64_depot_owner_lists_valid=0;
+        sc64_depot_scan_count=pass ? SC64_DEPOT_SCAN_DIRTY : SC64_DEPOT_SCAN_INACTIVE;
+        int result=race_nearest_resource_depot(q);
+        if (!pass) {
+            scalar=result; assert(sc64_route_builds>0 && sc64_route_clock>0);
+            memcpy(scalar_pool,sc64_route_pool,sizeof(scalar_pool));
+            memcpy(scalar_fields,sc64_route_field,sizeof(scalar_fields));
+            memcpy(scalar_valid,sc64_route_valid,sizeof(scalar_valid));
+            memcpy(scalar_goal,sc64_route_goal,sizeof(scalar_goal));
+            memcpy(scalar_age,sc64_route_age,sizeof(scalar_age));
+            scalar_clock=sc64_route_clock; scalar_hits=sc64_route_hits; scalar_builds=sc64_route_builds;
+        } else {
+            fast=result; assert(fast==scalar && q->build==scalar);
+            assert(!memcmp(scalar_pool,sc64_route_pool,sizeof(scalar_pool)));
+            assert(!memcmp(scalar_fields,sc64_route_field,sizeof(scalar_fields)));
+            assert(!memcmp(scalar_valid,sc64_route_valid,sizeof(scalar_valid)));
+            assert(!memcmp(scalar_goal,sc64_route_goal,sizeof(scalar_goal)));
+            assert(!memcmp(scalar_age,sc64_route_age,sizeof(scalar_age)));
+            assert(scalar_clock==sc64_route_clock && scalar_hits==sc64_route_hits && scalar_builds==sc64_route_builds);
+        }
+    }
+#endif
 }
 static void actual_orders_phase(void)
 {
@@ -74,7 +114,9 @@ static void actual_orders_phase(void)
     assert(phase_spawn>=0 && path_grid_valid && u[worker].build==home);
     assert(sc64_depot_owner_list_test_hits==0); /* spawn forced fallback, even after grid rebuild */
     u[worker].build=-1;update_orders();assert(phase_hooks==2 && sc64_depot_owner_list_test_hits>0);
-    assert(!sc64_depot_owner_lists_valid && !target_lists_valid);phase_probe=0;
+    assert(!sc64_depot_owner_lists_valid && !target_lists_valid);
+    assert(sc64_depot_scan_count == SC64_DEPOT_SCAN_INACTIVE);
+    phase_probe=0;
 }
 int main(void)
 {
@@ -82,23 +124,61 @@ int main(void)
     race_mode=1;race_human=R_PROTOSS;race_bots=0;memset(race_player,0xff,sizeof(race_player));race_player[SIDE]=R_PROTOSS;
     supply_used=0;supply_cap=200;int w=spawn_unit(SIDE,U_PROBE,400,400);assert(w>=0);
     u[w].order=ORDER_MINE;u[w].build=-1;
-    int a=spawn_build(SIDE,B_NEXUS,340,400,0),d=spawn_build(SIDE,B_NEXUS,460,400,0);assert(a>=0 && d>a);
-    list_snapshot();assert(!path_grid_valid);build_path_grid();u[w].build=-1;compare(&u[w]);assert(u[w].build==a); /* equal distance */
+    int a=spawn_build(SIDE,B_NEXUS,384,400,0),d=spawn_build(SIDE,B_NEXUS,416,400,0);assert(a>=0 && d>a);
+    list_snapshot();assert(!path_grid_valid);build_path_grid();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==a); /* equal distance */
     /* A newly spawned depot invalidates the derived snapshot and scalar sees it. */
-    int n=spawn_build(SIDE,B_NEXUS,408,400,0);assert(n>=0 && !sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare(&u[w]);assert(u[w].build==n);
-    list_snapshot();destroy_building(n,ENEMY);assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare(&u[w]);assert(u[w].build==a);
+    int n=spawn_build(SIDE,B_NEXUS,408,400,0);assert(n>=0 && !sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==n);
+    list_snapshot();destroy_building(n,ENEMY);assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==a);
     /* Completion and morph change live eligibility but do not omit existing rows. */
-    b[a].under_construction=1;list_snapshot();u[w].build=-1;compare(&u[w]);assert(u[w].build==d);
-    b[a].under_construction=0;u[w].build=-1;compare(&u[w]);assert(u[w].build==a);
-    b[a].type=B_LAIR;b[a].under_construction=1;u[w].build=-1;compare(&u[w]);assert(u[w].build==a);
+    b[a].under_construction=1;list_snapshot();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==d);
+    b[a].under_construction=0;u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==a);
+    b[a].type=B_LAIR;b[a].under_construction=1;u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==a);
     /* Ownership transfer is modeled after its production invalidation hook. */
-    b[a].owner=ENEMY;invalidate_path_grid();assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare(&u[w]);assert(u[w].build==d);
-    list_snapshot();b[a].owner=SIDE;invalidate_path_grid();assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare(&u[w]);assert(u[w].build==a);
+    b[a].owner=ENEMY;invalidate_path_grid();assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==d);
+    list_snapshot();b[a].owner=SIDE;invalidate_path_grid();assert(!sc64_depot_owner_lists_valid);build_path_grid();u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==a);
     /* Mission transfers run after the orders scope has closed: no topology
      * invalidation is needed for this already-disabled per-pass snapshot. */
-    list_snapshot();target_lists_valid=0;sc64_depot_owner_lists_valid=0;b[a].owner=ENEMY;u[w].build=-1;compare(&u[w]);assert(u[w].build==d);
-    target_lists_valid=0;sc64_depot_owner_lists_valid=1;u[w].build=-1;compare(&u[w]);assert(u[w].build==d);
-    list_snapshot();u[w].owner=-1;u[w].build=-1;compare(&u[w]);assert(u[w].build==-2);
+    list_snapshot();target_lists_valid=0;sc64_depot_owner_lists_valid=0;b[a].owner=ENEMY;u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==d);
+    target_lists_valid=0;sc64_depot_owner_lists_valid=1;u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==d);
+    list_snapshot();u[w].owner=-1;u[w].build=-1;compare_nearby_depots(&u[w]);assert(u[w].build==-2);
+    /* Repeat after invalidation: a non-depot row must not mask the next
+     * same-owner depot; turning it back into a depot restores the tie. */
+    u[w].owner=SIDE; b[a].owner=SIDE; b[a].type=B_PYLON; b[a].under_construction=0;
+    sc64_depot_scan_count=SC64_DEPOT_SCAN_DIRTY; target_lists_valid=0;
+    invalidate_path_grid(); build_path_grid(); u[w].build=-1;
+    compare_nearby_depots(&u[w]); assert(u[w].build==d);
+    b[a].type=B_NEXUS; invalidate_path_grid(); build_path_grid(); u[w].build=-1;
+    compare_nearby_depots(&u[w]); assert(u[w].build==a);
+    /* Reusing the destroyed near depot slot must be visible immediately. */
+    n=spawn_build(SIDE,B_NEXUS,408,400,0); assert(n>=0);
+    build_path_grid(); u[w].build=-1; compare_nearby_depots(&u[w]); assert(u[w].build==n);
+    destroy_building(n,ENEMY); build_path_grid(); u[w].build=-1;
+    compare_nearby_depots(&u[w]); assert(u[w].build==a);
+    n=spawn_build(ENEMY,B_NEXUS,408,400,0); assert(n>=0);
+    build_path_grid(); u[w].build=-1; compare_nearby_depots(&u[w]); assert(u[w].build==a);
+    /* The cached list is ascending and covers only live depot types. */
+    assert(sc64_depot_scan_count >= 0);
+    for (int i=0; i<sc64_depot_scan_count; ++i) {
+        int slot=sc64_depot_scan_slots[i];
+        assert(b[slot].alive && race_resource_depot_type(b[slot].type));
+        if (i) assert(sc64_depot_scan_slots[i-1] < slot);
+    }
+    /* Owner and completion are live facts, not roster membership. */
+    int roster_count=sc64_depot_scan_count;
+    b[a].owner=ENEMY; u[w].build=-1; compare_nearby_depots(&u[w]); assert(u[w].build==d);
+    assert(sc64_depot_scan_count==roster_count);
+    b[a].owner=SIDE; b[a].under_construction=1; u[w].build=-1;
+    compare_nearby_depots(&u[w]); assert(u[w].build==d && sc64_depot_scan_count==roster_count);
+    b[a].type=B_LAIR; u[w].build=-1; compare_nearby_depots(&u[w]);
+    assert(u[w].build==a && sc64_depot_scan_count==roster_count);
+    b[a].type=B_NEXUS; b[a].under_construction=0;
+    /* Unit creation and death do not change depot eligibility. */
+    int other=spawn_unit(SIDE,U_PROBE,420,420); assert(other>=0);
+    u[w].build=-1; compare_nearby_depots(&u[w]); assert(u[w].build==a);
+    assert(sc64_depot_scan_count==roster_count);
+    u[other].alive=0; u[w].build=-1; compare_nearby_depots(&u[w]); assert(u[w].build==a);
+    assert(sc64_depot_scan_count==roster_count);
+    route_fallback_compare(&u[w],a,d);
     actual_orders_phase();
     puts("owner-list nearest depot parity: tie, spawn, death, completion, morph, transfer, fallback");return 0;
 }

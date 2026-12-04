@@ -1569,8 +1569,11 @@ static int target_lists_valid;
 #include "frontier_target_grid.h"
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
-/* Valid only within this orders pass; topology changes force scalar scans. */
+/* The shared owner list is valid only until an actor or topology change. */
 static int sc64_depot_owner_lists_valid;
+enum { SC64_DEPOT_SCAN_INACTIVE = -2, SC64_DEPOT_SCAN_DIRTY = -1 };
+static u16 sc64_depot_scan_slots[MAX_BUILDINGS];
+static int sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
 #ifdef SC64_DEPOT_OWNER_LIST_TEST
 #ifndef GBA_HOST
 #error "Depot owner-list test counter is host-only"
@@ -3579,6 +3582,8 @@ invalidate_path_grid(void)
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    if (sc64_depot_scan_count >= 0)
+        sc64_depot_scan_count = SC64_DEPOT_SCAN_DIRTY;
 #endif
     path_grid_valid = 0;
 #ifdef SC64_DIRECT_FIRING_POINTS
@@ -7898,6 +7903,21 @@ race_resource_depot_type(int type)
     return type == B_COMMAND || type == B_NEXUS || sc64_race_is_zerg_townhall(type);
 }
 
+#ifdef SC64_DEPOT_OWNER_LIST_PROBE
+/* Rebuild on demand during orders when the broader owner lists are invalid.
+ * Only live depot types enter the list. Ownership, completion and flight
+ * are checked at each query, and topology invalidation covers slot reuse. */
+static void __attribute__((noinline))
+race_depot_scan_refresh(void)
+{
+    int count = 0;
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].alive && race_resource_depot_type(b[i].type))
+            sc64_depot_scan_slots[count++] = (u16)i;
+    sc64_depot_scan_count = count;
+}
+#endif
+
 static int
 race_resource_depot_valid_for(const Unit *worker, int slot)
 {
@@ -7961,6 +7981,13 @@ race_nearest_resource_depot(Unit *worker)
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     int use_owner_list = sc64_depot_owner_lists_valid && target_lists_valid &&
         worker->owner >= 0 && worker->owner < 5;
+    const u16 *depot_slots = 0;
+    int scan_limit = MAX_BUILDINGS;
+    if (!use_owner_list && sc64_depot_scan_count != SC64_DEPOT_SCAN_INACTIVE) {
+        if (sc64_depot_scan_count == SC64_DEPOT_SCAN_DIRTY) race_depot_scan_refresh();
+        depot_slots = sc64_depot_scan_slots;
+        scan_limit = sc64_depot_scan_count;
+    }
 #ifdef SC64_DEPOT_OWNER_LIST_TEST
     if (use_owner_list) ++sc64_depot_owner_list_test_hits;
 #endif
@@ -7972,9 +7999,10 @@ race_nearest_resource_depot(Unit *worker)
     do {
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
-    for (int i = use_owner_list ? target_building_head[worker->owner] : 0;
-         use_owner_list ? i >= 0 : i < MAX_BUILDINGS;
-         i = use_owner_list ? target_building_next[i] : i + 1) {
+    for (int slot = use_owner_list ? target_building_head[worker->owner] : 0;
+         use_owner_list ? slot >= 0 : slot < scan_limit;
+         slot = use_owner_list ? target_building_next[slot] : slot + 1) {
+        int i = depot_slots ? depot_slots[slot] : slot;
 #else
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
 #endif
@@ -9067,6 +9095,7 @@ update_orders(void)
     int i, target;
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_DIRTY;
 #endif
 #ifdef SC64_TRANSPORT_RUNTIME
     race_transport_activity = 0;
@@ -9126,6 +9155,9 @@ target_lists_unavailable:
 #endif
     sc64_owner_lists_test_probe();
 #ifdef SC64_OWNER_LIST_TEST_ONLY
+#ifdef SC64_DEPOT_OWNER_LIST_PROBE
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
+#endif
     return;
 #endif
 #endif
@@ -9526,6 +9558,7 @@ target_lists_unavailable:
     target_lists_valid = 0;
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
 #endif
 #ifdef SC64_RACES
 #if defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_TARGET_OCCUPANCY)
