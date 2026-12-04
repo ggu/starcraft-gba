@@ -31,3 +31,21 @@ The private input directory contains ordinary-play chapter-nine SRAM under
 match records. The previous campaign replay suite and the chapter-nine replay
 also passed on the three cartridges. See [synchronized signals](2026-12-04-frontier-signals.md)
 for the preceding operation.
+
+## Dense skirmish after chapter ten
+
+Stock Bulwark from release tree `6593e00e` cold-boots the chapter-ten
+SRAM and launches an ordinary Stone Gardens match against three allied
+CPUs. The retained 600-input battle reaches 90–95 of the 96 unit slots.
+Pausing and saving at frame 23,775 preserves both 16-byte chapter
+completion records and the preceding match bank byte for byte.
+Fresh Continue restores the fight with 90 live units and chapter ten
+complete. After 120 neutral updates, the uninterrupted and cold runs
+agree on the observed unit slots, owners, types, positions, HP and orders
+at frame 23,896.
+
+Invalidating the newest match header in a copy loads the older match
+at frame 93 with chapter ten still complete. The paused and first fresh
+observations occur on successive frames. Campaign progress and the
+later unit comparison are verified. Optional active chapter checkpoint
+capacity in late combat remains open.

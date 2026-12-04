@@ -95,30 +95,38 @@ sc64_wide_try_portal(u8 *field, int goal)
     return portal_apply(field, d->field, d->reached, &work, (unsigned)count);
 }
 
+/* Zero selects the anchor. A positive result selects a delta entry. */
+static int __attribute__((noinline))
+sc64_wide_memo_find(int goal)
+{
+    if (!sc64_wide_memo.reached) return -1;
+    if (sc64_wide_memo.goal == goal) return 0;
+    for (unsigned i = 0; i < sc64_wide_memo.used; ++i) {
+        const Sc64WideDifference *entry = &sc64_wide_memo.diff[i];
+        if (entry->reached && entry->goal == goal) return (int)i + 1;
+    }
+    return -1;
+}
+
 static int __attribute__((noinline))
 sc64_route_fill_wide_cached(u8 *field, int goal, const u8 *exact, int exact_reached)
 {
     if (MAP_COLS != SC64_MEMO_SIDE || MAP_ROWS != SC64_MEMO_SIDE)
         return sc64_route_fill_linear(field, goal);
-    if (sc64_wide_memo.reached) {
-        if (sc64_wide_memo.goal == goal) {
-            sc64_wide_copy_field(field, sc64_wide_memo.field);
-            return sc64_wide_memo.reached;
+    int index = sc64_wide_memo_find(goal);
+    if (index >= 0) {
+        sc64_wide_copy_field(field, sc64_wide_memo.field);
+        if (!index) return sc64_wide_memo.reached;
+        const Sc64WideDifference *entry = &sc64_wide_memo.diff[index - 1];
+        const u8 *bytes = sc64_wide_memo.packets + entry->offset;
+        for (unsigned e = 0; e < entry->count;) {
+            unsigned at = bytes[e] | (unsigned)bytes[e + 1] << 8;
+            unsigned size = bytes[e + 2];
+            e += 3;
+            for (unsigned j = 0; j < size; ++j) field[at + j] = bytes[e + j];
+            e += size;
         }
-        for (unsigned i = 0; i < sc64_wide_memo.used; ++i) {
-            const Sc64WideDifference *entry = &sc64_wide_memo.diff[i];
-            if (!entry->reached || entry->goal != goal) continue;
-            const u8 *bytes = sc64_wide_memo.packets + entry->offset;
-            sc64_wide_copy_field(field, sc64_wide_memo.field);
-            for (unsigned e = 0; e < entry->count;) {
-                unsigned at = bytes[e] | (unsigned)bytes[e + 1] << 8;
-                unsigned size = bytes[e + 2];
-                e += 3;
-                for (unsigned j = 0; j < size; ++j) field[at + j] = bytes[e + j];
-                e += size;
-            }
-            return entry->reached;
-        }
+        return entry->reached;
     }
     int reached = exact_reached;
     if (exact) sc64_wide_copy_field(field, exact);

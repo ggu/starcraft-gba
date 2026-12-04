@@ -3,6 +3,9 @@
 #define SC64_ROUTE_POINT_PREFIX_PROBE_H
 
 static int sc64_route_fill(int slot, int goal);
+#ifdef SC64_WIDE_POINT_MEMO_PROBE
+static int sc64_wide_memo_find(int goal);
+#endif
 #ifdef SC64_ROUTE_POINT_COLD_COMPONENT_BYPASS
 static int sc64_point_prefix_component_reaches(int slot, int cell, unsigned root);
 #endif
@@ -139,6 +142,10 @@ static int __attribute__((noinline)) sc64_point_prefix_fill(int slot, int goal, 
         SC64_ROUTE_KEEP_COUNT(FILL);
         return 0;
     }
+#endif
+#ifdef SC64_WIDE_POINT_MEMO_PROBE
+    /* The memo already holds the complete field for this grid and goal. */
+    if (sc64_wide_memo_find(goal) >= 0) return sc64_route_fill(slot, goal);
 #endif
     const int stride = cols + SC64_LINEAR_PAD;
     const int cap = sc64_route_linear_queue_cap(cols, rows);

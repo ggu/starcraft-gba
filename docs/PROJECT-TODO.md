@@ -27,9 +27,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   outposts to pay for synchronized pulses and defeat the counterattack.
   In chapter ten, clear the relay, hold it through two counterattacks, and
   defeat the attackers. Victories persist across cold boots alongside both
-  skirmish saves. Optional checkpoints cold-resume all 30 chapters in
-  mGBA. Converted saves preserve both skirmish generations when rolled
-  back to any of the three earlier cartridges. Verify capacity in
+  skirmish saves. A 90–95-unit Bulwark match also saves and resumes
+  with both completion records and the older match bank preserved.
+  Optional checkpoints cold-resume all 30 chapters in mGBA. Converted
+  saves preserve both skirmish generations when rolled back to any of
+  the three earlier cartridges. Verify capacity in
   late-combat campaign saves and qualify SRAM and extended play on a
   physical GBA SP before enabling checkpoint writes by default.
   [Relay finale](audits/2026-12-04-frontier-finale.md)
@@ -95,9 +97,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   path and nearly 98,000 in blocked contact masks. The separate
   16-slot actor extent cache matches all 4,901 inputs and sampled
   worlds but saves only 0.159% for 80 more EWRAM bytes. Retain the
-  result locally and prioritize an exact way to avoid a prefix search
-  on real route geometry. Compare complete field ties and later
-  continuations before changing routing.
+  result locally. A declined short certificate can use an existing
+  complete field for the same goal and walk grid before parking a
+  partial search. This saves 4.50% across the dense Z7 tape and
+  preserves all sampled worlds and images. Active Blood Bath and the
+  Z9 victory replays keep their existing timing. Profile remaining
+  full-field misses and compare complete field ties and peak times.
+  [Complete-field reuse](audits/2026-12-04-reuse-complete-movement-field.md)
 
 - **Performance holdouts.** Reusing a collision result for actors at the
   same position saves 0.77% in dense Z7 and costs 0.66% in active Z10.
