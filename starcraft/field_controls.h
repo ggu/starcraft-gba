@@ -48,7 +48,7 @@ static int race_t6_building_product_available(int owner, int raw_owner, int type
 /* ui_action (game.c, beside the other field state) holds one of these. */
 enum {
     UI_A_NONE, UI_A_SELECT, UI_A_DESELECT, UI_A_TRAIN, UI_A_ATTACK,
-    UI_A_MOVE_HERE, UI_A_ATTACK_HERE, UI_A_PLACE, UI_A_GAS, UI_A_MOVE, UI_A_MINE
+    UI_A_MOVE_HERE, UI_A_ATTACK_HERE, UI_A_PLACE, UI_A_GAS, UI_A_MOVE, UI_A_MINE, UI_A_RESUME
 };
 
 /* Why a command or site is unavailable, or UI_SITE_OK. */
@@ -135,6 +135,12 @@ field_ui_a_action_with_worker(int selected, int selected_worker)
         dist2(cx, cy, unit_tap_x, unit_tap_y) <= UNIT_DOUBLE_TAP_RADIUS * UNIT_DOUBLE_TAP_RADIUS)
         return UI_A_SELECT;
 #endif
+    if (selected_worker >= 0) {
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        if (!target_known) { target = selection_target(); target_known = 1; }
+#endif
+        if (construction_resume_target(selected_worker, target) >= 0) return UI_A_RESUME;
+    }
     if (selected_worker >= 0) {
         int refinery = nearest_refinery(cx, cy);
         if (refinery >= 0 && dist2(cx, cy, b[refinery].x, b[refinery].y) < 24 * 24)
@@ -794,6 +800,7 @@ field_controls_hint(void)
     case UI_A_SELECT: return "B COMMANDS  A SELECT";
     case UI_A_DESELECT: return "B COMMANDS  A DESELECT";
     case UI_A_GAS: return "B COMMANDS  A GATHER GAS";
+    case UI_A_RESUME: return "B COMMANDS  A RESUME";
     case UI_A_MINE: return "B COMMANDS  A MINE";
     case UI_A_MOVE: return "B COMMANDS  A MOVE";
     default: return 0;

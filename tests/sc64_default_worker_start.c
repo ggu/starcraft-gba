@@ -20,5 +20,24 @@ int main(void)
     SC64_GRID_SET(visible,cx/16+(cy/16)*MAP_COLS,1);
     field_ui_refresh();assert(ui_action==UI_A_MINE);
 #endif
+    /* A selected worker resumes the existing site without another payment. */
+    clear_selection(); u[n].selected=1; u[n].order=ORDER_IDLE;
+    int site=spawn_build(SIDE,B_DEPOT,200,100,1); assert(site>=0);
+    b[site].build_progress=12; cx=200; cy=100;
+    SC64_GRID_SET(visible,cx/16+(cy/16)*MAP_COLS,1);
+    int before_minerals=minerals, before_gas=gas;
+    assert(construction_resume_target(n, MAX_UNITS+site)==site);
+    interact();
+    assert(u[n].order==ORDER_BUILD && u[n].target==site);
+    assert(b[site].build_progress==12 && minerals==before_minerals && gas==before_gas);
+    assert(construction_resume_target(n,MAX_UNITS+site)<0);
+    int other=spawn_unit(SIDE,U_SCV,40,130); assert(other>=0);
+    clear_selection();u[other].selected=1;
+    assert(construction_resume_target(other,MAX_UNITS+site)<0);
+    b[site].alive=0;
+    int reused=spawn_build(SIDE,B_DEPOT,210,100,1); assert(reused==site);
+    assert(u[n].order==ORDER_IDLE && u[n].target==-1);
+    b[site].under_construction=0;
+    assert(construction_resume_target(other,MAX_UNITS+site)<0);
     puts("original-art five opening workers assigned; later idle worker remains idle");return 0;
 }

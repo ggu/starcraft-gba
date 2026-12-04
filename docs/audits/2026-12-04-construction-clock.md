@@ -154,5 +154,61 @@ executes after construction when issued to the freed SCV.
 
 The second SCV can target the occupied foundation with C-Up Repair.
 Confirming with A leaves both orders and targets unchanged in the
-58-tick comparison. All ten runs use zero guest-memory writes. These
-captures leave resuming an actually vacant foundation open.
+58-tick comparison. All ten runs use zero guest-memory writes.
+
+## Replacing a lost builder
+
+A separate two-controller Challenger capture used only ordinary
+inputs. The second Terran trained a Marine and aimed at the first
+Terran's SCV, which was building a paid Depot. An ordinary B command
+sent the Marine to attack that exact SCV. Ten hits of six HP killed
+the SCV at tick 4357. The same Depot then held at 238.25 HP and 349
+build ticks. In the matched control, omitting that B input left the
+builder alive and the Depot continued construction.
+
+After the Marine withdrew, group C-Up Repair and confirmation left
+the Depot at the same HP and time. The single-worker comparison
+started from the same state with one spare SCV selected and the
+vacant Depot under the cursor. B assigned that worker to the original
+foundation at tick 4524. The same Depot began advancing again at
+4654 and finished at tick 5003 with 500 HP. A selected the Depot
+instead. Both A and neutral input left its progress unchanged.
+Bank and cumulative income maintained the same 100-mineral
+placement difference throughout the compared runs.
+
+The private `native-pad2-receipt/builder-loss` bundle retains
+the controller tapes, paired cuts and manifest checksums. All
+runs recorded zero guest-memory writes.
+
+### GBA contextual build order
+
+Use A with a spare SCV selected and the unfinished structure under
+the cursor. This uses the current game's contextual action. A second
+worker cannot take over while an active builder already holds the slot.
+The command uses the existing build order, target, and progress fields.
+It does not allocate a new row or debit resources. Scripted unfinished
+sites use the same eligibility where they share an ordinary worker-built
+type and owner. Existing saves carry no general origin marker.
+
+In the ordinary-input GBA test, Stop leaves a paid Refinery unfinished.
+A different SCV takes it over. The neutral comparison holds its
+progress, and the same A input on the previous release selects the
+structure without restarting work. The resumed journal cold-loads
+both on the current build and on the previous reader. The earlier
+reader retains the order and target bytes.
+
+The paired Terran, Z10, P10 and Showcase cases keep the mineral and gas
+balances unchanged at the command. All four finish the original
+Refinery at 750 HP after a fresh load. The sampled completion checks
+are at 630, 750, 840 and 840 updates after loading, respectively.
+
+On the P10 and Showcase input routes, the idle original SCV occupied
+the replacement's next step at the edge of the footprint. The previous
+reader stalls there. Letting a builder use the existing bounded
+idle-ally yield allows it past that point without choosing a new
+route. The contact test confirms that idle enemy units keep their
+positions and the replacement keeps its construction order.
+
+The active neutral skirmish samples cost 0.07% more in Terran and P10
+and 0.13% more in Z10. Stored frame pixels and the sampled saved
+worlds match in these unrelated battles.

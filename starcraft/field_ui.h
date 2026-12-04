@@ -18,7 +18,7 @@ static const char *unit_name(int type);
 enum {
     UI_A_NONE, UI_A_SELECT, UI_A_DESELECT, UI_A_TRAIN, UI_A_ASSIGN_GAS,
     UI_A_GATHER_GAS, UI_A_ATTACK, UI_A_MOVE_HERE, UI_A_ATTACK_HERE,
-    UI_A_PLACE, UI_A_GROUP, UI_A_MOVE, UI_A_MINE
+    UI_A_PLACE, UI_A_GROUP, UI_A_MOVE, UI_A_MINE, UI_A_RESUME
 };
 
 /* Facts the cursor, list and HUD all need, gathered in one pass per drawn
@@ -240,6 +240,7 @@ field_ui_a_action(void)
         (u32)frame - unit_tap_frame <= UNIT_DOUBLE_TAP_TICKS &&
         dist2(cx, cy, unit_tap_x, unit_tap_y) <= UNIT_DOUBLE_TAP_RADIUS * UNIT_DOUBLE_TAP_RADIUS)
         return UI_A_GROUP;
+    if (construction_resume_target(ui_worker, tx) >= 0) return UI_A_RESUME;
     if (n && ui_worker >= 0) {
         int refinery = nearest_refinery(cx, cy);
         if (refinery >= 0 && dist2(cx, cy, b[refinery].x, b[refinery].y) < 24 * 24)
@@ -533,6 +534,7 @@ ui_hint_line(int a_action)
         x = ui_hint(x, "A", UI_GLYPH_SELECT);
         x = ui_hint(x - 3, "A", UI_GLYPH_SELECT);
     } else if (a_action == UI_A_DESELECT) x = ui_hint(x, "A", UI_GLYPH_CROSS);
+    else if (a_action == UI_A_RESUME) x = ui_hint(x, "A", UI_GLYPH_ORDERS);
     else if (a_action == UI_A_MINE) x = ui_hint(x, "A", UI_GLYPH_CRYSTAL);
     else if (a_action == UI_A_ASSIGN_GAS || a_action == UI_A_GATHER_GAS) x = ui_hint(x, "A", UI_GLYPH_GAS);
     if (mode != MODE_NORMAL) { ui_hint(x, "B", UI_GLYPH_CROSS); return; }
