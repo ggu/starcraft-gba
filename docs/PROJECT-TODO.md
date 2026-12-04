@@ -340,6 +340,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Compare total guest cycles, actual bitmap
   changes, save continuation and on-device pacing. See the
   [GBA measurements and native N64 field count](audits/2026-11-26-three-opponent-battle-pacing.md).
+  Fresh Blood Bath battle checkpoints run at 14.52, 12.07 and 15.74 loop
+  updates/s on Terran, Z10 and P10 with recorded controls. The P10 visible
+  combat profile spends about 680,000 cycles drawing, including 132,000
+  in the byte-sprite blitter and 53,000 in the mapped blitter. Use these
+  earned checkpoints to compare exact framebuffer output and frame time
+  when changing sprite and effect rendering.
+  [Active battle checkpoint procedure and measurements](audits/2026-12-04-active-battle-pacing.md).
 
 - **Independent skirmish seats.** The `77179474` package passed 72 additional
   ordinary-input cases covering separated and Random seats and repeated races.
