@@ -1330,8 +1330,10 @@ static void __attribute__((noinline)) race_pending_build_tick(int worker)
     }
     /* No yield or callback can spend the wallet between validation and this
      * commit. A failed slot allocation leaves the real wallet untouched. */
-    if (q->owner == SIDE) { minerals = bank.minerals; gas = bank.gas; }
-    else { race_minerals[q->owner] = bank.minerals; race_gas[q->owner] = bank.gas; }
+    if (q->owner == SIDE) {
+        minerals = bank.minerals; gas = bank.gas;
+        if (type == B_REFINERY) b[slot].level = PAID_REFINERY;
+    } else { race_minerals[q->owner] = bank.minerals; race_gas[q->owner] = bank.gas; }
     q->order = ORDER_BUILD;
     q->target = slot;
     q->tx = x; q->ty = y;
@@ -1666,6 +1668,7 @@ static void race_complete_building(int i)
     b[i].hp = b[i].maxhp;
 #endif
     b[i].build_progress = 0;
+    if (b[i].type == B_REFINERY) b[i].level = 0;
 #ifdef SC64_NEAREST_RESOURCE_DEPOT
     if (race_resource_depot_type(b[i].type)) race_depot_cache_clear_no_home();
 #endif

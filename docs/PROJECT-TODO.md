@@ -115,9 +115,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   New child images draw before older siblings after their parent and
   keep the parent-frame offset chosen at birth. Native C-Down refunds
   75 minerals on the observed paid Refinery, restores the neutral
-  geyser and removes both live overlays. Add a save-aware GBA
-  cancellation path and qualify placement, stage transitions and
-  worker interruption before activating the overlay requests.
+  geyser and removes both live overlays. GBA L cancels a selected paid
+  human Refinery and preserves the gas account through cold reload.
+  Existing unmarked foundations remain valid and keep building.
+  Qualify placement, stage transitions and worker interruptions
+  before activating the live gas overlays.
   [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the

@@ -96,3 +96,34 @@ at ticks 894 and 901. Both runs used zero guest-memory writes.
 This provides a fixture for distinguishing voluntary cancellation
 from building destruction and preserving the resource and refund through
 a GBA pause-save and fresh load.
+
+## GBA paid Refinery cancellation
+
+Tap L with the paid, unfinished Refinery selected. Holding L and
+dragging still draws the selection box. A normal paid placement marks
+its foundation in the Refinery row. The tap refunds three quarters
+of its mineral cost, reopens the footprint, clears the working SCV's
+build target and preserves the existing geyser balance. An ordinary
+combat loss does not follow the voluntary-cancel path.
+
+The Terran controller replay earns a Refinery in Blood Bath and saves
+while the SCV is working. An ordinary fresh load restores the active
+foundation with its payment. The paired run holds and releases L on
+the selected building, while the control advances two neutral updates.
+The refund is 75 minerals. Both runs have the same gas balance and site
+stock. The cancelled foundation disappears, and its former worker is
+idle with no build target. Tapping L again leaves the mineral total
+unchanged. Both the old release and the new binary load the cancelled
+save successfully.
+
+The payment uses the existing type-local Refinery level field. A first
+purchase is marked after its mineral payment commits. Valid recognized
+markers on completed, dead or changed-owner Refineries are cleared
+during load. An old binary can load an active paid save, complete the
+Refinery and write the same marker back. A fresh new binary loads that
+journal and clears the stale marker. An older live foundation with
+zero stays valid and in progress through an L tap. Separate-process
+classic, Terran, Z10 and P10 readers verified the old zero case.
+
+Only the player-paid Refinery is covered. Source gas overlay playback
+and cancellation for other buildings remain separate work.

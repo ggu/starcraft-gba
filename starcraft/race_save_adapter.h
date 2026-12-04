@@ -3973,6 +3973,7 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
             return 0;
 #endif
         if(RACE_B(i,alive)<0||RACE_B(i,alive)>1)return 0;
+        if (!refinery_payment_valid(RACE_B(i,type), RACE_B(i,level))) return 0;
 #ifdef SC64_CONSTRUCTION_HP
         /* The legacy clock saved no incremental HP. Its partially built
          * foundations and morphs cannot be converted without inventing lost
@@ -5684,6 +5685,7 @@ static int race_load_game(void) {
             b[i].maxhp==300)
             b[i].maxhp=SC64_SUNKEN_COLONY_HP;
 #endif
+    for (int i = 0; i < MAX_BUILDINGS; ++i) refinery_payment_reconcile(&b[i]);
     /* Historical completed saves predate fractional burn and attacker storage.
      * Initialize their previously unused Terran shield word explicitly; zero
      * would otherwise falsely credit player zero for an environmental death. */
