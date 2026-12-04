@@ -66,6 +66,7 @@ static int race_cols = 64, race_rows = 64;
 #define MAP_COLS race_cols
 #define MAP_ROWS race_rows
 #ifdef TEST_PACKED_GRID
+#define SC64_ROUTE_GRID_CELLS_PER_BYTE 8
 #define SC64_GRID_STORAGE_BYTES ((MAP_CELLS_MAX + 7) / 8)
 #define SC64_GRID_GET(grid, cell) (((grid)[(cell) >> 3] >> ((cell) & 7u)) & 1u)
 #define SC64_GRID_SET(grid, cell, value) do { \
@@ -113,9 +114,19 @@ static void mock_terrain_fill(void)
         for (c = 0; c < race_cols; ++c)
             mock_blocked[c + r * race_cols] = (u8)(hash3(terrain_salt, (u32)c, (u32)r) % 9 == 0);
 }
+#ifdef SC64_OUTPOST_GRID_SEED
+#include "../starcraft/sc64_outpost_grid.h"
+#endif
 static int terrain_blocked(int col, int row)
 {
     if (col < 0 || row < 0 || col >= MAP_COLS || row >= MAP_ROWS) return 1;
+#ifdef SC64_OUTPOST_GRID_SEED
+    if (race_mode && race_skirmish_map == 0 && MAP_COLS == 64 && MAP_ROWS == 64
+#ifdef SC64_SHOWCASE_ENABLED
+        && sc64_showcase_scene < 0
+#endif
+       ) return sc64_outpost_blocked(col, row);
+#endif
     return mock_blocked[col + row * MAP_COLS] & 1;
 }
 #ifdef SC64_BULK_TERRAIN_GRID

@@ -78,7 +78,6 @@ static int race_spawn_product_from(int owner, int type, int x, int y, int source
 
 /* Live owner-independent race adapter. Include from game.c after engine
  * helpers and before the frame/update hooks that call these functions. */
-static const int race_bot_owner_ids[3] = { ENEMY, RESCUABLE, 4 };
 static int race_base_x[4] = { 160, 864, 864, 160 };
 static int race_base_y[4] = { 160, 864, 160, 864 };
 
@@ -270,6 +269,33 @@ static int race_z7_morphing_egg_hall(int owner, int producer)
 #ifdef SC64_SHARED_EGG_PRODUCER_HOST_STAGE
 static int __attribute__((noinline)) race_product_slots_available(unsigned wanted);
 #endif
+static int race_egg_exit_open(int x, int y);
+#ifdef SC64_RACES
+/* A pair's second unit is born inside the order loop, after the target index
+ * and the owner lists were built, and spawn_unit reconciles only the
+ * collision buckets. If its slot comes later in the loop and it moves, the
+ * index would unlink it through the stale links of the slot's previous
+ * occupant and corrupt that cell's list. An unlinked slot is linked now. A
+ * slot whose occupant died earlier in this update is still linked, possibly
+ * in another owner's list: then the index and the owner lists stop for the
+ * rest of this update, as for a Scarab birth. Bounded: five cell lists. */
+static void race_egg_link_birth(int slot)
+{
+    unsigned cell = sc64_target_cell[slot], steps = 0;
+    if (!sc64_target_index_active) return;
+    if (cell < SC64_TARGET_CELL_COUNT)
+        for (int p = 0; p < 5; ++p)
+            for (int e = sc64_target_head[p][cell]; e != SC64_TARGET_NONE &&
+                 steps++ < SC64_TARGET_ENTITY_COUNT; e = sc64_target_next[e])
+                if (e == slot) {
+                    sc64_target_index_end();
+                    target_lists_valid = 0;
+                    return;
+                }
+    if (steps >= SC64_TARGET_ENTITY_COUNT ||
+        !sc64_target_insert(slot, u[slot].owner, u[slot].x, u[slot].y)) sc64_target_index_active = 0;
+}
+#endif
 
 /* Egg rows are independent timers. The product and remaining clock live in
  * fields already serialized for every Unit, so no producer link or extra
@@ -326,6 +352,17 @@ static int __attribute__((noinline)) race_z7_egg_tick_unit(int slot)
 #endif
     x = q->x;
     y = q->y;
+#ifdef SC64_SHARED_EGG_PRODUCER_HOST_STAGE
+    /* A Custom Game newborn steps up from the Egg row (race_egg_place), when
+     * it can walk away from there. The collision buckets and the target index
+     * follow the move at once, as for every relocated unit; a loaded game
+     * rebuilds both from positions. */
+    if (race_mode && y >= SC64_EGG_ROW_DROP + 8 && race_egg_exit_open(x, y - SC64_EGG_ROW_DROP)) {
+        y -= SC64_EGG_ROW_DROP; q->y = y;
+        sc64_unit_bucket_move(q);
+        sc64_target_index_move(q);
+    }
+#endif
     old_hp = q->hp;
     old_supply = unit_slot_supply(q);
     new_hp = product->hp > 0 ? (old_hp * product->hp) / 200 : 1;
@@ -368,15 +405,36 @@ static int __attribute__((noinline)) race_z7_egg_tick_unit(int slot)
     q->path_y = y;
     q->flags = 0;
     if (owner == SIDE) supply_used += unit_supply(q->type) - old_supply;
+#ifdef SC64_SHARED_EGG_PRODUCER_HOST_STAGE
+    /* A Custom Game worker goes to the nearest field when it appears, as a
+     * trained worker of any race does (race_tick_buildings). */
+    if (race_mode && sc64_race_is_worker(q->type)) {
+        int patch = nearest_mineral(x, y);
+        if (patch >= 0 && patch < MAX_MINERALS && m[patch].amount > 0) {
+            q->order = ORDER_MINE; q->target = patch;
+        }
+    }
+#endif
 
     /* Brood War attempts the paired Ling as one birth event. If the unit pool
      * is full, it still completes the first Ling and does not retry later. */
     if (sc64_z7_egg_product_count(q->type) == 2) {
-        second = spawn_unit(owner, q->type, x + 8 < WORLD_W - 8 ? x + 8 : x - 8, y);
+        {
+            int sx = x + 8 < WORLD_W - 8 ? x + 8 : x - 8;
+#ifdef SC64_SHARED_EGG_PRODUCER_HOST_STAGE
+            /* A Custom Game pair's second unit takes the open side. */
+            if (race_mode && !sc64_race_unit_flying(q->type) && !race_egg_exit_open(sx, y) &&
+                x - 8 >= 8 && race_egg_exit_open(x - 8, y)) sx = x - 8;
+#endif
+            second = spawn_unit(owner, q->type, sx, y);
+        }
 #if defined(SC64_SHARED_EGG_HOST_STAGE) || defined(SC64_SHARED_EGG_PRODUCER_HOST_STAGE)
         if (!SC64_EGG_IS_Z7() && second>=0) {
             u[second].raw_type=sc64_race_raw_unit(q->type);
             u[second].raw_owner=source_owner;
+#ifdef SC64_RACES
+            race_egg_link_birth(second);
+#endif
         }
 #endif
         (void)second;
@@ -857,6 +915,55 @@ static int __attribute__((noinline)) race_product_slots_available(unsigned wante
 }
 #endif
 
+#ifdef SC64_EGG_RUNTIME
+/* Whether a unit standing at (x,y) can walk away: one of the four path tiles
+ * next to its own is open. Its own tile does not decide it: is_traversable
+ * lets an actor leave the tile it was placed in, as trained units are placed
+ * inside their producer, and an open tile with no open neighbour is a trap. */
+static int race_egg_exit_open(int x, int y)
+{
+    int col = x / 16, row = y / 16;
+    for (int k = 0; k < 4; ++k)
+        if (is_traversable(col + (k == 0) - (k == 1), row + (k == 2) - (k == 3), -1)) return 1;
+    return 0;
+}
+
+/* Where the next Egg of this hall stands. Custom Game Eggs take the first
+ * free place of a row of SC64_EGG_PLACES places that starts at the point a
+ * trained unit appears at and runs away from the hall, so Eggs that morph
+ * together can each be seen and selected. The row lies SC64_EGG_ROW_DROP
+ * below that point and a unit born from an Egg steps up to it, so newborns do
+ * not cover the Eggs. A place is used only if a ground unit born there can
+ * walk away; with none, the Egg takes the first place, below the
+ * trained-unit point, and its unit is born where a queued unit was. Missions
+ * keep that single point. Bounded: one pass over the unit
+ * table and at most SC64_EGG_PLACES path checks per order. */
+static void race_egg_place(int producer, int *x, int *y)
+{
+    int step = 9, px = b[producer].x + 20, py = b[producer].y + 4, ey;
+    unsigned taken = 0;
+    if (px >= WORLD_W - 8) { px = b[producer].x - 20; step = -9; }
+    *x = px; *y = py;
+    if (!race_mode) return;
+    ey = py + SC64_EGG_ROW_DROP;
+    if (ey > WORLD_H - 9) ey = WORLD_H - 9;
+    *y = ey;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        int d;
+        if (!u[i].alive || u[i].type != SC64_EGG_ACTOR || u[i].y != ey) continue;
+        d = (u[i].x - px) / step;
+        if (d < 0 || d >= SC64_EGG_PLACES || px + d * step != u[i].x) continue;
+        taken |= 1u << d;
+    }
+    for (int k = 0; k < SC64_EGG_PLACES; ++k) {
+        int cx = px + k * step;
+        if ((taken & (1u << k)) || cx < 8 || cx > WORLD_W - 9 || !race_egg_exit_open(cx, py)) continue;
+        *x = cx; *y = ey;
+        return;
+    }
+}
+#endif
+
 static int race_queue_unit(int owner, int producer, int type)
 {
     int tail, count;
@@ -1044,8 +1151,28 @@ static int race_queue_unit(int owner, int producer, int type)
 #ifdef SC64_EGG_RUNTIME
     if (egg_job) count = sc64_z7_egg_product_count(type);
 #endif
-    if (!sc64_supply_allows(race_supply_ledger_reserved(supply), r->supply * count,
-                            supply.provided)) { race_refusal = 2; return 0; }
+    /* A facility may take payment for a waiting job at the local limit.
+     * Immediate Zerg production still requires local supply at admission.
+     * Keep the separate global reservation ceiling for all production. */
+    int deferred = race_supply_deferred_facility(r->race);
+    int required = r->supply * count;
+    int committed = race_supply_ledger_reserved(supply);
+    if (!sc64_supply_allows(committed, required,
+                            deferred ? SC64_SUPPLY_LIMIT : supply.provided)) {
+        race_refusal = 2;
+        return 0;
+    }
+    /* An idle facility must have room to begin its first order. Other
+     * facilities' waiting orders do not consume its current supply. */
+    if (deferred && !b[producer].queue_count &&
+        !sc64_supply_allows(committed, required, supply.provided)) {
+        Sc64RaceSupplyLedger active = race_owner_supply_ledger_for_queue(owner, r->race, 0);
+        if (!sc64_supply_allows(race_supply_ledger_reserved(active), required,
+                                active.provided)) {
+            race_refusal = 2;
+            return 0;
+        }
+    }
 #ifdef SC64_EGG_RUNTIME
     if (egg_job) {
         int free_slots = 0;
@@ -1064,9 +1191,8 @@ static int race_queue_unit(int owner, int producer, int type)
     if (r->flags & SC_RACE_F_LARVA) --b[producer].larva;
 #ifdef SC64_EGG_RUNTIME
     if (egg_job) {
-        int x = b[producer].x + 20, y = b[producer].y + 4;
-        int slot;
-        if (x >= WORLD_W - 8) x = b[producer].x - 20;
+        int x, y, slot;
+        race_egg_place(producer, &x, &y);
         slot = spawn_unit(owner, SC64_EGG_ACTOR, x, y);
         if (slot < 0) {
             /* Admission checked for a slot before debiting the bank. This is
@@ -1090,6 +1216,8 @@ static int race_queue_unit(int owner, int producer, int type)
 #endif
     tail = (b[producer].queue_head + b[producer].queue_count) % 5;
     b[producer].queue[tail] = type;
+    if (deferred && required && !b[producer].queue_count)
+        b[producer].queue_progress = SC64_QUEUE_ADMITTED;
     ++b[producer].queue_count;
     return 1;
 }
@@ -1131,8 +1259,8 @@ static int race_build_request_valid(int owner, int worker, int type,
     if (type == B_REFINERY || type == B_EXTRACTOR || type == B_ASSIMILATOR) {
         int geyser = geyser_at(*x, *y);
         if (geyser < 0) return 0;
-        *x = geysers[geyser].x;
-        *y = geysers[geyser].y;
+        *x = field_geysers[geyser].x;
+        *y = field_geysers[geyser].y;
     }
     if (!r || !race_owner_fields_race(owner, r->race) || worker < 0 || worker >= MAX_UNITS ||
         !u[worker].alive || u[worker].owner != owner ||
@@ -1165,6 +1293,7 @@ static int race_start_build(int owner, int worker, int type, int x, int y)
     sc64_worker_gather_pending_set(&u[worker], 0);
 #endif
     u[worker].order = ORDER_BUILD_PENDING;
+    SC64_CMD_FORGET(worker);
     u[worker].target = type;
     u[worker].tx = x;
     u[worker].ty = y;
@@ -1201,8 +1330,10 @@ static void __attribute__((noinline)) race_pending_build_tick(int worker)
     }
     /* No yield or callback can spend the wallet between validation and this
      * commit. A failed slot allocation leaves the real wallet untouched. */
-    if (q->owner == SIDE) { minerals = bank.minerals; gas = bank.gas; }
-    else { race_minerals[q->owner] = bank.minerals; race_gas[q->owner] = bank.gas; }
+    if (q->owner == SIDE) {
+        minerals = bank.minerals; gas = bank.gas;
+        if (type == B_REFINERY) b[slot].level = PAID_REFINERY;
+    } else { race_minerals[q->owner] = bank.minerals; race_gas[q->owner] = bank.gas; }
     q->order = ORDER_BUILD;
     q->target = slot;
     q->tx = x; q->ty = y;
@@ -1330,9 +1461,9 @@ static void race_tick_state(void)
          0) &&
         b[i].owner >= 0 && b[i].owner < 5 && race_owner_identity(b[i].owner) == R_ZERG &&
         sc64_race_is_zerg_townhall(b[i].type)) {
-        if (b[i].larva < 3 && ++b[i].larva_timer >= 428) {
+        if (b[i].larva < SC64_LARVA_CAP && ++b[i].larva_timer >= SC64_LARVA_PERIOD) {
             b[i].larva_timer = 0;
-            if (b[i].larva < 3) ++b[i].larva;
+            if (b[i].larva < SC64_LARVA_CAP) ++b[i].larva;
         }
     }
     for (i = 0; i < MAX_UNITS; ++i) if (u[i].alive && u[i].type >= 0 && u[i].type < SC_RU_COUNT) {
@@ -1537,12 +1668,20 @@ static void race_complete_building(int i)
     b[i].hp = b[i].maxhp;
 #endif
     b[i].build_progress = 0;
+    if (b[i].type == B_REFINERY) b[i].level = 0;
 #ifdef SC64_NEAREST_RESOURCE_DEPOT
     if (race_resource_depot_type(b[i].type)) race_depot_cache_clear_no_home();
 #endif
     if (r && r->supply_provided && b[i].owner == SIDE) supply_cap += r->supply_provided;
     if (sc64_race_is_zerg_townhall(b[i].type) &&
         (!race_mode || b[i].type == B_HATCHERY)) b[i].larva = 3;
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+    /* A Hatchery finished during a Custom Game starts as the reference's
+     * does: its timer is zero, so one Larva appears at once and the others
+     * follow at the spawn rate (OpenBW bwgame.h 15896, 8284-8289). Only the
+     * match's starting hall begins with three (21171-21172). */
+    if (race_mode && b[i].type == B_HATCHERY) { b[i].larva = 1; b[i].larva_timer = 0; }
+#endif
 }
 
 #ifdef SC64_CONSTRUCTION_HP
@@ -1665,6 +1804,8 @@ static int sc64_p3_find_production_exit(int producer, int type,
 
 static void race_tick_buildings(void)
 {
+    int available_supply[5][2];
+    unsigned known_supply = 0;
     int i;
     for (i = 0; i < MAX_BUILDINGS; ++i) if (b[i].alive) {
 #ifdef SC64_BATTLECRUISER_FLIGHT_EXPERIMENT
@@ -1708,6 +1849,7 @@ static void race_tick_buildings(void)
             if (br && (br->race == R_ZERG || br->race == R_PROTOSS) && b[i].build_progress >= 0 && ++b[i].build_progress >= (br->build_frames * 5 + 3) / 4)
                 race_complete_building(i);
 #endif
+            if (!b[i].under_construction) known_supply = 0;
             if (!(race_mode && sc64_race_is_zerg_townhall(b[i].type) &&
                   b[i].type != B_HATCHERY)) continue;
         }
@@ -1733,10 +1875,44 @@ static void race_tick_buildings(void)
             const Sc64RaceUnitRule *ur = sc64_race_unit_rule(type);
             if (!ur) continue;
             const Sc64RaceBuildingRule *pr = sc64_race_building_rule(b[i].type);
+            int admitted = b[i].queue_progress == SC64_QUEUE_ADMITTED;
             frames = (ur->build_frames * 5 + 3) / 4;
             if (pr && ((pr->flags & SC_RACE_F_REQUIRES_POWER) ||
                 (race_mode && race_skirmish_power_required(b[i].type))) &&
-                !race_site_powered(owner, b[i].x, b[i].y)) continue;
+                !race_site_powered(owner, b[i].x, b[i].y)) {
+                if (admitted) {
+                    /* Without power the job has not begun. Release today's
+                     * admission reservation and retry from the paid queue. */
+                    b[i].queue_progress = 0;
+                    known_supply = 0;
+                }
+                continue;
+            }
+            if (admitted) b[i].queue_progress = 0;
+            else if (!b[i].queue_progress && ur->supply &&
+                race_supply_deferred_facility(ur->race)) {
+                unsigned seat = (unsigned)owner;
+                if (seat >= 5) continue;
+                unsigned race_index = ur->race == R_PROTOSS;
+                unsigned bit = 1u << (seat * 2 + race_index);
+                int *available = &available_supply[seat][race_index];
+                if (!(known_supply & bit)) {
+                    Sc64RaceSupplyLedger live =
+                        race_owner_supply_ledger_for_queue(owner, ur->race, 0);
+                    *available = sc64_supply_limit(live.provided) -
+                                 race_supply_ledger_reserved(live);
+                    known_supply |= bit;
+                }
+                int required = ur->supply * sc64_race_product_count(type);
+                if (required > *available) {
+                    if (owner == SIDE && selected_building == i &&
+                        (!toast_timer || toast_id == 4)) toast(2);
+                    continue;
+                }
+                /* Completion replaces the active order's supply with its
+                 * unit. Reserve a starting order before checking the next. */
+                *available -= required;
+            }
         }
         if (++b[i].queue_progress < frames) continue;
 #ifdef SC64_P4_RUNTIME
@@ -1918,6 +2094,7 @@ static void race_skirmish_init(void)
     race_skirmish_geometry();
     race_skirmish_reset_elimination();
     frame = 0; won = lost = 0; supply_used = 0; supply_cap = 0;
+    sc64_command_delay_reset();
     death_vfx_reset();
     memset(geysers, 0, sizeof(geysers));
     /* Native Melee opens with 50 minerals; give every active player the
@@ -1942,12 +2119,20 @@ static void race_skirmish_init(void)
         memset(m,0,sizeof(m));
         for(i=0;i<map->minerals_count&&i<MAX_MINERALS;i++){
             m[i].x=map->minerals[i].x;m[i].y=map->minerals[i].y;
-            m[i].amount=map->minerals[i].amount;m[i].style=176;
+            m[i].amount=map->minerals[i].amount;
+#ifdef SC64_SKIRMISH_MINERAL_TYPES
+            m[i].style=map->minerals[i].style;
+#else
+            m[i].style=SC64_RAW_MINERAL_FIELD_1;
+#endif
         }
         memset(geysers, 0, sizeof(geysers));
         geyser_count=map->geyser_count;
         for(i=0;i<geyser_count;i++){geysers[i].x=map->geysers[i].x;geysers[i].y=map->geysers[i].y;}
     }
+#endif
+#ifdef SC64_SOURCE_GAS
+    sc64_gas_start();
 #endif
     for (i = 0; i < race_bots && i < 3; ++i)
         race_player[race_bot_owner_ids[i]] =

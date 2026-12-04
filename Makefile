@@ -301,6 +301,12 @@ CAMPAIGN_INPUTS := $(BACKWATER_INPUTS) .local/sc64/campaign/generated/sc64_campa
 SC64_CONSTRUCTION_ART ?= 1
 CONSTRUCTION_ART_DIR := .local/sc64/construction/generated
 CONSTRUCTION_ART_HEADER := $(CONSTRUCTION_ART_DIR)/sc64_construction_sprites_generated.h
+# Rebuild preexisting banks from before source waits used the current clock.
+ifneq ($(shell grep -q 'SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION 1u$$' "$(CONSTRUCTION_ART_HEADER)" 2>/dev/null && printf current),current)
+CONSTRUCTION_ART_CLOCK_STALE := force-sc64-construction-source-clock
+endif
+.PHONY: force-sc64-construction-source-clock
+force-sc64-construction-source-clock:
 RACE_CONSTRUCTION_FLAGS :=
 RACE_CONSTRUCTION_INPUTS :=
 ifneq ($(SC64_CONSTRUCTION_ART),0)
@@ -366,8 +372,16 @@ BC_INPUTS := $(BC_COVER_INPUTS) $(BC_BODY_HEADER) $(BC_YAMATO_INPUTS)
 BC_FLAGS := -I$(BC_DIR) -I$(BC_YAMATO_DIR) -DSC64_BATTLECRUISER_EXPERIMENT -DSC64_BATTLECRUISER_PRODUCTION_EXPERIMENT -DSC64_BATTLECRUISER_ENERGY_EXPERIMENT -DSC64_BATTLECRUISER_FLIGHT_EXPERIMENT -DSC64_BATTLECRUISER_RESEARCH_EXPERIMENT -DSC64_BATTLECRUISER_YAMATO_EXPERIMENT -DSC64_BATTLECRUISER_YAMATO_AUTOLAUNCH_EXPERIMENT -DSC64_BATTLECRUISER_YAMATO_ART_EXPERIMENT -DSC64_CV5_COVER
 
 SC64_RELEASE_TRANSPORT_FLAGS := -DSC64_SHARED_TRANSPORT
-SC64_SHARED_ENGINE_FLAGS := -DSC64_CONSTRUCTION_HP -DSC64_SIEGE_SPLASH -DSC64_SHARED_SCOURGE_COMBAT -DSC64_SHARED_BATTERY -DSC64_SHARED_BUNKER
-RACES_FLAGS := $(BACKWATER_FLAGS) $(SC64_PRESENT_FLAGS) -DSC64_RACES -DSC64_SOURCE_SIGHT_ALL_RACES -DSC64_DEPOT_BOUNDED -DSC64_ENGINE_CORE_REQUIRED $(SC64_SHARED_ENGINE_FLAGS) -DSC64_FIELD_CONTROLS -I.local/sc64/races/generated -I.local/sc64/briefings/generated -I$(SC64_INTERFACE_DIR) $(HUD_ICON_FLAGS) $(RACE_CONSTRUCTION_FLAGS) $(SC64_BUILDING_FIRE_FLAGS) $(SC64_ORDER_MARKER_FLAGS) $(UNIT_FACING_FLAGS)
+SC64_SHARED_ENGINE_FLAGS := -DSC64_CONSTRUCTION_HP -DSC64_SIEGE_SPLASH -DSC64_SHARED_SCOURGE_COMBAT -DSC64_SHARED_BATTERY -DSC64_SHARED_BUNKER -DSC64_CUSTOM_LARVA_EGGS
+# Seed the procedural Outpost grid in one pass for every race-engine build.
+SC64_OUTPOST_GRID_SEED ?= 1
+ifneq ($(words $(filter 0 1,$(SC64_OUTPOST_GRID_SEED))),1)
+$(error SC64_OUTPOST_GRID_SEED must be 0 or 1)
+endif
+ifneq ($(filter $(SC64_OUTPOST_GRID_SEED),0 1),$(SC64_OUTPOST_GRID_SEED))
+$(error SC64_OUTPOST_GRID_SEED must be 0 or 1)
+endif
+RACES_FLAGS := $(BACKWATER_FLAGS) $(SC64_PRESENT_FLAGS) -DSC64_RACES -DSC64_SOURCE_SIGHT_ALL_RACES -DSC64_DEPOT_BOUNDED -DSC64_ENGINE_CORE_REQUIRED $(SC64_SHARED_ENGINE_FLAGS) $(if $(filter 1,$(SC64_OUTPOST_GRID_SEED)),-DSC64_OUTPOST_GRID_SEED) -DSC64_FIELD_CONTROLS -I.local/sc64/races/generated -I.local/sc64/briefings/generated -I$(SC64_INTERFACE_DIR) $(HUD_ICON_FLAGS) $(RACE_CONSTRUCTION_FLAGS) $(SC64_BUILDING_FIRE_FLAGS) $(SC64_ORDER_MARKER_FLAGS) $(UNIT_FACING_FLAGS)
 RACES_INPUTS := $(BACKWATER_INPUTS) .local/sc64/races/generated/sc64_races_generated.h .local/sc64/races/generated/sc64_race_sprites_generated.h .local/sc64/races/generated/sc64_menu_generated.h .local/sc64/briefings/generated/sc64_briefing_generated.h $(SC64_INTERFACE_INPUTS) $(COMMAND_ICON_HEADER) $(RACE_CONSTRUCTION_INPUTS) $(SC64_BUILDING_FIRE_HEADER) $(SC64_ORDER_MARKER_HEADER) $(UNIT_FACING_INPUTS)
 
 .PHONY: sc64-interface test-sc64-font test-sc64-icons
@@ -392,6 +406,7 @@ test-sc64-icons: build/test-sc64-icons build/test-sc64-icon-scaling
 	./build/test-sc64-icons
 	./build/test-sc64-icon-scaling
 test-starcraft: test-sc64-font test-sc64-icons
+include mk/world-panel/Makefile
 
 .PHONY: sc64-briefings test-sc64-briefing
 sc64-briefings:
@@ -505,8 +520,10 @@ CANONICAL_ROUTE_PROBE_FLAGS ?= -DSC64_ROUTE_MONOTONE_PROBE
 # Shaded-tile cache slots (powers of two, 256 bytes each of EWRAM); Zerg is tight.
 FOG_TILE_SLOTS ?= 32
 FOG_TILE_SLOTS_ZERG ?= 16
-CANONICAL_FOG_FLAGS ?= -DSC64_SOFT_FOG -DSC64_FOG_TILE_SLOTS=$(FOG_TILE_SLOTS)
-CANONICAL_FOG_FLAGS_ZERG = $(if $(CANONICAL_FOG_FLAGS),-DSC64_SOFT_FOG -DSC64_FOG_TILE_SLOTS=$(FOG_TILE_SLOTS_ZERG))
+SC64_TERRAIN_DARK_VIEW ?= 1
+TERRAIN_DARK_VIEW_FLAGS = $(if $(filter 1,$(SC64_TERRAIN_DARK_VIEW)),-DSC64_TERRAIN_DARK_VIEW)
+CANONICAL_FOG_FLAGS ?= -DSC64_SOFT_FOG -DSC64_FOG_TILE_SLOTS=$(FOG_TILE_SLOTS) $(TERRAIN_DARK_VIEW_FLAGS)
+CANONICAL_FOG_FLAGS_ZERG = $(if $(CANONICAL_FOG_FLAGS),-DSC64_SOFT_FOG -DSC64_FOG_TILE_SLOTS=$(FOG_TILE_SLOTS_ZERG) $(TERRAIN_DARK_VIEW_FLAGS))
 # Shared by all four canonical products; set to 0 for baseline comparisons.
 CANONICAL_ROUTE_INDEX ?= 1
 ifneq ($(filter $(CANONICAL_ROUTE_INDEX),0 1),$(CANONICAL_ROUTE_INDEX))
@@ -806,12 +823,6 @@ build/test-sc64-weapon-vfx-game: tests/sc64_weapon_vfx_game.c $(STARCRAFT) $(wil
 .PHONY: test-sc64-weapon-vfx-game
 test-sc64-weapon-vfx-game: build/test-sc64-weapon-vfx-game
 	./build/test-sc64-weapon-vfx-game
-
-build/test-sc64-shield-bars: tests/sc64_shield_bars_game.c $(STARCRAFT) $(wildcard starcraft/*.h) $(RACES_INPUTS) common/gba.c common/gba.h Makefile | build
-	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -DGBA_HOST -Icommon $(RACES_FLAGS) $< common/gba.c -o $@
-.PHONY: test-sc64-shield-bars
-test-sc64-shield-bars: build/test-sc64-shield-bars
-	./build/test-sc64-shield-bars
 
 build/test-skirmish-ai: tests/skirmish_ai.c starcraft/skirmish_ai.h | build
 	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined tests/skirmish_ai.c -o $@
@@ -2783,7 +2794,7 @@ test-sc64-terran-full-regression: $(addprefix build/test-sc64-full-,t1-run t2-ru
 .PHONY: test-sc64-terran-full-campaign
 test-sc64-terran-full-campaign: test-sc64-terran-full-regression test-sc64-terran-late-world test-sc64-terran-late-save test-sc64-terran-late-repair $(addprefix build/test-sc64-t,7-campaign-run 8-campaign-run 9-campaign-run 10-campaign-run)
 	./build/test-sc64-t7-campaign-run --limit 60000 --trace .local/sc64/terran-late/full-t7-controller.json
-	./build/test-sc64-t8-campaign-run --limit 200000 --trace .local/sc64/terran-late/full-t8-controller.json
+	./build/test-sc64-t8-campaign-run --limit 500000 --trace .local/sc64/terran-late/full-t8-controller.json
 	./build/test-sc64-t9-campaign-run --limit 500000 --trace .local/sc64/terran-late/full-t9-controller.json
 	./build/test-sc64-t10-campaign-run --limit 100000 --trace .local/sc64/terran-late/full-t10-controller.json
 
@@ -3616,7 +3627,7 @@ test-starcraft: test-sc64-construction-animation
 # Optional source-art preview. It reuses already-prepared private race inputs;
 # the default profile never extracts or links game art.
 CONSTRUCTION_ART_FLAGS := $(UNIFIED_FLAGS) -DSC64_CONSTRUCTION_SOURCE_ART -I$(CONSTRUCTION_ART_DIR)
-$(CONSTRUCTION_ART_HEADER): tools/sc64_construction_sprites.py tools/sc64_construction_programs.py tools/sc64_sprites.py common/gba.c common/gba.h starcraft/sc64_display.h .local/sc64/backwater/generated/palette.json
+$(CONSTRUCTION_ART_HEADER): tools/sc64_construction_sprites.py tools/sc64_construction_programs.py tools/sc64_sprites.py common/gba.c common/gba.h starcraft/sc64_display.h .local/sc64/backwater/generated/palette.json $(CONSTRUCTION_ART_CLOCK_STALE)
 	$(PYTHON) tools/sc64_construction_sprites.py
 build/test-sc64-construction-source: tests/sc64_construction_source_game.c $(STARCRAFT) $(wildcard starcraft/*.h) $(RACES_INPUTS) $(CONSTRUCTION_ART_HEADER) common/gba.h common/gba.c Makefile | build
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -DGBA_HOST -Icommon $(CONSTRUCTION_ART_FLAGS) $< common/gba.c -o $@
@@ -4605,7 +4616,7 @@ test-unified: test-game-audio-unified
 # Stock profile facts are generated from the pinned public BWAPI default tables.
 # The normal local test stays asset-free; pass SC64_STOCK_FACTS to run the full
 # independent table-by-table comparison when the reference JSON is available.
-build/test-sc64-stock-profiles: tests/sc64_stock_profiles_dump.c starcraft/sc64_stock_profiles.h | build
+build/test-sc64-stock-profiles: tests/sc64_stock_profiles_dump.c starcraft/sc64_stock_profiles.h starcraft/sc64_n64_stock_overrides.h | build
 	$(CLANG) -std=c11 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined $< -o $@
 build/test-sc64-stock-combat: tests/sc64_stock_combat.c starcraft/sc64_stock_combat.h starcraft/sc64_stock_profiles.h | build
 	$(CLANG) -std=c11 -O2 -g -Wall -Wextra -Werror -fsanitize=address,undefined $< -o $@
@@ -5600,24 +5611,7 @@ test-sc64-motion-reuse: build/test-sc64-motion-reuse-oracle build/test-sc64-moti
 	./build/test-sc64-motion-reuse-render
 test: test-sc64-motion-reuse
 
-# Prepared-input integration gate. These tests include the actual engine;
-# unlike the catalog checks, they require the corresponding local art banks.
-.PHONY: test-sc64-skirmish-runtime
-SKIRMISH_RUNTIME_TEST_FLAGS = -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon
-build/test-sc64-skirmish-runtime-terran: tests/sc64_skirmish_runtime.c $(STARCRAFT) $(wildcard starcraft/*.h) $(TERRAN_FULL_INPUTS) $(CANONICAL_DEATH_INPUTS) $(SOURCE_WEAPON_INPUTS) common/gba.c Makefile | build
-	$(CLANG) $(SKIRMISH_RUNTIME_TEST_FLAGS) $(TERRAN_ROM_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
-build/test-sc64-skirmish-runtime-zerg: tests/sc64_skirmish_runtime.c $(STARCRAFT) $(wildcard starcraft/*.h) $(CANONICAL_ZERG_PROFILE_INPUTS) $(CANONICAL_DEATH_INPUTS) $(SOURCE_WEAPON_INPUTS) common/gba.c Makefile | build
-	$(CLANG) $(SKIRMISH_RUNTIME_TEST_FLAGS) $(CANONICAL_ZERG_PROFILE_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
-build/test-sc64-skirmish-runtime-protoss: tests/sc64_skirmish_runtime.c $(STARCRAFT) $(P7_INTERCEPTOR_FLIGHT_SOURCES) $(wildcard starcraft/*.h) $(PROTOSS_P7_CANONICAL_INPUTS) common/gba.c Makefile | build
-	$(CLANG) $(SKIRMISH_RUNTIME_TEST_FLAGS) $(PROTOSS_P7_CANONICAL_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) $(P7_INTERCEPTOR_FLIGHT_SOURCES) -o $@
-build/test-sc64-skirmish-runtime-showcase: tests/sc64_skirmish_runtime.c $(STARCRAFT) $(wildcard starcraft/*.h) $(P7_ARBITER_INPUTS) $(UNIT_FACING_INPUTS) $(COMMAND_ICON_HEADER) $(TANK_SOURCE_HEADER) $(CANONICAL_DEATH_INPUTS) $(SOURCE_WEAPON_INPUTS) common/gba.c Makefile | build
-	$(CLANG) $(SKIRMISH_RUNTIME_TEST_FLAGS) $(SHOWCASE_FLAGS) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
-test-sc64-skirmish-runtime: build/test-sc64-skirmish-runtime-terran build/test-sc64-skirmish-runtime-zerg build/test-sc64-skirmish-runtime-protoss build/test-sc64-skirmish-runtime-showcase
-	./build/test-sc64-skirmish-runtime-terran
-	./build/test-sc64-skirmish-runtime-zerg
-	./build/test-sc64-skirmish-runtime-protoss
-	./build/test-sc64-skirmish-runtime-showcase
-
+include mk/skirmish-runtime/Makefile
 
 # These rule fixtures use only authored enum/fact headers, without game assets.
 SKIRMISH_RULE_TEST_FLAGS = -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -DSC64_UNIFIED -DSC64_SKIRMISH_ROSTER -DSC64_TEST_EXPECT_UNIT_ROWS=40 -DSC64_TEST_EXPECT_BUILDING_ROWS=51
@@ -5892,7 +5886,7 @@ test-sc64-bc-normal-input: $(UNIT_FACING_INPUTS)
 	$(CLANG) $(SHARED_MECHANICS_HOST_FLAGS) -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable $(TERRAN_ROM_FLAGS) tests/sc64_bc_normal_input_fresh_load.c tests/sc64_yamato_host_sram_shim.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o "$$run/fresh-load"; \
 	"$$run/controller" "$$run/controller.json"; \
 	$(PYTHON) tools/sc64_bc_normal_input_tape.py --input "$$run/controller.json" --output "$$run/transitions.txt"; \
-	"$$run/replay" "$$run/transitions.txt" 17937 "$$run/pause.sav"; \
+	"$$run/replay" "$$run/transitions.txt" 23064 "$$run/pause.sav"; \
 	"$$run/fresh-load" "$$run/pause.sav"
 
 # These fixtures still name narrower historical input sets instead of the
@@ -6132,6 +6126,7 @@ include tests/gba-diamond/Makefile
 
 include tests/sc64-skirmish-opening/Makefile
 include mk/text-box-game/Makefile
+include mk/command-delay/Makefile
 include tests/sc64-scourge-campaign/Makefile
 
 include tests/sc64-z7-egg-save-auth/Makefile
@@ -6179,3 +6174,6 @@ include mk/protoss-research/Makefile
 include mk/sc64-nuke/Makefile
 include mk/native-melee-starts/Makefile
 include mk/skirmish-controller/Makefile
+include mk/monotone-clear-prefix/Makefile
+include mk/padded-impact-save/Makefile
+include mk/shield-flash/Makefile

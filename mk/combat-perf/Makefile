@@ -10,11 +10,20 @@ SC64_PRESENT_FLAGS ?= -DGBA_ASYNC_PRESENT
 # Pack the most frequently visible completed base buildings in each normal
 # product. Clear the option to compare with the preceding sprite banks.
 CANONICAL_TERRAN_BUILDING_WORDS ?= 1
+SC64_TERRAN_WORD_BUILDINGS := command_center barracks supply_depot starport
 ifneq ($(words $(filter 0 1,$(CANONICAL_TERRAN_BUILDING_WORDS))),1)
 $(error CANONICAL_TERRAN_BUILDING_WORDS must be 0 or 1)
 endif
 ifneq ($(filter $(CANONICAL_TERRAN_BUILDING_WORDS),0 1),$(CANONICAL_TERRAN_BUILDING_WORDS))
 $(error CANONICAL_TERRAN_BUILDING_WORDS must be 0 or 1)
+endif
+# Opt in to packed Protoss base structures on Terran, P10 and Showcase.
+CANONICAL_PROTOSS_BASE_BUILDING_WORDS ?= 1
+ifneq ($(words $(filter 0 1,$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS))),1)
+$(error CANONICAL_PROTOSS_BASE_BUILDING_WORDS must be 0 or 1)
+endif
+ifneq ($(filter $(CANONICAL_PROTOSS_BASE_BUILDING_WORDS),0 1),$(CANONICAL_PROTOSS_BASE_BUILDING_WORDS))
+$(error CANONICAL_PROTOSS_BASE_BUILDING_WORDS must be 0 or 1)
 endif
 sc64_defines = $(filter -D$(1) -D$(1)=%,$(2))
 sc64_can_pack_building_words = $(and $(call sc64_defines,SC64_UNIT_WORD_SPRITES,$(1)),$(if $(call sc64_defines,SC64_TILE_RENDERER,$(1)),,1))
@@ -43,6 +52,8 @@ CANONICAL_PATH_GRID_UPDATE_FLAGS ?= -DSC64_PATH_GRID_INCREMENTAL
 # target lists can also restrict target searches to nearby spatial cells.
 CANONICAL_DEFENSE_CUSTOM_CELLS ?= 1
 CANONICAL_ZP_DEFENSE_OWNER_MASK ?= 1
+# Partition dense Pylon rosters; set to 0 for paired baseline builds.
+CANONICAL_DEFENSE_PYLON_BUCKETS ?= 1
 ifneq ($(CANONICAL_DEFENSE_CUSTOM_CELLS),0)
 ifneq ($(CANONICAL_DEFENSE_CUSTOM_CELLS),1)
 $(error CANONICAL_DEFENSE_CUSTOM_CELLS must be 0 or 1)
@@ -53,11 +64,17 @@ ifneq ($(CANONICAL_ZP_DEFENSE_OWNER_MASK),1)
 $(error CANONICAL_ZP_DEFENSE_OWNER_MASK must be 0 or 1)
 endif
 endif
+ifneq ($(CANONICAL_DEFENSE_PYLON_BUCKETS),0)
+ifneq ($(CANONICAL_DEFENSE_PYLON_BUCKETS),1)
+$(error CANONICAL_DEFENSE_PYLON_BUCKETS must be 0 or 1)
+endif
+endif
 DEFENSE_SPATIAL_FLAGS = -DSC64_DEFENSE_SPATIAL_PROBE -DSC64_DEFENSE_PYLON_ROSTER
 DEFENSE_CUSTOM_CELL_FLAGS = $(DEFENSE_SPATIAL_FLAGS) -DSC64_DEFENSE_CUSTOM_CELLS_PROBE
 CANONICAL_DEFENSE_FLAGS = $(DEFENSE_SPATIAL_FLAGS) \
 	$(if $(filter 1,$(CANONICAL_DEFENSE_CUSTOM_CELLS)),-DSC64_DEFENSE_CUSTOM_CELLS_PROBE) \
-	$(if $(filter 1,$(CANONICAL_ZP_DEFENSE_OWNER_MASK)),-DSC64_DEFENSE_ZP_OWNER_MASK_PROBE)
+	$(if $(filter 1,$(CANONICAL_ZP_DEFENSE_OWNER_MASK)),-DSC64_DEFENSE_ZP_OWNER_MASK_PROBE) \
+	$(if $(filter 1,$(CANONICAL_DEFENSE_PYLON_BUCKETS)),-DSC64_DEFENSE_PYLON_BUCKET_PROBE)
 
 # Exact target-index rebuild and list insertion for the four shipped imported ROMs.
 # Set to 0 for a baseline comparison with the same imported inputs.
@@ -85,7 +102,32 @@ endif
 endif
 CANONICAL_TARGET_POLICY_FLAGS = $(if $(filter 1,$(CANONICAL_TARGET_POLICY)),-DSC64_TARGET_POLICY_PROBE) \
 	$(if $(filter 1,$(CANONICAL_ARMED_TYPE_TABLE)),-DSC64_Z7_ARMED_TABLE_PROBE)
-CANONICAL_TARGET_SETTINGS = $(CANONICAL_TARGET_INDEX):$(CANONICAL_TARGET_POLICY):$(CANONICAL_DEFENSE_CUSTOM_CELLS):$(CANONICAL_ZP_DEFENSE_OWNER_MASK):$(CANONICAL_ARMED_TYPE_TABLE):batch-dirty
+
+# Use the proven early collision bound in speed-optimized ROM kernels.
+# Set to 0 for matched comparisons on the same prepared inputs.
+CANONICAL_CONTACT_ROM_AXIS ?= 1
+ifneq ($(CANONICAL_CONTACT_ROM_AXIS),0)
+ifneq ($(CANONICAL_CONTACT_ROM_AXIS),1)
+$(error CANONICAL_CONTACT_ROM_AXIS must be 0 or 1)
+endif
+endif
+CANONICAL_CONTACT_ROM_AXIS_FLAGS = $(if $(filter 1,$(CANONICAL_CONTACT_ROM_AXIS)),-DSC64_CONTACT_EARLY_AXIS_ROM_PROBE)
+# New Z10 campaign journal for bursts beyond the legacy eight rows.
+CANONICAL_Z10_PADDED_IMPACTS ?= 1
+ifneq ($(CANONICAL_Z10_PADDED_IMPACTS),0)
+ifneq ($(CANONICAL_Z10_PADDED_IMPACTS),1)
+$(error CANONICAL_Z10_PADDED_IMPACTS must be 0 or 1)
+endif
+endif
+# Expanded typed journals use the same full queue as the combat engine.
+CANONICAL_P10_PADDED_IMPACTS ?= 1
+ifneq ($(CANONICAL_P10_PADDED_IMPACTS),0)
+ifneq ($(CANONICAL_P10_PADDED_IMPACTS),1)
+$(error CANONICAL_P10_PADDED_IMPACTS must be 0 or 1)
+endif
+endif
+P10_PADDED_IMPACT_FLAGS = $(if $(filter 1,$(CANONICAL_P10_PADDED_IMPACTS)),-DSC64_P10_PADDED_IMPACT_SAVE)
+CANONICAL_TARGET_SETTINGS = $(CANONICAL_TARGET_INDEX):$(CANONICAL_TARGET_POLICY):$(CANONICAL_DEFENSE_CUSTOM_CELLS):$(CANONICAL_ZP_DEFENSE_OWNER_MASK):$(CANONICAL_ARMED_TYPE_TABLE):$(CANONICAL_CONTACT_ROM_AXIS):$(CANONICAL_DEFENSE_PYLON_BUCKETS):batch-dirty$(if $(filter 1,$(CANONICAL_Z10_PADDED_IMPACTS)),:z10-padded-impacts)$(if $(filter 1,$(CANONICAL_P10_PADDED_IMPACTS)),:p10-padded-impacts)
 CANONICAL_TARGET_INDEX_CONFIG := $(if $(shell test -f build/canonical-target-index-config && printf '%s\n' '$(CANONICAL_TARGET_SETTINGS)' | cmp -s - build/canonical-target-index-config && printf matched),,force-canonical-target-index-rebuild)
 .PHONY: force-canonical-target-index-config force-canonical-target-index-rebuild
 force-canonical-target-index-config:
@@ -94,11 +136,11 @@ build/canonical-target-index-config: force-canonical-target-index-config | build
 	@printf '%s\n' '$(CANONICAL_TARGET_SETTINGS)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 build/starcraft-terran.elf build/starcraft-zerg-z10.elf build/starcraft-protoss-p10.elf build/starcraft-showcase.elf: build/canonical-target-index-config $(CANONICAL_TARGET_INDEX_CONFIG)
-build/test-sc64-z5-cloak-runtime build/test-sc64-z6-cloak-game build/test-sc64-z8-game: build/canonical-target-index-config $(CANONICAL_TARGET_INDEX_CONFIG)
+build/test-sc64-z5-cloak-runtime build/test-sc64-z6-cloak-game build/test-sc64-z8-game build/test-sc64-p10-p9-normal-home: build/canonical-target-index-config $(CANONICAL_TARGET_INDEX_CONFIG)
 
 # Reconcile the existing collision buckets on all four normal products.
 CANONICAL_GAME_ELFS := build/starcraft-terran.elf build/starcraft-zerg-z10.elf build/starcraft-protoss-p10.elf build/starcraft-showcase.elf
-$(CANONICAL_GAME_ELFS): CFLAGS += -DSC64_PERSISTENT_COLLISION_BUCKETS
+$(CANONICAL_GAME_ELFS): CFLAGS += -DSC64_PERSISTENT_COLLISION_BUCKETS $(CANONICAL_CONTACT_ROM_AXIS_FLAGS)
 $(CANONICAL_GAME_ELFS): mk/combat-perf/Makefile
 
 .PHONY: test-sc64-custom-defense-cells
@@ -309,6 +351,16 @@ test-sc64-route-point-warm-blocked-gap: build/test-sc64-route-point-warm-blocked
 	./$< --point-certificate-only
 
 ROUTE_POINT_COMPOSED_TEST_FLAGS = $(ROUTE_POINT_RESERVE_FLAGS) $(POINT_PREFIX_COMPOSED_FLAGS)
+build/test-sc64-wide-point-memo: tests/sc64_wide_point_memo.c $(ROUTE_KEEP_TEST_DEPS) starcraft/sc64_route_wide_memo.h starcraft/sc64_route_portal_local.h | build
+	$(CLANG) $(ROUTE_POINT_COMPOSED_TEST_FLAGS) -DSC64_WIDE_POINT_MEMO_PROBE $< -o $@
+.PHONY: test-sc64-wide-point-memo
+test-sc64-wide-point-memo: build/test-sc64-wide-point-memo
+	./$<
+
+.PHONY: bench-sc64-wide-point-memo
+bench-sc64-wide-point-memo: build/test-sc64-wide-point-memo
+	./$< --bench
+
 build/test-sc64-route-composed: $(ROUTE_KEEP_TEST_DEPS) starcraft/sc64_route_point_prefix_probe.h starcraft/sc64_route_point_certificate.h | build
 	$(CLANG) $(ROUTE_POINT_COMPOSED_TEST_FLAGS) $< -o $@
 .PHONY: test-sc64-route-composed
@@ -397,3 +449,13 @@ test-sc64-route-cache-size: build/test-sc64-skirmish-ai-progress-zerg build/test
 	  done; \
 	  cmp build/route-size-$$map-$$human-skirmish-ai-progress-zerg.bin build/route-size-$$map-$$human-route-size-zerg-12.bin; \
 	done; done; echo "PASS 12 and 14 route fields play six custom games identically"
+
+# Optional procedural Outpost seed: exercise byte and packed layouts and the
+# incremental/full path across map, mode and scene transitions.
+.PHONY: test-sc64-outpost-grid-seed
+test-sc64-outpost-grid-seed: | build
+	$(CLANG) $(PATH_GRID_TEST_BASE) tests/sc64_outpost_grid_seed.c -o build/test-sc64-outpost-seed-byte
+	./build/test-sc64-outpost-seed-byte
+	$(CLANG) $(PATH_GRID_TEST_BASE) -DTEST_PACKED tests/sc64_outpost_grid_seed.c -o build/test-sc64-outpost-seed-packed
+	./build/test-sc64-outpost-seed-packed
+	$(foreach v,$(PATH_GRID_VARIANTS),$(CLANG) $(PATH_GRID_TEST_BASE) -DSC64_OUTPOST_GRID_SEED -DVARIANT_$(shell echo $(v) | tr a-z A-Z) tests/sc64_path_grid_incremental.c -o build/test-sc64-outpost-$(v) && ./build/test-sc64-outpost-$(v) && ) true

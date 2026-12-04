@@ -290,6 +290,9 @@ class ImportTests(unittest.TestCase):
         frame["alpha"]=bytes([1]*72)
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/"generated.h"
+            pinned=Path(d)/"pinned.h"
+            pinned.write_text("existing prepared data")
+            path.symlink_to(pinned)
             program = {"raw_unit_id": 10, "stage": 2, "image_id": 44,
                        "program": {"layers": [{"image_id": 44, "x_offset": 0,
                                    "y_offset": 0, "start_source_updates": 0,
@@ -299,7 +302,11 @@ class ImportTests(unittest.TestCase):
                                                "loop_start": 0, "frame_count": 2}}]}}
             mod.write_header(path,[{"image_id":44,"frames":[frame,frame]}],
                              bytes(range(256)),[program])
-            self.assertNotIn('#define SC64_SPRITES_GENERATED_H', path.read_text())
+            generated = path.read_text()
+            self.assertFalse(path.is_symlink())
+            self.assertEqual(pinned.read_text(), "existing prepared data")
+            self.assertNotIn('#define SC64_SPRITES_GENERATED_H', generated)
+            self.assertIn('#define SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION 1u', generated)
             source='''typedef struct { signed short offset_x, offset_y; unsigned short w, h, canvas_w, canvas_h; const unsigned char *pixels; } Sc64SpriteFrame;\n#define SC64_CONSTRUCTION_SOURCE_ART\n#include "generated.h"\nint main(void) { const Sc64SpriteFrame *f=sc64_construction_image_frame(44,1); return !(f && f->offset_x==2 && f->offset_y==3 && f->w==2 && f->h==2 && f->canvas_w==8 && f->canvas_h==9 && sc64_construction_image_frame_count(44)==2 && sc64_construction_image_frame(44,2)==0 && sc64_construction_image_frame(99,0)==0 && f->pixels[0]==26); }\n'''
             source=source.replace('return !(', 'unsigned sampled=99; const SC64ConstructionSourceStage *stage=sc64_construction_stage(10,2); return !(').replace('f->pixels[0]==26);', 'f->pixels[0]==26 && stage && stage->image_id==44 && sc64_construction_animation_frame(stage->animation,100,&sampled) && sampled==1 && !sc64_construction_stage(10,0) && !sc64_construction_stage(-1,2));')
             c=Path(d)/"check.c"; c.write_text(source)

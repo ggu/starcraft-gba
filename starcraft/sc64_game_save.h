@@ -14,6 +14,10 @@ save_game(void)
 #ifdef SC64_SHOWCASE_ENABLED
     if (sc64_showcase_scene >= 0) return 0;
 #endif
+#ifdef SC64_IMPORTED_MISSION
+    /* The save goes ahead: no save holds a delayed player command. */
+    sc64_command_delay_flush();
+#endif
 #ifdef SC64_RACES
 #ifdef SC64_Q8_FLASH_ARM_PROBE
     if(!gba_flash_game_transaction_begin())return 0;
@@ -115,7 +119,7 @@ load_game(void)
 #ifdef SC64_TEXT_BOXES
     if (loaded) sc64_text_box_reset();
 #endif
-    if (loaded) { sc64_walk_reset_all(); game_audio_prime(); }
+    if (loaded) { sc64_walk_reset_all(); game_audio_prime(); sc64_command_delay_reset(); }
 #ifdef SC64_UNIT_FACING
     if (loaded) sc64_facing_reset_all();
 #endif
@@ -177,8 +181,10 @@ raw_game_save_apply(int apply)
 		computed_supply += unit_supply(data.units[i].type);
 	}
     }
-    for (i = 0; i < MAX_BUILDINGS; i++)
-	if (data.buildings[i].alive) {
+    for (i = 0; i < MAX_BUILDINGS; i++) {
+        const Building *saved = &data.buildings[i];
+        if (!refinery_payment_valid(saved->type, saved->level)) return 0;
+	if (!saved->alive) continue;
     if (data.buildings[i].type < B_COMMAND || data.buildings[i].type > B_CREEP_COLONY ||
 		data.buildings[i].queue_count < 0 || data.buildings[i].queue_count > 5 || data.buildings[i].queue_head < 0 || data.buildings[i].queue_head > 4 || data.buildings[i].queue_progress < 0 || data.buildings[i].build_progress < 0 ||
 		data.buildings[i].hp <= 0 || data.buildings[i].x < 0 || data.buildings[i].x >= WORLD_W ||
@@ -220,6 +226,7 @@ raw_game_save_apply(int apply)
         if (u[i].alive)
             u[i].armor = u[i].type == U_FIREBAT || u[i].type == U_MEDIC;
     memcpy(b, data.buildings, sizeof(b));
+    for (i = 0; i < MAX_BUILDINGS; ++i) refinery_payment_reconcile(&b[i]);
     invalidate_path_grid();
     memcpy(m, data.minerals_map, sizeof(m));
     memcpy(tracers, data.tracer_data, sizeof(tracers));
@@ -292,6 +299,9 @@ raw_game_save_apply(int apply)
     update_exploration();
     toast(0);
     game_audio_prime();
+#ifdef SC64_IMPORTED_MISSION
+    sc64_command_delay_reset(); /* pending commands belonged to the old world */
+#endif
     return 1;
 #endif
 }

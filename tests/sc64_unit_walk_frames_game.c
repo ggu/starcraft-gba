@@ -254,6 +254,15 @@ static void test_tank(void)
 
 int main(void)
 {
+    /* All stored cycle lengths, every small phase and rollover extremes. */
+    for (unsigned length = 1; length <= UINT8_MAX; ++length) {
+        for (u32 tick = 0; tick < 65536u; ++tick)
+            assert(sc64_walk_cycle_remainder(tick, (u8)length) == tick % length);
+        for (u32 delta = 0; delta < 1024; ++delta) {
+            u32 tick = UINT32_MAX - delta;
+            assert(sc64_walk_cycle_remainder(tick, (u8)length) == tick % length);
+        }
+    }
     test_walk(U_ZERGLING, "zergling");
     test_walk(U_MARINE, "marine");
     test_walk(U_ZEALOT, "zealot");

@@ -105,7 +105,19 @@ static void check_opening(int map, int human, int bots) {
         const Sc64SkirmishMap *mdata = &sc64_skirmish_maps[map - 1];
         int active = 0;
         assert(mdata->width == expected_w && mdata->height == expected_h);
-        assert(mdata->minerals_count == 32);
+        /* Blood Bath CHK 008/04F, pack revision 2: preserve all 56 patches. */
+        assert(mdata->minerals_count == 56);
+        int small = 0, large = 0;
+        for (int i = 0; i < mdata->minerals_count; ++i) {
+            const Sc64SkirmishMineral *source = &mdata->minerals[i];
+            assert(m[i].x == source->x && m[i].y == source->y && m[i].amount == source->amount);
+#ifdef SC64_SKIRMISH_MINERAL_TYPES
+            assert(m[i].style == source->style);
+#endif
+            small += source->amount == 1500;
+            large += source->amount == 3000;
+        }
+        assert(small == 32 && large == 24);
         assert(geyser_count == mdata->geyser_count && geyser_count == 4);
         for (int i = 0; i < MAX_MINERALS; ++i) if (m[i].amount) {
             ++active;
@@ -130,6 +142,11 @@ static void check_save_reload(int map, int human, int bots) {
     assert(race_skirmish_map == map && race_human == human && race_bots == bots);
     for (int i = 0; i < 3; ++i) assert(race_bot_races[i] == choices[i]);
     assert(race_cols == 64 && race_rows == race_cols);
+    if (map > 0) {
+        const Sc64SkirmishMap *data = &sc64_skirmish_maps[map - 1];
+        for (int i = 0; i < data->minerals_count; ++i)
+            assert(m[i].x == data->minerals[i].x && m[i].y == data->minerals[i].y && m[i].amount == data->minerals[i].amount);
+    }
 }
 static void check_invalid_save_rejection(void) {
     int old_screen = screen, old_mode = race_mode, old_map = race_skirmish_map;

@@ -140,11 +140,64 @@ sc64_facing_blit(unsigned raw, int dir, int x, int y)
 static int sc64_walk_clock_frame = -1;
 static unsigned sc64_walk_clock_ticks;
 
+/* cycle_ticks is one byte in the generated bank. The high half of
+ * tick * floor(UINT32_MAX / length) is at most one below the true
+ * quotient. One conditional subtraction gives the exact remainder. */
+static const u32 sc64_walk_reciprocal[256] = {
+#define R(length) (UINT32_MAX / (length))
+    0, R(1), R(2), R(3), R(4), R(5), R(6), R(7),
+    R(8), R(9), R(10), R(11), R(12), R(13), R(14), R(15),
+    R(16), R(17), R(18), R(19), R(20), R(21), R(22), R(23),
+    R(24), R(25), R(26), R(27), R(28), R(29), R(30), R(31),
+    R(32), R(33), R(34), R(35), R(36), R(37), R(38), R(39),
+    R(40), R(41), R(42), R(43), R(44), R(45), R(46), R(47),
+    R(48), R(49), R(50), R(51), R(52), R(53), R(54), R(55),
+    R(56), R(57), R(58), R(59), R(60), R(61), R(62), R(63),
+    R(64), R(65), R(66), R(67), R(68), R(69), R(70), R(71),
+    R(72), R(73), R(74), R(75), R(76), R(77), R(78), R(79),
+    R(80), R(81), R(82), R(83), R(84), R(85), R(86), R(87),
+    R(88), R(89), R(90), R(91), R(92), R(93), R(94), R(95),
+    R(96), R(97), R(98), R(99), R(100), R(101), R(102), R(103),
+    R(104), R(105), R(106), R(107), R(108), R(109), R(110), R(111),
+    R(112), R(113), R(114), R(115), R(116), R(117), R(118), R(119),
+    R(120), R(121), R(122), R(123), R(124), R(125), R(126), R(127),
+    R(128), R(129), R(130), R(131), R(132), R(133), R(134), R(135),
+    R(136), R(137), R(138), R(139), R(140), R(141), R(142), R(143),
+    R(144), R(145), R(146), R(147), R(148), R(149), R(150), R(151),
+    R(152), R(153), R(154), R(155), R(156), R(157), R(158), R(159),
+    R(160), R(161), R(162), R(163), R(164), R(165), R(166), R(167),
+    R(168), R(169), R(170), R(171), R(172), R(173), R(174), R(175),
+    R(176), R(177), R(178), R(179), R(180), R(181), R(182), R(183),
+    R(184), R(185), R(186), R(187), R(188), R(189), R(190), R(191),
+    R(192), R(193), R(194), R(195), R(196), R(197), R(198), R(199),
+    R(200), R(201), R(202), R(203), R(204), R(205), R(206), R(207),
+    R(208), R(209), R(210), R(211), R(212), R(213), R(214), R(215),
+    R(216), R(217), R(218), R(219), R(220), R(221), R(222), R(223),
+    R(224), R(225), R(226), R(227), R(228), R(229), R(230), R(231),
+    R(232), R(233), R(234), R(235), R(236), R(237), R(238), R(239),
+    R(240), R(241), R(242), R(243), R(244), R(245), R(246), R(247),
+    R(248), R(249), R(250), R(251), R(252), R(253), R(254), R(255),
+#undef R
+};
+
+#ifndef GBA_HOST
+__attribute__((target("arm"), noinline, long_call))
+#endif
+static unsigned
+sc64_walk_cycle_remainder(u32 tick, u8 length)
+{
+    if (!length) return 0;
+    u32 quotient = (u32)(((uint64_t)tick * sc64_walk_reciprocal[length]) >> 32);
+    u32 remainder = tick - quotient * length;
+    return remainder < length ? remainder : remainder - length;
+}
+
 static inline const Sc64SpriteFrame *
 sc64_walk_pose_at(const Sc64UnitWalkCycle *cycle, int slot, unsigned source_tick,
                   unsigned *step_out)
 {
-    unsigned tick = (source_tick + (unsigned)slot * 3u) % cycle->cycle_ticks;
+    unsigned tick = sc64_walk_cycle_remainder(source_tick + (unsigned)slot * 3u,
+                                             cycle->cycle_ticks);
     unsigned step = 0;
     while (step + 1 < cycle->count && cycle->steps[step + 1].tick <= tick) ++step;
     if (step_out) *step_out = step;

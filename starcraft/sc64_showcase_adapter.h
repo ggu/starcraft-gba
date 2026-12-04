@@ -57,6 +57,9 @@ static void sc64_showcase_start(int scene)
     death_vfx_reset();
     memset(invincible_units,0,sizeof(invincible_units));
     memset(invincible_buildings,0,sizeof(invincible_buildings));
+#ifdef SC64_SOURCE_GAS
+    sc64_gas_site_count=0;
+#endif
     geyser_count=0;minerals=gas=0;supply_used=supply_cap=0;
     memset(race_minerals,0,sizeof(race_minerals));
     memset(race_gas,0,sizeof(race_gas));
@@ -142,7 +145,7 @@ static void sc64_showcase_leave(u16 held)
 
 static void sc64_showcase_draw_label(void)
 {
-    gfx_rect(0,147,240,13,C_PANEL);
+    gfx_fill_rows(147, 13, C_PANEL);
     gfx_text(4,149,sc64_front_showcase_name(sc64_showcase_scene),C_CYAN);
     if(sc64_showcase_scene>=2&&sc64_showcase_scene<=4) {
         gfx_text(155,149,"STAGED",C_DIM);

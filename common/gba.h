@@ -38,7 +38,7 @@ u16 gfx_get_clip_y(void);
  * Preserve-mode begin leaves that count unchanged for reusable pixel bands. */
 u8 gfx_backbuffer_index(void);
 u32 gfx_clear_generation(u8 buffer_index);
-#if defined(SC64_NO_FRAME_CLEAR) || defined(GBA_HOST)
+#if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
 void gfx_begin_preserve(void);
 #endif
 void gfx_end(void);
@@ -51,6 +51,9 @@ int gfx_copy_band_from_front(int y,int height);
 /* Opaque indexed rows at any screen position; every source pixel is stored,
  * including color 0. Uses the current scene clip. */
 void gfx_blit_opaque(int x,int y,int width,int height,const u8 *indexed_pixels);
+#ifdef SC_FRONTIER_FACTION
+void gfx_frontier_minimap_blit(const u32 *aligned_pixels);
+#endif
 #ifdef SC64_SOFT_FOG
 /* Rows [row0,row1) of a 16x16 cell; the scene clip is not consulted. */
 void gfx_blit16_rows(int x,int y,const u8 *cell,int row0,int row1);
@@ -83,7 +86,7 @@ void gfx_blit_sprite(int x,int y,int width,int height,const u8 *indexed_pixels);
 void gfx_reverse_bytes(u8 *dst,const u8 *src,unsigned n);
 void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *strengths,
                             const u8 *lookup,unsigned rows);
-#ifdef SC64_UNIT_WORD_SPRITES
+#if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
 /* Optional phase-aligned unit raster metadata. Each phase contains one
  * {color, alpha-byte-mask} word per four destination pixels, row-major.
  * Transparent lanes in each color word must be zero. */
@@ -101,6 +104,21 @@ void gfx_pixel(int x,int y,u8 color);
 void gfx_blit_sprite_hflip(int x,int y,int width,int height,const u8 *indexed_pixels);
 #endif
 void gfx_rect(int x,int y,int w,int h,u8 color);
+/* half[0..ry] contains nonincreasing outer half widths from the center out. */
+void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bottom,u8 color);
+#ifdef SC_ORIGINAL_SKIRMISH
+void gfx_frontier_unit_ring(int x, int y, u8 color);
+#ifdef SC_FRONTIER_PACKED_ACTORS
+void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill);
+#endif
+#endif
+
+/* Opaque meter row with a black divider at the first pixel of each cell. */
+void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty);
+void gfx_fill_rows(int y, int height, u8 color);
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+void gfx_repeat_scanline(int y, int height, const u32 *source);
+#endif
 #if defined(GBA_SHAPES_ROM_ARM) && !defined(GBA_HOST)
 #define GBA_SHAPE_ENTRY __attribute__((long_call,target("arm")))
 #else
@@ -118,6 +136,14 @@ u32 rng_next(u32 *seed);
 int clampi(int x,int lo,int hi);
 int absi(int x);
 void save_write(const void *data,u32 length,u32 tag);
+#ifdef SC_FRONTIER_FACTION
+/* Two 16 KiB match slots each reserve a 16-byte header and progress tail. */
+#define FRONTIER_CAMPAIGN_MATCH_PAYLOAD_MAX (16384u - 16u - 16u)
+enum { FRONTIER_CAMPAIGN_MISSION_COUNT = 10 };
+/* Number of consecutively completed missions. Blank progress reads as zero. */
+unsigned frontier_campaign_progress_load(unsigned faction);
+void frontier_campaign_progress_save(unsigned faction,unsigned completed);
+#endif
 #ifdef SC64_SHARED_TRANSPORT
 int save_write_parts(const void *data,u32 length,const void *tail,u32 tail_length,u32 tag);
 int save_read_parts(void *data,u32 length,void *tail,u32 tail_length,u32 tag);

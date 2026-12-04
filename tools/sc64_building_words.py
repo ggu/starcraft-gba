@@ -11,7 +11,7 @@ from sc64_unit_facing import pack_word_phases
 
 NAMES = ("photon_cannon", "pylon", "sunken_colony", "spore_colony", "hatchery",
          "lair", "hive", "nexus", "gateway", "forge", "creep_colony")
-TERRAN_BASE = ("command_center", "barracks", "supply_depot")
+TERRAN_BASE = ("command_center", "barracks", "supply_depot", "starport")
 PHOTON = tuple(f"photon_cannon_frame_{i}" for i in range(4))
 
 

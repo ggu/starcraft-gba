@@ -204,7 +204,7 @@ field_ui_smart_attack(void)
 {
     int tx, ty;
     if (!selected_count() || !ui_hostile_at(cx, cy, &tx, &ty)) return 0;
-    if (issue_order(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
+    if (SC64_PLAYER_ORDER(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
     return 1;
 }
 
@@ -214,7 +214,7 @@ static int
 field_ui_smart_move(void)
 {
     if (selected_building >= 0 || !selected_count() || selection_target() >= 0) return 0;
-    if (issue_order(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
+    if (SC64_PLAYER_ORDER(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
     return 1;
 }
 
@@ -255,7 +255,7 @@ field_ui_site(int type, int *x, int *y)
 {
     if (ui_gas_building(type)) {
         int geyser = geyser_at(*x, *y);
-        if (geyser >= 0) { *x = geysers[geyser].x; *y = geysers[geyser].y; }
+        if (geyser >= 0) { *x = field_geysers[geyser].x; *y = field_geysers[geyser].y; }
         return;
     }
     *x = limit((*x + 4) & ~7, 8, WORLD_W - 8);
@@ -1152,6 +1152,7 @@ field_controls_draw_result(void)
     gfx_text(44, 72, "TIME", C_DIM); ui_clock(44, 82, (unsigned)frame, C_WHITE);
     gfx_text(98, 72, "UNITS", C_DIM); gfx_num(98, 82, units, C_WHITE);
     gfx_text(146, 72, "BUILDINGS", C_DIM); gfx_num(146, 82, buildings, C_WHITE);
-    ui_key(ui_key(next ? 42 : 58, 101, "A", next ? "NEXT MISSION" : "RETRY", C_WHITE),
-           101, "B", "TITLE SCREEN", C_DIM);
+    int overview = race_mode && (won || lost);
+    const char *action = next ? "NEXT MISSION" : overview ? "OVERVIEW" : "RETRY";
+    ui_key(ui_key(next || overview ? 42 : 58, 101, "A", action, C_WHITE), 101, "B", "TITLE SCREEN", C_DIM);
 }

@@ -199,3 +199,129 @@ worst-case payload leaves 83 bytes inside its slot. Check the real
 maximum across every envelope and add a predecessor-reader test before
 changing the format. The next native cut should isolate a completed
 Lurker's burrow and spine attack with multiple targets along its path.
+
+## Concurrent Hydralisk Eggs at two structures
+
+Two fresh, independent ares headless continuations of a retained ordinary USA
+Blood Bath state started at guest counter 27,563 and advanced 2,500 video
+fields with neutral controller input. The state had a completed same-owner
+Hatchery (raw 131, slot 81, at 1440,1872) and Lair (raw 132, slot 75, at
+1760,1808). The read-only cache-aware observer sampled their nearby actor
+slots every field. It saw no Larvae in those slots initially, then the
+following in-place transitions; a completed flag is the high bit of the
+actor status field.
+
+| Slot and nearby structure | Larva raw 35 first seen | Egg raw 36 first seen | Hydralisk raw 38 first seen | Hydralisk completion bit first seen |
+| --- | ---: | ---: | ---: | ---: |
+| 596 / Lair | 27,626 | 27,627 | 28,065 | 28,080 |
+| 595 / Hatchery | 27,613 | 27,659 | 28,097 | 28,112 |
+
+Both Eggs were present concurrently. Each raw-36-to-raw-38 interval spans
+438 guest-counter increments, followed by 15 increments until the completion
+bit was first observed. Both full 2,501-row field records were byte-identical
+on repeat. Some state fields can change between video-field observations
+with the same counter, so these are observed counter boundaries rather than
+proof of sub-update event ordering. Structure association is inferred from
+proximity, owner and fixed coordinates; no parent pointer, player-issued
+command, resource debit, or independent hatchery timer was observed.
+
+This supports overlapping production near separate structures in this scene.
+It does **not** establish parallel Eggs from the same Hatchery, an exact
+Larva regeneration interval, the role of a player versus AI command, or a
+wall-clock conversion. The merged Custom Game Egg implementation derives a
+Hydralisk's 525 GBA updates from its 420 source-catalog build frames and a
+5/4 conversion; the 438 native-counter observation is a reason to measure
+matched starts and clocks, not evidence that those quantities are directly
+interchangeable.
+
+The retained source state SHA-256 is
+`f7edbc21c1dcb271a38a8ad9f89d614addd0dc6241dbbeec9319c89a0322afb1`;
+the private per-field observation SHA-256 is
+`dd95421392cf3bcee2bd9c9b60a2f374452ba60bb24f0ae4fd5ae0156dd98a40`.
+The observer frontend SHA-256 is
+`b6264bc9cded5438cffe734fae35bd56028001e9a8a9b8b4bedf6e67cf36a791`.
+The two private state and observation files and the retail ROM are not
+included in the source tree. The probe used the ordinary neutral-input
+command `1 0 0 0` for each field and read the native clock and four actor
+records; it did not write guest memory.
+
+## Concurrent Eggs referencing one Hatchery
+
+A later retained ordinary Blood Bath state starts at guest counter 38,433.
+It contains a completed owner-0 Hatchery in slot 81 at (1440,1872), two
+owner-0 Larvae in slots 765 and 776 nearby, and an existing Egg in slot 772.
+Each of the three actor records holds `0x802daaf8` at offset `+0x80`, the
+aligned address of the live slot-81 Hatchery in this capture. The field
+remains that value through the observed transitions; its exact semantic name
+has not been independently established.
+
+Two separate ares runs restored the state and advanced 3,600 video fields
+with neutral controller input. Their 3,601 per-field records were byte-for-byte
+identical. The observer read the guest clock and four live actor rows without
+writing guest memory:
+
+| Actor | Initial state at 38,433 | Egg raw 36 first seen | Hydralisk raw 38 first seen | Completion bit first seen |
+| --- | --- | ---: | ---: | ---: |
+| 765 | Larva | 38,514 | 38,952 | 38,967 |
+| 776 | Larva | 38,725 | 39,163 | 39,178 |
+| 772 | Egg | already present | 38,661 | 38,676 |
+
+Both new Eggs had the same owner and Hatchery pointer, and overlapped from
+the first observation at 38,725 until actor 765 first appeared as raw 38 at
+38,952: 227 guest-counter increments. Each observed Egg-to-Hydralisk interval
+was 438 increments, followed by 15 until its completion bit was seen. This
+is strong evidence for concurrently developing Eggs associated with one
+Hatchery in this scene. Proximity and an aligned shared pointer identify the
+association; they do not by themselves prove the field's purpose, the issuing
+controller, payment timing, or a direct conversion to GBA updates. The prior
+Egg was already present at the start, so its full incubation time was not
+measured. As above, reads can fall within a counter update.
+
+The retained state SHA-256 is
+`e8aebd4af8660191fec15b2c0b7988eb7fb194a2a6a3eef272bde6d920327305`;
+the two identical private per-field captures each have SHA-256
+`472f35d8f31a5ab2ec111afc1e3bc4429abb6bb1d79257745a67eb697f81e44d`.
+The same frontend and neutral input method as the preceding observation were
+used. State files, capture rows and retail inputs remain private.
+
+## Observed clock intervals on N64 and GBA
+
+The per-field same-Hatchery witness above also permits a video-field
+measurement. The GBA comparison is a different ordinary skirmish and does
+not control map, actors or rendering load. It is useful for identifying the
+observed stages and elapsed emulated time, not for assigning the difference
+to an intrinsic production timer.
+
+| Scene and actor | Egg first seen → raw Hydralisk first seen | Raw Hydralisk → completed | Egg → completed |
+| --- | --- | --- | --- |
+| N64 Blood Bath slot 765 | 1,648 fields; 438 guest-counter increments; about 27.47 s | 56 fields; 15 increments; about 0.93 s | 1,704 fields; about 28.40 s |
+| N64 Blood Bath slot 776 | 1,607 fields; 438 guest-counter increments; about 26.78 s | 53 fields; 15 increments; about 0.88 s | 1,660 fields; about 27.67 s |
+| GBA Z10 Outpost CPU slot 23 | 525 game updates, 295,083,979 guest cycles; 17.5884 s | No separate completion stage observed | 17.5884 s |
+
+N64 seconds use a nominal 60 video fields per second; the captured field
+counts are the primary measurements. GBA seconds divide emulated guest
+cycles by 16,777,216 Hz. The raw-Hydralisk stage was observed about 9.20–9.88
+seconds later in the two native scenes than in this GBA scene, and native
+completion followed raw appearance by about 0.88–0.93 seconds. The GBA Egg
+changes in place directly to a Hydralisk; its runtime has no equivalent
+native completion flag. These are emulator observations, not hardware timing.
+
+For GBA, the integrated Z10 cartridge booted from an ordinary physical-input
+Outpost save with a Zerg human and one Zerg computer. With neutral input, a
+computer-owned Hydralisk Egg appeared in slot 23 at frame 6,096 with timer
+525 and 3,284,962,382 elapsed guest cycles. Its timer decreased by one on
+every subsequent observed frame; at frame 6,621 and 3,580,046,361 cycles the
+same slot was a Hydralisk. Two fresh replays of that save produced
+byte-identical 542-row per-frame records. The native field captures also
+matched on independent repeat. The N64 per-field source and its limitations
+are described immediately above.
+
+The integrated Z10 ROM SHA-256 is
+`2d1d00751fbc9e82a012823ec54fedda54dd3a55b0cf5d1a001be2de268fe7fe`;
+its ELF is `385fc0c27721eac8f3a245165a04373c7aca3cc3e97b7b518d444bdbb09f0ea9`.
+The ordinary save is `5cea47aca0cb045def31bcfd8dff9122966f9212dd1b7ddea788fee2b3adf3dc`,
+and both private GBA observations hash to
+`a663f1961720eb5bce202d4b539fc1ee99f2d3866eeb6b6dacf29336e24a9d01`.
+The GBA runner SHA-256 is
+`050e5e7dcab772798780a11d1c6c3b4b84135e4b681aa11e08f666738ebaa9bf`.
+No game assets or private captures are included in the source tree.

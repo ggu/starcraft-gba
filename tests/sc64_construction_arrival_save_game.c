@@ -190,9 +190,104 @@ static void run_race(int race)
            race, building);
 }
 
+static void tap_cancel(int slot)
+{
+    selected_building = slot;
+    assert(box_state == 0);
+    game_update(KEY_L, KEY_L);
+    game_update(0, 0);
+}
+
+static void run_paid_refinery(void)
+{
+    int worker_type, building_type, worker, x, y;
+    assert(new_game(R_TER, &worker_type, &building_type, &worker, &x, &y));
+    assert(field_geyser_count > 0);
+    x = field_geysers[0].x;
+    y = field_geysers[0].y;
+    /* Use a player build order and the normal paid commit at arrival. */
+    u[worker].x = x;
+    u[worker].y = y;
+    minerals = 154;
+    const int gas_before = gas;
+#ifdef SC64_SOURCE_GAS
+    sc64_geyser_consumed[0] = 40;
+#endif
+    assert(race_start_build(SIDE, worker, B_REFINERY, x, y));
+    assert(minerals == 154);
+    race_pending_build_tick(worker);
+    const int slot = u[worker].target;
+    assert(slot >= 0 && slot < MAX_BUILDINGS && u[worker].order == ORDER_BUILD);
+    assert(b[slot].alive && b[slot].under_construction && b[slot].type == B_REFINERY);
+    assert(b[slot].level == PAID_REFINERY && minerals == 54 && gas == gas_before);
+    assert(!can_place_except_worker(B_REFINERY, x, y, worker));
+
+    /* Restore the real journal before dispatching the ordinary L gesture. */
+    assert(race_save_game());
+    b[slot].level = 0;
+    assert(race_load_game());
+    assert(b[slot].level == PAID_REFINERY && u[worker].target == slot);
+
+    /* A checksum-valid newer record with an unknown receipt value must
+       recover the valid earlier foundation and its original payment. */
+    b[slot].level = PAID_REFINERY + 1;
+    assert(race_save_game() && race_load_game());
+    assert(b[slot].level == PAID_REFINERY && minerals == 54);
+
+    selected_building = slot;
+    cx = x; cy = y;
+    game_update(KEY_L, KEY_L);
+    game_update(KEY_L | KEY_RIGHT, KEY_RIGHT);
+    game_update(0, 0);
+    assert(b[slot].alive && minerals == 54);
+
+    b[slot].owner = ENEMY;
+    tap_cancel(slot);
+    assert(b[slot].alive && minerals == 54);
+    b[slot].owner = SIDE;
+    b[slot].level = 0;
+    tap_cancel(slot);
+    assert(b[slot].alive && minerals == 54); /* legacy or scripted */
+    b[slot].level = PAID_REFINERY;
+    b[slot].under_construction = 0;
+    tap_cancel(slot);
+    assert(b[slot].alive && minerals == 54);
+    b[slot].under_construction = 1;
+
+    tap_cancel(slot);
+    assert(!b[slot].alive && !b[slot].level && selected_building < 0);
+    assert(minerals == 129 && gas == gas_before);
+    assert(u[worker].alive && u[worker].order == ORDER_IDLE && u[worker].target == -1);
+    assert(can_place_except_worker(B_REFINERY, x, y, worker));
+#ifdef SC64_SOURCE_GAS
+    assert(sc64_geyser_consumed[0] == 40);
+#endif
+    tap_cancel(slot);
+    assert(minerals == 129);
+    assert(race_save_game() && race_load_game());
+    assert(!b[slot].alive && !b[slot].level && minerals == 129);
+
+    /* A direct authored removal, or an older reader that retires the source
+       building, leaves the historical receipt in the existing wire row. */
+    b[slot].level = PAID_REFINERY;
+    assert(race_save_game() && race_load_game());
+    assert(!b[slot].alive && !b[slot].level && minerals == 129);
+    b[slot].alive = 1;
+    b[slot].under_construction = 0;
+    b[slot].build_progress = 0;
+    b[slot].hp = b[slot].maxhp;
+    b[slot].level = PAID_REFINERY;
+    assert(race_save_game() && race_load_game());
+    assert(b[slot].alive && !b[slot].under_construction && !b[slot].level);
+    tap_cancel(slot);
+    assert(b[slot].alive && minerals == 129);
+    puts("paid refinery L cancel, gas account, and SRAM checks passed");
+}
+
 int main(void)
 {
     gba_init();
+    run_paid_refinery();
     run_race(R_TER);
     run_race(R_ZERG);
     run_race(R_PROTOSS);

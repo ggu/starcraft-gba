@@ -29,15 +29,24 @@ static unsigned ui_built; /* completed friendly structure types, as bits */
 static const char *const ui_command_label[MENU_COUNT] = {
     "MOVE", "ATTACK MOVE", "BARRACKS", "SUPPLY DEPOT", "REFINERY",
     "ACADEMY", "ENG BAY", "WEAPONS", "ARMOR", "STOP"
+#ifdef SC_ORIGINAL_SKIRMISH
+    , "COMMAND CENTER"
+#endif
 };
 static const char *const ui_command_note[MENU_COUNT] = {
     "WALK TO A POINT", "FIGHT ALONG THE WAY", "TRAINS INFANTRY",
     "+8 SUPPLY", "HARVESTS GEYSER GAS", "UNLOCKS FIREBAT MEDIC",
     "UNLOCKS UPGRADES", "+1 INFANTRY DAMAGE", "+1 INFANTRY ARMOR",
     "HALT AND HOLD"
+#ifdef SC_ORIGINAL_SKIRMISH
+    , "TRAINS WORKERS / +10 SUPPLY"
+#endif
 };
 static const u8 ui_command_building[MENU_COUNT] = {
     0, 0, B_BARRACKS, B_DEPOT, B_REFINERY, B_ACADEMY, B_ENG_BAY, 0, 0, 0
+#ifdef SC_ORIGINAL_SKIRMISH
+    , B_COMMAND
+#endif
 };
 
 #include "ui_widgets.h"
@@ -170,7 +179,7 @@ field_ui_site(int type, int *x, int *y)
 {
     if (type == B_REFINERY) {
         int geyser = geyser_at(*x, *y);
-        if (geyser >= 0) { *x = geysers[geyser].x; *y = geysers[geyser].y; }
+        if (geyser >= 0) { *x = field_geysers[geyser].x; *y = field_geysers[geyser].y; }
         return;
     }
     *x = limit((*x + 4) & ~7, 8, WORLD_W - 8);
@@ -299,7 +308,7 @@ field_ui_smart_attack(void)
 {
     int tx, ty;
     if (!selected_count() || !ui_hostile_at(cx, cy, &tx, &ty)) return 0;
-    if (issue_order(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
+    if (SC64_PLAYER_ORDER(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
     return 1;
 }
 
@@ -310,7 +319,7 @@ static int
 field_ui_smart_move(void)
 {
     if (selected_building >= 0 || !selected_count() || selection_target() >= 0) return 0;
-    if (issue_order(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
+    if (SC64_PLAYER_ORDER(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
     return 1;
 }
 
@@ -445,9 +454,18 @@ ui_command_state(int command, int *cost)
 static void
 field_ui_draw_command_menu(void)
 {
-    int i, x = 118, y = 14, w = 120;
-    ui_panel(x, y, w, 96, C_GOLD, 0);
-    for (i = 0; i < MENU_COUNT; i++) {
+    int x = 118, y = 14, w = 120;
+#ifdef SC_ORIGINAL_SKIRMISH
+    int count = frontier_menu_count(ui_worker);
+    if (count > MENU_STOP + 1) {
+        x -= 10;
+        w += 10;
+    }
+#else
+    int count = MENU_COUNT;
+#endif
+    ui_panel(x, y, w, 6 + count * 9, C_GOLD, 0);
+    for (int i = 0; i < count; i++) {
         int row = y + 4 + i * 9, cost, state = ui_command_state(i, &cost);
         int short_funds = state == UI_SITE_MINERALS || state == UI_SITE_GAS;
         u8 label = state == UI_SITE_OK || short_funds ? C_SILVER : C_DIM;
@@ -566,6 +584,8 @@ ui_draw_building(const Building *q)
     gfx_bar(124, 127, 54, 3, q->hp, q->maxhp, C_GREEN, C_RED_DARK);
     ui_num_right(178, 134, q->hp, C_GREEN);
     if (q->under_construction) {
+        if (paid_refinery_cancel_available(q))
+            gfx_text(98, 136, "L CANCEL", C_GOLD);
         gfx_bar(SLOTS_X, BAR_Y, 148, 2, q->build_progress, building_build_time(q->type), C_GOLD, C_SHADOW);
         return;
     }
@@ -690,7 +710,12 @@ field_ui_draw_hud(void)
                          (char)('0' + seconds / 10 % 6), (char)('0' + seconds % 10), 0};
 #ifdef SC_ORIGINAL_SKIRMISH
         ui_portrait(1, B_COMMAND);
-        gfx_text(30, 125, "ELIMINATE OPPONENTS", C_GOLD);
+        gfx_text(30, 125,
+#ifdef SC_FRONTIER_FACTION
+                 frontier_campaign_selected >= 0
+                     ? frontier_campaign_mission((unsigned)frontier_campaign_selected)->objective :
+#endif
+                 "ELIMINATE OPPONENTS", C_GOLD);
 #else
         ui_portrait(1, B_HATCHERY);
         gfx_text(30, 125, "DESTROY THE HATCHERY", C_GOLD);

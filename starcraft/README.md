@@ -8,7 +8,7 @@ A compact Terran-versus-Zerg RTS skirmish for the shared 240×160 mode-4 rendere
 - A selects a unit or structure, confirms a menu choice, issues the selected command, or places a building. A single tap acts immediately. Tap A twice quickly on the same friendly unit (within about 0.4 seconds) to select all living friendly units of the same type currently on screen. Offscreen units are not included.
 - With a structure selected, A on that structure queues production (or assigns an idle worker to a Refinery). A anywhere else selects what is under the cursor, and A on empty ground clears the selection. With units selected, A on open ground moves them there, and A on a visible enemy attack-moves them onto it. SELECT drops the current selection.
 - B opens the command list. It shows each command's icon and mineral cost; unavailable commands are dimmed, and the panel below explains why. Choose a command with the D-pad and press A. The list reopens on the last command chosen, so B, A repeats an order or another copy of the same building. In an order or placement mode, B returns to the list. A building needs no SCV selected: the selected SCV builds it, or else the free SCV nearest the cursor.
-- Tap L to cycle friendly units. Hold L with the D-pad to drag a box; release L to select living friendly units inside it. Dragging works from ground or a selected building. B cancels the box and preserves the previous selection; A is ignored while dragging. A committed drag cancels a pending move/build mode and returns to normal command mode. With a friendly building selected, tap L to cancel its oldest queued unit and refund its mineral and gas cost.
+- Tap L to cycle friendly units. Hold L with the D-pad to drag a box; release L to select living friendly units inside it. Dragging works from ground or a selected building. B cancels the box and preserves the previous selection; A is ignored while dragging. A committed drag cancels a pending move/build mode and returns to normal command mode. With a friendly building selected, tap L to cancel its last queued unit and refund its mineral and gas cost.
 - Tap R (press and release without the D-pad) to select the Marine, Firebat, and Medic group. Holding R to speed the cursor never changes the selection. With a Barracks selected, tap R to cycle its selected training unit.
 - START opens the pause screen, as does SELECT when nothing is selected. Choose Resume, Save, Load, or Restart with the D-pad and A, or use the shortcuts: B saves, L loads, R restarts, and START resumes. A save is confirmed on the pause screen.
 - On the title screen, choose New Mission or Load Saved Game with the D-pad and A; B or L also loads. On the result screen, A retries and B returns to the title.
@@ -67,6 +67,12 @@ with `make original-skirmish`. All Frontier builds use assets in the source
 tree.
 
 ## Fidelity and limits
+
+The shared race engine gives ordinary Zealots the observed StarCraft 64
+80 HP and 80 shields; the pinned PC reference tables retain their 100/60
+values. Historical saves transfer HP above 80 into available shields,
+preserving total vitals for states within the former caps. Combat outcomes
+and old replays can consequently differ. This does not change Fenix.
 
 This is an original-art RTS demake rather than a full StarCraft engine. It uses fixed-size unit/building pools, a compact map, simplified collision, direct routing across open ground, and BFS detours around blocked routes on a 16-pixel grid, with authored map balance. Combat uses the basic unit roles, hit points, armor, costs, supply, build times, and weapon values referenced below, scaled to the GBA's 30 updates per second. Resource trips preserve the eight-mineral harvest amount, with a shorter final trip for depleted patches. Gas uses a small worker pool and two fixed geysers.
 

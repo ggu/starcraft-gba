@@ -1,0 +1,213 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Match rules include the live AI relation overrides, which saved games
+ * can restore independently of the team setup. */
+static u32 frontier_target_side_rules;
+static u32 frontier_target_ai_rules[3];
+
+static inline u32 frontier_target_ai_rule(int i)
+{
+    const Sc64AiState *ai = &skirmish_ai[i];
+    u32 rule = (ai->active != 0) | (u32)(ai->player < 5 ? ai->player : 7) << 1 |
+               (u32)(ai->team < 5 ? ai->team : 7) << 4;
+    for (int j = 0; j < 5; ++j) {
+        unsigned relation = ai->relation[j];
+        if (relation == SC64_AI_REL_HOSTILE) rule |= 1u << (7 + 2 * j);
+        if (relation == SC64_AI_REL_ALLY || relation == SC64_AI_REL_NEUTRAL)
+            rule |= 2u << (7 + 2 * j);
+    }
+    return rule;
+}
+
+static inline u32 frontier_target_side_rule(void)
+{
+    u32 rule = (u32)limit(skirmish_bots, 0, 3);
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_cpu_team) rule |= 0x100u;
+#endif
+    return rule;
+}
+
+static void __attribute__((noinline))
+frontier_target_remember_rules(void)
+{
+    frontier_target_side_rules = frontier_target_side_rule();
+    for (int i = 0; i < 3; ++i) frontier_target_ai_rules[i] = frontier_target_ai_rule(i);
+}
+
+static int __attribute__((noinline))
+frontier_target_membership_same(void)
+{
+    if (frontier_target_side_rule() != frontier_target_side_rules) return 0;
+    for (int i = 0; i < 3; ++i)
+        if (frontier_target_ai_rule(i) != frontier_target_ai_rules[i]) return 0;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        unsigned key = 0;
+        if (q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key != frontier_target_keys[i]) return 0;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        unsigned key = 0;
+        if (q->alive) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key != frontier_target_keys[MAX_UNITS + i]) return 0;
+    }
+    return 1;
+}
+
+static void GBA_HOT __attribute__((noinline))
+frontier_target_grid_rebuild(void)
+{
+    frontier_target_grid_active = 0;
+    frontier_target_invalidate_rects();
+    for (int row = 0; row < FRONTIER_TARGET_BINS; ++row) {
+        for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
+            frontier_target_cols[row][word] = 0;
+            frontier_target_rows[row][word] = 0;
+        }
+    }
+    for (int p = 0; p < 5; ++p) {
+        target_unit_head[p] = target_building_head[p] = -1;
+        for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word)
+            frontier_target_owners[p][word] = 0;
+    }
+
+    int usable = 1;
+    target_lists_valid = 0;
+    for (int i = MAX_UNITS - 1; i >= 0; --i) {
+        if (!u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) || SC64_SCARAB_HIDDEN(&u[i])) continue;
+        int owner = u[i].owner;
+        if ((unsigned)owner >= 5u) return;
+        target_unit_next[i] = target_unit_head[owner];
+        target_unit_head[owner] = i;
+        int x = u[i].x, y = u[i].y;
+        if ((unsigned)x < WORLD_W && (unsigned)y < WORLD_H) frontier_target_place(i, owner, x, y);
+        else usable = 0;
+    }
+    for (int i = MAX_BUILDINGS - 1; i >= 0; --i) {
+        if (!b[i].alive) continue;
+        int owner = b[i].owner;
+        if ((unsigned)owner >= 5u) return;
+        target_building_next[i] = target_building_head[owner];
+        target_building_head[owner] = i;
+        int x = b[i].x, y = b[i].y;
+        if ((unsigned)x < WORLD_W && (unsigned)y < WORLD_H)
+            frontier_target_place(MAX_UNITS + i, owner, x, y);
+        else usable = 0;
+    }
+    target_lists_valid = 1;
+    if (!usable) return;
+    for (int p = 0; p < 5; ++p) {
+        for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word)
+            frontier_target_hostile[p][word] = 0;
+        for (int other = 0; other < 5; ++other) {
+            if (!owners_hostile(p, other)) continue;
+            for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word)
+                frontier_target_hostile[p][word] |= frontier_target_owners[other][word];
+        }
+    }
+    frontier_target_grid_active = 1;
+}
+
+static void __attribute__((noinline))
+frontier_target_grid_begin(void)
+{
+    if (frontier_target_grid_active && frontier_target_membership_same()) {
+        target_lists_valid = 1;
+        return;
+    }
+    frontier_target_grid_rebuild();
+    if (!frontier_target_grid_active) return;
+    frontier_target_remember_rules();
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        frontier_target_keys[i] = q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)
+            ? frontier_target_key(q->owner, (unsigned)q->x, (unsigned)q->y) : 0;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        frontier_target_keys[MAX_UNITS + i] = q->alive
+            ? frontier_target_key(q->owner, (unsigned)q->x, (unsigned)q->y) : 0;
+    }
+}
+
+/* The multiplier maps each one-bit word to a distinct five-bit index. */
+static inline unsigned frontier_target_bit_index(u32 bit)
+{
+    static const u8 shift[32] = {
+        0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
+        31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9,
+    };
+    return shift[(bit * 0x077cb531u) >> 27];
+}
+
+static const u32 *GBA_HOT
+frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
+{
+    /* Each of the four sector indices occupies five bits. */
+    u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
+              (u32)max_y << 15 | (u32)owner << 20;
+    struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
+    if (rect->generation == frontier_target_generation && rect->key == key)
+        return rect->words;
+    for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
+        u32 hostile = frontier_target_hostile[owner][word];
+        u32 cols = 0, rows = 0;
+        if (hostile) {
+            for (int col = min_x; col <= max_x; ++col) cols |= frontier_target_cols[col][word];
+            if (cols & hostile)
+                for (int row = min_y; row <= max_y; ++row) rows |= frontier_target_rows[row][word];
+        }
+        rect->words[word] = cols & rows & hostile;
+    }
+    rect->generation = frontier_target_generation;
+    rect->key = key;
+    return rect->words;
+}
+
+static int GBA_HOT __attribute__((noinline))
+frontier_target_grid_find(int x, int y, int owner, int radius)
+{
+    int min_x = limit(x - radius + 1, 0, WORLD_W - 1) >> 5;
+    int max_x = limit(x + radius - 1, 0, WORLD_W - 1) >> 5;
+    int min_y = limit(y - radius + 1, 0, WORLD_H - 1) >> 5;
+    int max_y = limit(y + radius - 1, 0, WORLD_H - 1) >> 5;
+    int best = -1, best_distance = radius * radius;
+    const u32 *rectangle = frontier_target_rect(owner, min_x, max_x, min_y, max_y);
+    /* Visit bits in slot order to retain the original distance tie rule. */
+    for (unsigned word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
+        u32 candidates = rectangle[word];
+        while (candidates) {
+            u32 bit = candidates & (0u - candidates);
+            candidates ^= bit;
+            int slot = (int)(word * 32 + frontier_target_bit_index(bit));
+            int dx, dy;
+            if (slot < MAX_UNITS) {
+                if (!u[slot].alive) continue;
+                dx = u[slot].x - x;
+                dy = u[slot].y - y;
+            } else {
+                int i = slot - MAX_UNITS;
+                if (!b[i].alive) continue;
+                dx = b[i].x - x;
+                dy = b[i].y - y;
+            }
+            if (FAST_ABS(dx) >= radius || FAST_ABS(dy) >= radius) continue;
+            int d = dx * dx + dy * dy;
+            if (d < best_distance && (owner != SIDE || sc64_auto_target_visible(slot, owner))) {
+                if (d == 0) return slot;
+                best_distance = d;
+                best = slot;
+            }
+        }
+    }
+    return best;
+}

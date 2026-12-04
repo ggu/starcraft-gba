@@ -55,10 +55,15 @@ static u8 sc64_contact_class[SC64_CONTACT_TYPES];
 #define SC64_CONTACT_STEER_ROM 1
 #endif
 
-/* Enable the early axis probe only for the fast-memory steering kernel.
- * The ROM kernel keeps its original instruction sequence. */
+/* The fast-memory kernel and the optional ROM trial share the proven bound. */
 #if defined(SC64_CONTACT_EARLY_AXIS_IWRAM_PROBE) && \
     !defined(SC64_CONTACT_STEER_ROM) && !defined(SC64_CONTACT_EARLY_AXIS_PROBE)
+#define SC64_CONTACT_EARLY_AXIS_PROBE 1
+#endif
+#if defined(SC64_CONTACT_EARLY_AXIS_ROM_PROBE) && \
+    defined(SC64_CONTACT_STEER_ROM) && defined(SC64_CONTACT_COINCIDENT_PROBE) && \
+    (defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE)) && \
+    !defined(__OPTIMIZE_SIZE__) && !defined(SC64_CONTACT_EARLY_AXIS_PROBE)
 #define SC64_CONTACT_EARLY_AXIS_PROBE 1
 #endif
 #if defined(SC64_CONTACT_EARLY_DIRECT) && \
@@ -71,7 +76,7 @@ static int sc64_unit_bucket_step_clear_reference(const Unit *q, int nx, int ny, 
 
 #ifdef SC64_P6_COMBAT_ENABLED
 static int race_p6_active(void);
-static int race_p6_combat_unit_burrowed(int slot);
+static int (race_p6_combat_unit_burrowed)(int slot);
 #endif
 
 /* Type-derived facts only; raw_type-specific burrow eligibility is resolved
@@ -90,7 +95,7 @@ sc64_contact_class_compute(int type)
         collidable = !actor || (actor & SC64_GAME_ACTOR_COLLIDABLE) != 0;
     }
 #endif
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
     {
         int r = sc64_game_unit_collision_radius(type);
         if (r < 0 || r >= (int)SC64_CONTACT_IGNORE) return 0;
@@ -165,7 +170,7 @@ sc64_contact_candidate_reference(const Unit *q, int i, int nx, int ny,
 #ifdef SC64_P6_COMBAT_ENABLED
     if (race_p6_combat_unit_burrowed(i)) return 0;
 #endif
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
     {
         int candidate_radius = sc64_game_unit_collision_radius(c->type);
         radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
@@ -209,7 +214,7 @@ sc64_contact_mover(const Unit *q, int *radius, int *flying)
 #define SC64_CONTACT_REACH(flying) ((flying) ? 18 : 9)
 #elif defined(SC64_GUARDIAN_DISTINCT_STAGE)
 #define SC64_CONTACT_REACH(flying) 10 /* staged Guardian radius 11 */
-#elif defined(SC64_SHARED_EGG_WIRE_HOST_STAGE)
+#elif defined(SC64_EGG_COLLISION_RADIUS)
 #define SC64_CONTACT_REACH(flying) 7 /* raw36 radius 8, strict inequality */
 #else
 #define SC64_CONTACT_REACH(flying) 5
@@ -232,7 +237,7 @@ static unsigned __attribute__((noinline))
 sc64_contact_check_reach_layers(void)
 {
     unsigned layers = 3;
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
     for (int type = -128; type < SC64_CONTACT_TYPES; ++type) {
         if (type == U_CHRYSALIS) continue;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
@@ -656,7 +661,12 @@ sc64_contact_blocked_mask_memo(const Unit *q, int speed)
 #endif
 
 static unsigned
-#if defined(SC64_CONTACT_STEER_ROM)
+#if defined(SC64_CONTACT_STEER_ARM_IWRAM) && defined(SC64_CONTACT_STEER_ROM) && \
+    !defined(GBA_HOST) && defined(__GNUC__) && !defined(__clang__) && defined(__arm__)
+/* The guarded hot link puts this function in IWRAM, where ARM mode reduces
+ * register spills in the contact scan. Keep the ordinary profile otherwise. */
+__attribute__((noinline, target("arm"), optimize("Os")))
+#elif defined(SC64_CONTACT_STEER_ROM)
 __attribute__((noinline))
 #else
 GBA_HOT
@@ -752,8 +762,19 @@ sc64_contact_blocked_mask_uncached(const Unit *q, int speed)
                 if (speed != 0 && ox == 0 && oy == 0) continue;
                 /* No offset moves the mover closer than |o| - speed. */
                 limit_axis = radius + speed;
+#if defined(SC64_CONTACT_STEER_ROM) && !defined(__OPTIMIZE_SIZE__)
+                if (limit_axis <= 0) continue;
+                /* Bias the open interval (-limit_axis, limit_axis) to start at zero.
+                 * Unsigned wrap rejects offsets below its lower end. The ROM
+                 * speed build benefits from the paired unsigned comparisons. */
+                unsigned axis_bias = (unsigned)limit_axis - 1u;
+                unsigned axis_span = 2u * axis_bias + 1u;
+                if ((unsigned)ox + axis_bias >= axis_span ||
+                    (unsigned)oy + axis_bias >= axis_span) continue;
+#else
                 if (ox <= -limit_axis || ox >= limit_axis ||
                     oy <= -limit_axis || oy >= limit_axis) continue;
+#endif
 #ifdef SC64_CONTACT_MASK_TABLE
                 mask = sc64_contact_mask_apply_geometry(mask, radius, speed, ox, oy);
 #else

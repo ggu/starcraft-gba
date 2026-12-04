@@ -30,6 +30,14 @@ class FakePhysical(physical.PhysicalReplay):
 
 
 class PhysicalTransportTests(unittest.TestCase):
+    def test_observer_sees_each_completed_update_with_the_original_buttons(self):
+        p = FakePhysical()
+        samples = []
+        p.play_to(4, [(0, 1), (2, 16), (4, 0)],
+                  on_update=lambda update: samples.append((update, p.held)))
+        self.assertEqual(samples, [(1, 1), (2, 1), (3, 16), (4, 16)])
+        self.assertEqual(p.samples, [1, 1, 16, 16])
+
     def test_page_applies_transitions_before_sample_and_defers_end(self):
         p = FakePhysical()
         p.play_page({"first": 0, "end": 4, "events": [(0, 1), (1, 0), (3, 16), (4, 0)]})

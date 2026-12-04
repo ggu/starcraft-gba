@@ -428,7 +428,8 @@ static int sc64_range_route_usable_slots(void);
 #endif
 #if defined(SC64_FACILITY_FRONTIERS_PROBE) && defined(SC64_DEPOT_BOUNDED) && \
     defined(SC64_ROUTE_ACTIVE_STRIDE) && defined(SC64_GRID_SET) && \
-    !defined(SC64_ROUTE_FACILITY_FIFO_PROBE) && \
+    (!defined(SC64_ROUTE_FACILITY_FIFO_PROBE) || \
+     defined(SC64_ROUTE_FACILITY_FIFO_WIDE_ONLY)) && \
     SC64_ROUTE_GRID_CELLS_PER_BYTE == 8
 #define SC64_FACILITY_FRONTIERS 1
 #if defined(SC64_Z7_RUNTIME) && !defined(SC64_Z8_RUNTIME)
@@ -472,6 +473,11 @@ static void sc64_facility_frontiers_reset(void)
 #ifdef SC64_ROUTE_ACTIVE_STRIDE
 /* Rebind field bases after map-shape changes. Return false for invalid or
  * oversized geometry before any route-grid access can use these fields. */
+#ifdef SC64_WIDE_POINT_MEMO_PROBE
+static void sc64_wide_memo_reset(void);
+#else
+#define sc64_wide_memo_reset() ((void)0)
+#endif
 static int sc64_route_configure(void)
 {
     int cols = MAP_COLS, rows = MAP_ROWS;
@@ -483,6 +489,7 @@ static int sc64_route_configure(void)
 #ifdef SC64_RANGE_WORK
             sc64_range_route_reset();
 #endif
+            sc64_wide_memo_reset();
             sc64_route_config_cols = cols;
             sc64_route_config_rows = rows;
             sc64_route_active_bytes = 0;
@@ -503,10 +510,13 @@ static int sc64_route_configure(void)
     }
     cells = (unsigned)cols * (unsigned)rows;
     bytes = (cells * 3u + 7u) / 8u;
-    if (bytes == 0 || bytes > SC64_ROUTE_BYTES || bytes > SC64_ROUTE_POOL_BYTES)
+    if (bytes == 0 || bytes > SC64_ROUTE_BYTES || bytes > SC64_ROUTE_POOL_BYTES) {
+        sc64_wide_memo_reset();
         return 0;
+    }
     if (sc64_route_config_cols == cols && sc64_route_config_rows == rows &&
         sc64_route_active_bytes == bytes && sc64_route_active_slots != 0) return 1;
+    sc64_wide_memo_reset();
 #ifdef SC64_RANGE_WORK
     sc64_range_route_reset();
 #endif
@@ -702,6 +712,7 @@ sc64_routes_reset(void)
 /* The donors' bytes are only good for the grid they were flooded on. */
 static void sc64_routes_forget_donors(void)
 {
+    sc64_wide_memo_reset();
     SC64_ROUTE_DONORS_CLEAR();
 #ifdef SC64_ROUTE_KEEP_FIELDS
     sc64_route_grid_copied = 0;
@@ -810,6 +821,7 @@ static void __attribute__((noinline, unused)) sc64_routes_topology_changed(void)
 /* Called by build_path_grid before it rewrites the grid. */
 static void __attribute__((noinline, unused)) sc64_routes_grid_begin(void)
 {
+    sc64_wide_memo_reset();
     sc64_route_grid_copied = 0;
 #ifdef SC64_ROUTE_POINT_POINTER_PROBE
     sc64_route_point_saved = -1;
@@ -1964,13 +1976,13 @@ sc64_route_pack_linear_words(u8 *field, const u8 *dense,
         for (int x = 0; x < cols; x += 32) {
             u32 a = sc64_dense_pack8(in + x);
             u32 b = sc64_dense_pack8(in + x + 8);
-            u32 c = sc64_dense_pack8(in + x + 16);
-            u32 d = sc64_dense_pack8(in + x + 24);
             u32 low = a | b << 24;
-            u32 mid = b >> 8 | c << 16;
-            u32 high = c >> 16 | d << 8;
             __builtin_memcpy(__builtin_assume_aligned(field, 4), &low, 4);
+            u32 c = sc64_dense_pack8(in + x + 16);
+            u32 mid = b >> 8 | c << 16;
             __builtin_memcpy(__builtin_assume_aligned(field + 4, 4), &mid, 4);
+            u32 d = sc64_dense_pack8(in + x + 24);
+            u32 high = c >> 16 | d << 8;
             __builtin_memcpy(__builtin_assume_aligned(field + 8, 4), &high, 4);
             field += 12;
         }
@@ -2414,6 +2426,9 @@ sc64_route_fill_linear(u8 *field, int goal)
 #endif
 
 #ifdef SC64_ROUTE_ACTIVE_STRIDE
+#ifdef SC64_WIDE_POINT_MEMO_PROBE
+#include "sc64_route_wide_memo.h"
+#endif
 /* Flood the whole field of a goal into a slot on the current grid. Returns the
  * number of queued cells (for diagnostics). */
 static int __attribute__((noinline)) sc64_route_fill(int slot, int goal)
@@ -2431,7 +2446,12 @@ static int __attribute__((noinline)) sc64_route_fill(int slot, int goal)
 #ifdef SC64_ROUTE_LINEAR_FLOOD_PROBE
     if ((MAP_COLS == SC64_LINEAR_COLS || MAP_COLS == SC64_LINEAR_WIDE_COLS) &&
         MAP_ROWS > 0 && MAP_ROWS <= SC64_LINEAR_MAX_ROWS) {
-        tail = sc64_route_fill_linear(sc64_route_field[slot], goal);
+#ifdef SC64_WIDE_POINT_MEMO_PROBE
+        if (MAP_COLS == SC64_MEMO_SIDE && MAP_ROWS == SC64_MEMO_SIDE)
+            tail = sc64_route_fill_wide_slot(slot, goal);
+        else
+#endif
+            tail = sc64_route_fill_linear(sc64_route_field[slot], goal);
         if (tail >= 0) goto fill_finished;
         tail = 0;
     }
@@ -3319,7 +3339,13 @@ sc64_route_fill_wide_depot(u8 *field, int center_x, int center_y,
 /* The origin check follows each whole pop, including its remaining
  * neighbors. At entry an origin on any seed stops before the first pop.
  * The sentinel for an unbounded flood is in the padded border. */
+/* The wide-only experiment keeps this large kernel in ROM: its hot copy
+ * would exceed the Z10 IWRAM linker limit. */
+#ifdef SC64_ROUTE_FACILITY_FIFO_WIDE_ONLY
+static int __attribute__((noinline))
+#else
 static int GBA_HOT __attribute__((noinline))
+#endif
 sc64_route_expand_facility_fifo(u8 *dense, int tail, int stride, int cap,
                                 int origin, int *complete)
 {
@@ -3758,7 +3784,11 @@ sc64_route_facility_slot_for_origin(int depot_id, int center_x, int center_y, in
     const int perimeter = 0;
 #endif
     if ((MAP_COLS == SC64_DENSE_SIDE || MAP_COLS == SC64_LINEAR_COLS ||
-         MAP_COLS == SC64_LINEAR_WIDE_COLS) && MAP_ROWS <= SC64_LINEAR_MAX_ROWS) {
+         MAP_COLS == SC64_LINEAR_WIDE_COLS) && MAP_ROWS <= SC64_LINEAR_MAX_ROWS
+#ifdef SC64_ROUTE_FACILITY_FIFO_WIDE_ONLY
+        && MAP_COLS == SC64_LINEAR_WIDE_COLS && MAP_ROWS == SC64_LINEAR_MAX_ROWS
+#endif
+       ) {
         tail = sc64_route_fill_facility_fifo(sc64_route_field[slot], center_x, center_y,
                                             x0, x1, y0, y1, perimeter, origin, &complete);
         if (tail >= 0) goto facility_finished;

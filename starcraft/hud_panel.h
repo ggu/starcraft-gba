@@ -106,7 +106,7 @@ hud_building_jobs(int slot, HudJobs *jobs, int with_eggs)
         for (i = 0; i < q->queue_count; i++)
             jobs->icon[i] = (short)card_portrait(sc64_race_raw_unit(q->queue[(q->queue_head + i) % 5]));
         jobs->count = q->queue_count;
-        hud_job_level(jobs, 0, q->queue_progress, unit_build_time(head));
+        hud_job_level(jobs, 0, race_training_progress(q), unit_build_time(head));
         return;
     }
     if (q->under_construction) return;
@@ -614,7 +614,11 @@ hud_draw_building(void)
         gfx_num(title_end + 12, HUD_NUMBER_Y, q->larva, C_WHITE);
     }
     hud_building_jobs(selected_building, &jobs, 1);
-    if (q->under_construction && !jobs.count) return; /* hud_panel_bars() shows its progress */
+    if (q->under_construction && !jobs.count) {
+        if (paid_refinery_cancel_available(q))
+            gfx_text(HUD_CHIP_X, HUD_HINT_Y, "L CANCEL", C_GOLD);
+        return; /* hud_panel_bars() shows its progress */
+    }
 #ifdef SC64_SHARED_NUKE_PROBE
     if (raw == SC64_NUKE_SILO_RAW) {
         int missile = race_nuke_silo_status(selected_building);
@@ -786,7 +790,7 @@ hud_panel_bars(void)
         mode == MODE_BUILD || mode == MODE_MOVE || mode == MODE_ATTACK) return;
     q = &b[selected_building];
     if (q->queue_count > 0) { /* the common case, without resolving its icons */
-        gfx_bar(HUD_COLUMN, HUD_BAR_Y, HUD_BAR_W, HUD_BAR_H, q->queue_progress,
+        gfx_bar(HUD_COLUMN, HUD_BAR_Y, HUD_BAR_W, HUD_BAR_H, race_training_progress(q),
                 unit_build_time(q->queue[q->queue_head]), C_GOLD, C_SHADOW);
         return;
     }

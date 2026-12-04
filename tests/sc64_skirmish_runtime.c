@@ -222,7 +222,7 @@ static void protoss_admission(void)
             ++scouts_before;
     old_minerals = minerals; old_gas = gas;
     assert(race_queue_unit(SIDE, stargate, unit_raw(70)));
-    assert(minerals == old_minerals - 275 && gas == old_gas - 125);
+    assert(minerals == old_minerals - 300 && gas == old_gas - 150);
     for (int tick = 0; tick < unit_build_time(unit_raw(70)) + 8 && b[stargate].queue_count;
          ++tick) race_tick_buildings();
     assert(!b[stargate].queue_count);
@@ -260,32 +260,54 @@ static void zerg_morph_chain(void)
     assert(race_owner_supply_cap(SIDE) >= 2);
     assert(race_site_creep(SIDE, b[hatch].x + 48, b[hatch].y));
 
-    /* Morphing halls continue to regenerate and spend their own larva. The
-     * queued Drone must finish before the longer Lair morph and completion
-     * must preserve the remaining larva instead of restoring a full batch. */
-    if (unit_raw(41) >= 0) {
-        const Sc64RaceUnitRule *drone_rule = sc64_race_unit_rule(unit_raw(41));
+    /* The hall regenerates and spends larva during its Lair morph. The
+     * Custom Game Egg or legacy hall order must mature before that morph. */
+    drone = unit_raw(41);
+    if (drone >= 0) {
+        const Sc64RaceUnitRule *drone_rule = sc64_race_unit_rule(drone);
         int old_minerals = minerals, old_gas = gas;
         drones_before = 0;
         for (int i = 0; i < MAX_UNITS; ++i)
             if (u[i].alive && u[i].owner == SIDE && sc64_race_raw_unit(u[i].type) == 41)
                 ++drones_before;
-        b[hatch].larva = 1; b[hatch].larva_timer = 427;
+        b[hatch].larva = 1;
+        b[hatch].larva_timer = SC64_LARVA_PERIOD - 1;
         race_tick_state();
         assert(b[hatch].under_construction && b[hatch].larva == 2 &&
                b[hatch].larva_timer == 0);
-        assert(drone_rule && race_queue_unit(SIDE, hatch, unit_raw(41)));
-        assert(b[hatch].larva == 1 && b[hatch].queue_count == 1);
+        assert(drone_rule && race_queue_unit(SIDE, hatch, drone));
+        assert(b[hatch].larva == 1);
         assert(minerals == old_minerals - drone_rule->minerals &&
                gas == old_gas - drone_rule->gas);
-        for (int tick = 0; tick < unit_build_time(unit_raw(41)) + 8; ++tick) {
-            int count = 0;
-            for (int i = 0; i < MAX_UNITS; ++i)
-                if (u[i].alive && u[i].owner == SIDE && sc64_race_raw_unit(u[i].type) == 41)
-                    ++count;
-            if (count > drones_before) break;
+
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+        int egg = -1;
+        int duration = sc64_z7_egg_duration(drone);
+        assert(b[hatch].queue_count == 0 && duration > 1);
+        for (int i = 0; i < MAX_UNITS; ++i)
+            if (u[i].alive && u[i].owner == SIDE && u[i].type == SC64_EGG_ACTOR) {
+                assert(egg < 0);
+                egg = i;
+            }
+        assert(egg >= 0 && u[egg].raw_type == 36 && u[egg].target == drone);
+        assert(u[egg].work_timer == duration);
+        for (int tick = 0; tick < duration - 1; ++tick) {
+            race_z7_egg_tick_unit(egg);
             race_tick_buildings();
         }
+        assert(u[egg].alive && u[egg].type == SC64_EGG_ACTOR && u[egg].work_timer == 1);
+        race_z7_egg_tick_unit(egg);
+        race_tick_buildings();
+        assert(u[egg].alive && u[egg].type == drone && u[egg].owner == SIDE);
+        assert(b[hatch].queue_count == 0);
+#else
+        assert(b[hatch].queue_count == 1 && b[hatch].queue[b[hatch].queue_head] == drone);
+        for (int tick = 0; tick < unit_build_time(drone) + 8 && b[hatch].queue_count;
+             ++tick) race_tick_buildings();
+        assert(b[hatch].queue_count == 0);
+#endif
+        assert(minerals == old_minerals - drone_rule->minerals &&
+               gas == old_gas - drone_rule->gas);
         {
             int count = 0;
             for (int i = 0; i < MAX_UNITS; ++i)
@@ -294,6 +316,11 @@ static void zerg_morph_chain(void)
             assert(count == drones_before + 1);
         }
         assert(b[hatch].under_construction && b[hatch].larva == 1);
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+        puts("morphing Lair produced a Drone through an independent Egg PASS");
+#else
+        puts("morphing Lair produced a Drone through the legacy hall queue PASS");
+#endif
     }
     for (int tick = 0; tick < building_build_time(b[hatch].type) + 8 &&
          !building_complete(hatch); ++tick) race_tick_buildings();
@@ -475,8 +502,45 @@ static void reaver_service_unavailable(void)
         race_skirmish_product_available,&factory)!=83);
 }
 
+static void custom_result_controls(void)
+{
+    start_race(R_TER);
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].owner == SIDE) b[i].alive = 0;
+    frame = 120;
+    race_skirmish_outcome();
+    assert(screen == SCREEN_RESULT && lost && !custom_result_overview);
+    game_update(KEY_A, KEY_A);
+    assert(screen == SCREEN_RESULT && lost && custom_result_overview);
+    assert(frame == 120 && minerals == 5000 && gas == 5000);
+    game_update(KEY_A, 0);
+    assert(screen == SCREEN_RESULT && custom_result_overview);
+    game_render();
+#if defined(SC64_HUD_PAGE_BANDS)
+    assert(sc64_hud_page_version[gfx_backbuffer_index()][1] == ~0u);
+#elif defined(SC64_HUD_BAND_REUSE)
+    assert(sc64_hud_buffer_dirty[gfx_backbuffer_index()] & 2);
+#endif
+
+    game_update(0, 0);
+    game_update(KEY_A, KEY_A);
+    assert(screen == SCREEN_PLAY && frame == 0 && race_mode && !lost && !custom_result_overview);
+
+    frame = 240;
+    race_skirmish_outcome();
+    assert(screen == SCREEN_RESULT && won && !lost && !custom_result_overview);
+    game_update(KEY_A, KEY_A);
+    assert(screen == SCREEN_RESULT && won && frame == 240 && custom_result_overview);
+    game_update(KEY_A, 0);
+    assert(screen == SCREEN_RESULT && won && frame == 240 && custom_result_overview);
+    game_update(0, 0);
+    game_update(KEY_A, KEY_A);
+    assert(screen == SCREEN_PLAY && frame == 0 && race_mode && !won && !custom_result_overview);
+}
+
 int main(void)
 {
+    custom_result_controls();
     reaver_service_unavailable();
     busy_selected_worker();
     terran_construction_and_addon();

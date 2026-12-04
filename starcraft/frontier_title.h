@@ -7,7 +7,12 @@ frontier_title_input(u16 pressed)
 {
     int format_row = FRONTIER_SETUP_CPU_FIRST + skirmish_bots;
     if (title_notice) title_notice--;
-    if (pressed & KEY_A) init_state();
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_title_input(pressed);
+        return;
+    }
+    if (pressed & KEY_SELECT) frontier_campaign_open();
+    else if (pressed & KEY_A) init_state();
     else if (pressed & (KEY_B | KEY_L)) {
         if (!load_game()) title_notice = 90;
     } else if (pressed & (KEY_UP | KEY_DOWN)) {
@@ -40,7 +45,7 @@ frontier_title_draw(void)
     int format_row = FRONTIER_SETUP_CPU_FIRST + skirmish_bots;
     int format_selected = frontier_setup_row == format_row;
     int format_color = format_selected ? C_HIGHLIGHT : C_WHITE;
-    gfx_rect(0, 0, 240, 160, C_BLACK);
+    gfx_fill_rows(0, 160, C_BLACK);
     gfx_rect(12, 8, 216, 144, C_PANEL);
     gfx_frame(12, 8, 216, 144, C_CYAN);
     gfx_text(25, 17, "FRONTIER SKIRMISH", C_GOLD);
@@ -67,7 +72,7 @@ frontier_title_draw(void)
     gfx_text(32, 107, "MODE", format_color);
     gfx_text(108, 107, frontier_cpu_team ? "CPU TEAM" : "FREE FOR ALL", format_color);
     gfx_text(25, 119, "UP/DOWN ROW  LEFT/RIGHT EDIT", C_CYAN);
-    gfx_text(25, 130, "A START  B LOAD", C_CYAN);
+    gfx_text(25, 130, "A START  B LOAD  SELECT CAMPAIGN", C_CYAN);
     if (title_notice) gfx_text(25, 141, "NO COMPATIBLE SAVE", C_RED);
 }
 
