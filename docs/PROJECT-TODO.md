@@ -520,10 +520,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 - **Minimap visibility and sustained battles.** Minimap drawing checks
   world coordinates before it samples a tile. Reusing that bound lowered
   the tested Protoss Blood Bath and Outpost continuation means by about
-  1.5% and 1.3% in mGBA. AI and order updates remain the largest costs
-  in the crowded Blood Bath sample. Profile broader battle windows
-  before changing their scheduling.
+  1.5% and 1.3% in mGBA. A later Blood Bath capture pinned the largest
+  Protoss stall to Bunker boarding and 72 subsequent full collision
+  scans. Rejecting distant units before reading collision facts cuts that
+  update from 3.05 million to 1.88 million guest cycles. The entire window
+  still averages about 774,500 cycles per update. The next large stall
+  spends about 1.06 million cycles selecting and checking reachable
+  worker depots. Profile the facility slot search and depot reselection,
+  then rerun the busy save continuations and measure cadence on a GBA SP.
   [Minimap and Blood Bath fixture audit](audits/2026-12-04-minimap-and-blood-bath-fixture.md)
+  [Collision fallback audit](audits/2026-12-04-collision-fallback.md)
   Regenerate the private skirmish header with
   `tools/sc64_skirmish_pack.py` before building. Use `--cover` for
   cover-enabled profiles and their existing generated output path.

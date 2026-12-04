@@ -3934,39 +3934,69 @@ direct_path_clear(int x, int y, int tx, int ty)
 }
 
 #ifdef SC64_RACES
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+/* Collision extents depend only on the compiled type facts. Unknown types
+ * use the ordinary radius. Keep the maximum independent of live slots so
+ * births, morphs and cargo changes cannot make it stale. */
+static unsigned __attribute__((noinline))
+unit_collision_radius_bound(void)
+{
+    static unsigned bound;
+    if (bound) return bound;
+    bound = 6;
+    int type_count = SC_RU_COUNT;
+#ifdef SC64_FACT_TABLES
+    if (type_count < (int)SC64_FACT_UNIT_COUNT) type_count = SC64_FACT_UNIT_COUNT;
+#endif
+    for (int type = 0; type < type_count; ++type) {
+        int radius = sc64_game_unit_collision_radius(type);
+        if (radius > (int)bound) bound = (unsigned)radius;
+    }
+    return bound;
+}
+#endif
+
 static int __attribute__((noinline))
 unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 {
-    for (int i = 0; i < MAX_UNITS; ++i)
-        if (&u[i] != q && u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_NONCOLLIDING(&u[i])) {
-#ifdef SC64_P6_COMBAT_ENABLED
-            if (race_p6_combat_unit_burrowed(i)) continue;
-#endif
-            int radius = 6;
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
-            int mover_radius = sc64_game_unit_collision_radius(q->type);
-            int candidate_radius = sc64_game_unit_collision_radius(u[i].type);
-            radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
-#endif
-            if (u[i].type == U_CHRYSALIS ||
-                sc64_race_unit_flying(u[i].type) != sc64_race_unit_flying(q->type))
-                continue;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-            if ((sc64_game_unit_actor_flags(u[i].type) &&
-                 !(sc64_game_unit_actor_flags(u[i].type)&SC64_GAME_ACTOR_COLLIDABLE)) ||
-                (sc64_game_unit_actor_flags(q->type) &&
-                 !(sc64_game_unit_actor_flags(q->type)&SC64_GAME_ACTOR_COLLIDABLE)))
-                continue;
+    unsigned mover_flags = sc64_game_unit_actor_flags(q->type);
+    if (mover_flags && !(mover_flags & SC64_GAME_ACTOR_COLLIDABLE)) return 1;
 #endif
-            /* Exact broad-phase reject avoids a distance calculation for
-             * distant actors when the per-frame bucket index is unavailable. */
-            if (u[i].x - nx >= radius || nx - u[i].x >= radius ||
-                u[i].y - ny >= radius || ny - u[i].y >= radius) continue;
-            int next_distance = dist2(nx, ny, u[i].x, u[i].y);
-            if (next_distance < radius * radius &&
-                next_distance <= dist2(q->x, q->y, u[i].x, u[i].y))
-                return 0;
-        }
+    int mover_flying = sc64_race_unit_flying(q->type);
+    unsigned reach = 5;
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+    int mover_radius = sc64_game_unit_collision_radius(q->type);
+    reach = unit_collision_radius_bound() - 1;
+#endif
+    unsigned min_x = (unsigned)nx - reach, min_y = (unsigned)ny - reach;
+    unsigned span = reach * 2 + 1;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *candidate = &u[i];
+        if (!candidate->alive || candidate == q) continue;
+        /* Reject distant slots before inspecting their type and state. */
+        if ((unsigned)candidate->x - min_x >= span ||
+            (unsigned)candidate->y - min_y >= span) continue;
+        if (SC64_TRANSPORT_LOADED(candidate) || SC64_SCARAB_NONCOLLIDING(candidate) ||
+            candidate->type == U_CHRYSALIS ||
+            sc64_race_unit_flying(candidate->type) != mover_flying) continue;
+#ifdef SC64_P6_COMBAT_ENABLED
+        if (race_p6_combat_unit_burrowed(i)) continue;
+#endif
+#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
+        unsigned flags = sc64_game_unit_actor_flags(candidate->type);
+        if (flags && !(flags & SC64_GAME_ACTOR_COLLIDABLE)) continue;
+#endif
+        int radius = 6;
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+        int candidate_radius = sc64_game_unit_collision_radius(candidate->type);
+        radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
+#endif
+        int next_distance = dist2(nx, ny, candidate->x, candidate->y);
+        if (next_distance < radius * radius &&
+            next_distance <= dist2(q->x, q->y, candidate->x, candidate->y))
+            return 0;
+    }
     return 1;
 }
 #endif
