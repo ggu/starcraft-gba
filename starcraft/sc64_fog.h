@@ -169,7 +169,7 @@ sc64_fog_blit_cell(int sx, int sy, const u8 *source)
 /* Shaded copies of recently used terrain tiles. A cell whose center is
  * explored and that has no unknown neighbor is the shade of its tile all over,
  * so it is drawn with the same whole-tile blit as a visible cell from a
- * direct-mapped cache of shaded tiles: scrolling over explored ground then
+ * set-associative cache of shaded tiles: scrolling over explored ground then
  * costs about what scrolling over visible ground does, and a tile is shaded
  * once, not every time its cell is exposed. Tiles are identified by address,
  * so the source must be immutable terrain art (or a buffer that always holds
@@ -183,43 +183,65 @@ _Static_assert((SC64_FOG_TILE_SLOTS & (SC64_FOG_TILE_SLOTS - 1)) == 0,
 static u8 sc64_fog_tile_pixels[SC64_FOG_TILE_SLOTS][256] __attribute__((aligned(4)));
 static const u8 *sc64_fog_tile_tag[SC64_FOG_TILE_SLOTS];
 static const u8 *sc64_fog_tile_lut_tag;
+#if SC64_FOG_TILE_SLOTS >= 4
+enum { SC64_FOG_TILE_WAYS = 4, SC64_FOG_TILE_SETS = SC64_FOG_TILE_SLOTS / 4 };
+static u8 sc64_fog_tile_next[SC64_FOG_TILE_SETS];
+#endif
 
 static void __attribute__((unused))
 sc64_fog_tiles_invalidate(void)
 {
     for (unsigned i = 0; i < SC64_FOG_TILE_SLOTS; ++i) sc64_fog_tile_tag[i] = 0;
+#if SC64_FOG_TILE_SLOTS >= 4
+    for (unsigned i = 0; i < SC64_FOG_TILE_SETS; ++i) sc64_fog_tile_next[i] = 0;
+#endif
     sc64_fog_tile_lut_tag = 0;
+}
+
+static void __attribute__((noinline))
+sc64_fog_shade_tile(u8 *dest, const u8 *source, const u8 *lut)
+{
+    typedef u32 FogWord __attribute__((may_alias));
+    if ((uintptr_t)source & 3u) {
+        for (unsigned byte = 0; byte < 256; ++byte) dest[byte] = lut[source[byte]];
+        return;
+    }
+    const FogWord *in = (const FogWord *)(const void *)source;
+    FogWord *out = (FogWord *)(void *)dest;
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC unroll 4
+#endif
+    for (unsigned word = 0; word < 64; ++word) {
+        u32 pixels = in[word];
+        out[word] = (u32)lut[(u8)pixels] | ((u32)lut[(u8)(pixels >> 8)] << 8) |
+                    ((u32)lut[(u8)(pixels >> 16)] << 16) | ((u32)lut[pixels >> 24] << 24);
+    }
 }
 
 static const u8 *
 sc64_fog_shaded_tile(const u8 *terrain, const u8 *lut)
 {
-    unsigned slot = (unsigned)((uintptr_t)terrain >> 8) & (SC64_FOG_TILE_SLOTS - 1u);
-    u8 *out = sc64_fog_tile_pixels[slot];
-    if (sc64_fog_tile_tag[slot] != terrain || sc64_fog_tile_lut_tag != lut) {
-        const u8 *src = terrain, *end = terrain + 256;
-        if (sc64_fog_tile_lut_tag != lut) {
-            for (unsigned i = 0; i < SC64_FOG_TILE_SLOTS; ++i) sc64_fog_tile_tag[i] = 0;
-            sc64_fog_tile_lut_tag = lut;
-        }
-        if (!((unsigned)(uintptr_t)terrain & 3u)) {
-            const u32 *in = (const u32 *)(const void *)terrain;
-            u32 *to = (u32 *)(void *)out;
-            for (unsigned q = 0; q < 64; ++q) {
-                u32 t = in[q];
-                to[q] = (u32)lut[t & 255u] | ((u32)lut[(t >> 8) & 255u] << 8) |
-                        ((u32)lut[(t >> 16) & 255u] << 16) | ((u32)lut[t >> 24] << 24);
-            }
-        } else {
-            while (src < end) {
-                u8 a0 = src[0], a1 = src[1], a2 = src[2], a3 = src[3];
-                out[0] = lut[a0]; out[1] = lut[a1]; out[2] = lut[a2]; out[3] = lut[a3];
-                src += 4; out += 4;
-            }
-        }
-        sc64_fog_tile_tag[slot] = terrain;
-        out = sc64_fog_tile_pixels[slot];
+    if (sc64_fog_tile_lut_tag != lut) {
+        sc64_fog_tiles_invalidate();
+        sc64_fog_tile_lut_tag = lut;
     }
+#if SC64_FOG_TILE_SLOTS >= 4
+    const unsigned set = ((uintptr_t)terrain >> 8) & (SC64_FOG_TILE_SETS - 1u);
+    const unsigned base = set * SC64_FOG_TILE_WAYS;
+    for (unsigned way = 0; way < SC64_FOG_TILE_WAYS; ++way) {
+        if (sc64_fog_tile_tag[base + way] == terrain)
+            return sc64_fog_tile_pixels[base + way];
+    }
+    /* Round-robin replacement keeps hits read-only and the slot budget fixed. */
+    const unsigned slot = base + sc64_fog_tile_next[set];
+    sc64_fog_tile_next[set] = (sc64_fog_tile_next[set] + 1u) & (SC64_FOG_TILE_WAYS - 1u);
+#else
+    const unsigned slot = ((uintptr_t)terrain >> 8) & (SC64_FOG_TILE_SLOTS - 1u);
+    if (sc64_fog_tile_tag[slot] == terrain) return sc64_fog_tile_pixels[slot];
+#endif
+    u8 *out = sc64_fog_tile_pixels[slot];
+    sc64_fog_shade_tile(out, terrain, lut);
+    sc64_fog_tile_tag[slot] = terrain;
     return out;
 }
 

@@ -253,6 +253,28 @@ static void test_world_anchor_and_clipping(void)
 #endif
 }
 
+static void test_shaded_tiles_survive_a_collision(void)
+{
+    enum { stride = 256 * SC64_FOG_TILE_SLOTS };
+    static _Alignas(4) u8 tiles[2 * stride];
+    const u8 *first = tiles;
+    const u8 *second = tiles + stride + 1;
+    for (unsigned i = 0; i < 256; ++i) {
+        tiles[i] = (u8)i;
+        tiles[stride + 1 + i] = (u8)(i ^ 127u);
+    }
+
+    sc64_fog_tiles_invalidate();
+    const u8 *first_copy = sc64_fog_shaded_tile(first, shade);
+    const u8 *second_copy = sc64_fog_shaded_tile(second, shade);
+    assert(first_copy != second_copy);
+    assert(sc64_fog_shaded_tile(first, shade) == first_copy);
+    for (unsigned i = 0; i < 256; ++i) {
+        assert(first_copy[i] == shade[first[i]]);
+        assert(second_copy[i] == shade[second[i]]);
+    }
+}
+
 int main(void)
 {
     for (unsigned i = 0; i < 256; ++i) {
@@ -265,6 +287,7 @@ int main(void)
     test_all_neighborhoods();
     test_unknown_never_reads_terrain();
     test_world_anchor_and_clipping();
+    test_shaded_tiles_survive_a_collision();
     puts("fog signatures/raster: all 19683 neighborhoods passed");
     return 0;
 }

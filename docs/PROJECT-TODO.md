@@ -74,12 +74,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   reciprocal multiply preserves the exact walking phase and replaces
   the per-pose divide. The active Z10 skirmish sample saves 0.89% against
   the pre-route build and the dense Z7 continuation after the routing
-  release saves 0.053%. The next rendering investigation is shaded tile
-  reuse. A dense Z7 trace records 3,488 misses in 6,140 lookups, and a
-  miss takes about 4,044 guest cycles at the median. Qualify lower-cost
-  approaches against both raw and displayed pixels and same-budget
-  ordinary play on two terrain sets.
+  release saves 0.053%. The four-way shaded tile cache keeps the same
+  pixel storage and saves 0.56% of loop cycles in dense Z7, with matching
+  sampled worlds and images. Z9 reaches the same victory and rejoins Z10
+  with identical saves. Measure the remaining per-tile misses and the
+  cost of active unit drawing. Verify pacing on physical hardware.
   [Walking phase measurements](audits/2026-12-04-walk-cycle-remainder.md)
+  [Terrain shade measurements](audits/2026-12-04-shaded-terrain-cache.md)
 
 - **Quiet Arbiter service.** On a due source tick, a roster with no
   Arbiter or intrinsic cloak and only normalized live cache words
@@ -97,6 +98,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   result locally and prioritize an exact way to avoid a prefix search
   on real route geometry. Compare complete field ties and later
   continuations before changing routing.
+
+- **Performance holdouts.** Reusing a collision result for actors at the
+  same position saves 0.77% in dense Z7 and costs 0.66% in active Z10.
+  The active trace has no repeated geometry keys before the expensive
+  checks. Try a cheap density signal before repeating that trial. A
+  transport roster saves 0.55% in a quiet Bunker case and costs 0.21%
+  through the Norad II Dropship continuation. Look for an existing
+  eligibility check before building a separate roster. Halfword terrain
+  DMA has zero eligible transfers while the camera snaps to four pixels.
+  [Replays and next checks](audits/2026-12-04-engine-performance-holdouts.md)
 
 - **Packed Starport and attack sprites.** The completed Starport now
   uses the existing word compositor on Terran, Z10, P10 and Showcase.
