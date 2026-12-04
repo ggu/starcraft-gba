@@ -716,13 +716,19 @@ sc64_vfx_projectile_animations(uint16_t image_id,
     const Sc64WeaponSourceAnimation **death,
     const Sc64WeaponSourceAnimation **flight)
 {
-    unsigned lo=0,hi=SC64_WEAPON_SOURCE_ANIMATION_COUNT;
     *init=0; *death=0; *flight=0;
+#ifdef SC64_WEAPON_SOURCE_INDEXED_IMAGE_MAX
+    if (image_id > SC64_WEAPON_SOURCE_INDEXED_IMAGE_MAX) return;
+    unsigned lo = sc64_vfx_anim_start[image_id];
+    unsigned end = lo + sc64_vfx_anim_count[image_id];
+#else
+    unsigned lo = 0, end = SC64_WEAPON_SOURCE_ANIMATION_COUNT, hi = end;
     while(lo<hi) { unsigned mid=lo+(hi-lo)/2;
         if(sc64_weapon_source_animations[mid].image_id<image_id) lo=mid+1;
         else hi=mid;
     }
-    while(lo<SC64_WEAPON_SOURCE_ANIMATION_COUNT) {
+#endif
+    while(lo<end) {
         const Sc64WeaponSourceAnimation *a=&sc64_weapon_source_animations[lo++];
         if(a->image_id!=image_id || a->animation_id>2) break;
         if(a->animation_id==0 && !*init) *init=a;
