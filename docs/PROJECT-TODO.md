@@ -118,8 +118,10 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   geyser and removes both live overlays. GBA L cancels a selected paid
   human Refinery and preserves the gas account through cold reload.
   Existing unmarked foundations remain valid and keep building.
-  Qualify placement, stage transitions and worker interruptions
-  before activating the live gas overlays.
+  In the native overlap fixture, three tested inputs on the selected
+  SCV left both children on the same schedule. C-Right issued Move
+  after the building finished. Qualify actual worker abandonment, stage
+  transitions and depleted effects before activating the overlays.
   [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
 
 - **Native formation orders and saves.** Fresh Wasteland runs assign the
@@ -583,8 +585,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   1.5% and 1.3% in mGBA. A later Blood Bath capture pinned the largest
   Protoss stall to Bunker boarding and 72 subsequent full collision
   scans. Rejecting distant units before reading collision facts cuts that
-  update from 3.05 million to 1.88 million guest cycles. The entire window
-  still averages about 774,000 cycles per update. In the next large stall,
+  update from 3.05 million to 1.88 million guest cycles. Ranking the
+  same approach points before live collision checks brings the sampled
+  interval to 1.61 million cycles and leaves the same display, save and
+  gameplay observations. The 1,200-input replay still averages about
+  769,000 cycles. In the next large stall,
   a path-grid rebuild makes 64 workers miss their cached depot. An
   ascending list of live depot slots cuts building visits from 10,240 to
   544 and the affected update from 1.86 million to 1.34 million cycles.
