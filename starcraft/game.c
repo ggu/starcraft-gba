@@ -10826,6 +10826,11 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #endif
 }
 
+static inline int visible_cell(unsigned col, unsigned row)
+{
+    return SC64_GRID_GET(visible, col + row * MAP_COLS);
+}
+
 static int
 currently_visible(int x, int y)
 {
@@ -10838,7 +10843,7 @@ currently_visible(int x, int y)
     int col = (unsigned)x >> 4;
     int row = (unsigned)y >> 4;
     if (col >= MAP_COLS || row >= MAP_ROWS) return 0;
-    return SC64_GRID_GET(visible, col + row * MAP_COLS);
+    return visible_cell((unsigned)col, (unsigned)row);
 }
 
 #ifndef SC64_IMPORTED_MISSION
@@ -11789,11 +11794,12 @@ draw_minimap(void)
         }
     }
 #endif
+    /* The minimap rejects off-map enemies before reading the visibility grid. */
     for (i = 0; i < MAX_BUILDINGS; i++) {
 	if (!b[i].alive) continue;
 	if (b[i].owner != SIDE &&
 	    (b[i].x < 0 || b[i].y < 0 || b[i].x >= WORLD_W || b[i].y >= WORLD_H ||
-	     !currently_visible(b[i].x, b[i].y))) continue;
+	     !visible_cell((unsigned)b[i].x >> 4, (unsigned)b[i].y >> 4))) continue;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
         if (sc64_game_building_actor_flags(b[i].type) &&
             !(sc64_game_building_actor_flags(b[i].type) & SC64_GAME_ACTOR_DRAWABLE)) continue;
@@ -11830,7 +11836,7 @@ draw_minimap(void)
 	if (!u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) || SC64_SCARAB_HIDDEN(&u[i])) continue;
 	if (u[i].owner != SIDE &&
 	    (u[i].x < 0 || u[i].y < 0 || u[i].x >= WORLD_W || u[i].y >= WORLD_H ||
-	     !currently_visible(u[i].x, u[i].y))) continue;
+	     !visible_cell((unsigned)u[i].x >> 4, (unsigned)u[i].y >> 4))) continue;
 #ifdef SC64_P7_OBSERVER_ENABLED
 #ifdef SC64_P7_ARBITER_CLOAK_CACHE_ENABLED
         if (u[i].owner != SIDE &&
