@@ -53,6 +53,15 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   enabling the broader retirement preview.
   [Current save and outcome audit](audits/2026-12-04-race-skirmish-resume.md)
 
+- **Outpost cold-load walkability.** A full terrain rebuild accounts
+  for most of the first Terran interval after loading. Seeding the
+  procedural barriers directly cuts that interval from 1.49M to
+  0.73M guest cycles with matching grid, actors, display, and SRAM.
+  Regular Protoss Blood Bath peaks still spend about a third of their
+  time each in AI, orders, and drawing. Profile representative fight
+  and build phases before changing those paths.
+  [Cold-load and steady-state measurements](audits/2026-12-04-race-skirmish-resume.md#outpost-walkability-after-loading)
+
 - **Native split-force orders.** Two fresh Wasteland runs show that selecting
   and directing the fifth Marine leaves the other four Marines' eastbound
   orders intact. Use disjoint selections and simultaneous, independently

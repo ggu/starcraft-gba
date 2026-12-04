@@ -433,3 +433,13 @@ build/test-sc64-depot-cell-point-diff: tests/sc64_depot_cell_point_diff.c starcr
 test-sc64-depot-cell-point-diff: build/test-sc64-depot-cell-point-diff
 	./build/test-sc64-depot-cell-point-diff
 test-starcraft: test-sc64-depot-cell-point-diff
+
+# Optional procedural Outpost seed: exercise byte and packed layouts and the
+# incremental/full path across map, mode and scene transitions.
+.PHONY: test-sc64-outpost-grid-seed
+test-sc64-outpost-grid-seed: | build
+	$(CLANG) $(PATH_GRID_TEST_BASE) tests/sc64_outpost_grid_seed.c -o build/test-sc64-outpost-seed-byte
+	./build/test-sc64-outpost-seed-byte
+	$(CLANG) $(PATH_GRID_TEST_BASE) -DTEST_PACKED tests/sc64_outpost_grid_seed.c -o build/test-sc64-outpost-seed-packed
+	./build/test-sc64-outpost-seed-packed
+	$(foreach v,$(PATH_GRID_VARIANTS),$(CLANG) $(PATH_GRID_TEST_BASE) -DSC64_OUTPOST_GRID_SEED -DVARIANT_$(shell echo $(v) | tr a-z A-Z) tests/sc64_path_grid_incremental.c -o build/test-sc64-outpost-$(v) && ./build/test-sc64-outpost-$(v) && ) true

@@ -104,3 +104,38 @@ cycles. Advancing frames and new-build counters match on every input.
 All 72 sampled semantic and display observations match. The small
 unpacking gain leaves dense pacing open. Look for expensive prefix
 resumes and full route work that can be avoided.
+
+## Outpost walkability after loading
+
+Per-update guest timing exposed a cold-load stall in Terran Outpost.
+The first frame after loading cost 1,491,280 cycles, against 607,952 in
+the uninterrupted run. An instruction trace attributes 854,658 cycles
+to the full walkability rebuild on the first resource-worker move.
+The 4,096 calls to the scalar terrain predicate account for 529,438
+cycles. The paired input traces reproduce the prior timing arrays and
+the saved, restored and continuing sampled worlds.
+
+Outpost's procedural terrain contains two orthogonal barriers. Fill
+the active 64 by 64 grid as walkable, clear those barriers using the
+same coordinate predicate as scalar terrain, then apply the existing
+building footprints. Keep inactive storage and the imported-map and
+Showcase scene paths intact. Use `SC64_OUTPOST_GRID_SEED=0` for a
+scalar comparison build.
+
+The prepared Terran comparison lowered the first cold interval to
+728,266 cycles and the 60-interval cold peak to 795,262. Per-cell
+walkability, raw actor banks, both display pages, palette and SRAM match
+at the sampled cuts. The byte and packed oracle compares all 4,096
+cells and inactive storage. Four randomized variants exercise changes to
+terrain identity and structure footprints under sanitizers. The result
+measures guest main-loop intervals in mGBA. Physical pacing and the
+remaining regular skirmish cost still need work.
+
+On Protoss Blood Bath, the recorded high-cost interval occurs at the
+same frame after warm and cold loads and reaches about 1.07 million
+cycles. The instruction trace attributes about 345,000 inclusive
+cycles to AI, 336,000 to orders and 271,000 to rendering. That peak
+calls for different work than the first Outpost grid rebuild.
+
+The local Outpost comparison and test archive has SHA-256
+`30c4b4ce1514e3fb22084b69f4832801c6ef227035fce18364c300c8ecc0b701`.
