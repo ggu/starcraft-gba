@@ -65,18 +65,62 @@ frontier_steer_mask(const Unit *q, int speed)
         for (int col = min_col; col <= max_col; ++col)
             for (int i = sc64_unit_bucket_head[col + row * MAP_COLS]; i != 0xff;
                  i = sc64_unit_bucket_next[i]) {
-                if (&u[i] == q || !u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) ||
+                /* Test the cheap offset window before the slot's state. */
+                unsigned dx = u[i].x - x + 7;
+                if (dx >= 15) continue;
+                unsigned dy = u[i].y - y + 7;
+                if (dy >= 15 || &u[i] == q || !u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) ||
                     SC64_SCARAB_NONCOLLIDING_IN_CHAIN(&u[i])) continue;
-                unsigned dx = u[i].x - x + 7, dy = u[i].y - y + 7;
-                if (dx < 15 && dy < 15) {
-                    blocked |= masks[dy][dx];
-                    if (blocked == 255) return blocked;
-                }
+                blocked |= masks[dy][dx];
+                if (blocked == 255) return blocked;
             }
     return blocked;
 }
 
+/* move_toward() steps each axis by zero or the mask's speed. A nonzero
+ * in-world step is one of the mask's headings, and its bit is the
+ * unit_step_clear() predicate. Other steps use the general query. */
+_Static_assert(WORLD_W == 1024 && WORLD_H == 1024, "one bounds test covers both axes");
 static int GBA_HOT __attribute__((noinline))
+frontier_step_clear(const Unit *q, int nx, int ny, int blocked)
+{
+    int hx = nx - q->x, hy = ny - q->y;
+    if (blocked < 0 || !(hx | hy) || (unsigned)(nx | ny) >= WORLD_W)
+        return unit_step_clear(q, nx, ny);
+    /* Three bits per heading, indexed by sign(x) + 3 * sign(y) + 4. */
+    unsigned key = (unsigned)((hx > 0) - (hx < 0) + 3 * ((hy > 0) - (hy < 0)) + 4);
+    return !((unsigned)blocked >> ((0x14c09f5u >> (3 * key)) & 7u) & 1u);
+}
+
+/* Heading offsets plus one, two bits per heading, in move_toward() order. */
+#define FRONTIER_STEER_DX1 0x901au /* 1, 1, 0, -1, -1, -1, 0, 1 */
+#define FRONTIER_STEER_DY1 0x01a9u /* 0, 1, 1, 1, 0, -1, -1, -1 */
+
+/* frontier_steer_best() for a known mask and a valid walk grid: the same
+ * filters in the same order, with the mover's coordinates in registers. */
+static int GBA_HOT __attribute__((noinline))
+frontier_steer_pick(const Unit *q, int speed, int from_cell, unsigned blocked)
+{
+    int qx = q->x, qy = q->y, tx = q->path_x, ty = q->path_y;
+    int best = -1, best_cost = 0x7fffffff;
+    unsigned dxs = FRONTIER_STEER_DX1, dys = FRONTIER_STEER_DY1, open = ~blocked & 0xffu;
+    for (int i = 0; open; ++i, dxs >>= 2, dys >>= 2, open >>= 1) {
+        if (!(open & 1u)) continue;
+        int x = qx + ((int)(dxs & 3u) - 1) * speed, y = qy + ((int)(dys & 3u) - 1) * speed;
+        if ((unsigned)(x | y) >= WORLD_W) continue;
+        int distance_x = x - tx, distance_y = y - ty;
+        int cost = distance_x * distance_x + distance_y * distance_y;
+        if (cost >= best_cost) continue;
+        int cell = (x >> 4) + (y >> 4) * MAP_COLS;
+        if (cell != from_cell && !SC64_GRID_GET(path_walkable, cell)) continue;
+        best = i;
+        best_cost = cost;
+    }
+    return best;
+}
+
+/* The general query for a mover the neighbor buckets cannot describe. */
+static int __attribute__((noinline))
 frontier_steer_best(const Unit *q, int speed, int from_cell, const s8 dx[8], const s8 dy[8])
 {
     int blocked = frontier_steer_mask(q, speed);

@@ -21,6 +21,10 @@ static void compare_steps(const Unit *q, int speed)
     for (int dir = 0; dir < 8; ++dir) {
         int x = q->x + dx[dir] * speed, y = q->y + dy[dir] * speed;
         int clear = unit_step_clear(q, x, y);
+        if (frontier_step_clear(q, x, y, mask) != clear) {
+            fprintf(stderr, "intended step mismatch at %d,%d move origin %d,%d\n", x, y, q->x, q->y);
+            exit(1);
+        }
         if (mask >= 0 && (unsigned)x < WORLD_W && (unsigned)y < WORLD_H &&
             clear == !!(mask & (1 << dir))) {
             fprintf(stderr, "collision mismatch at %d,%d move origin %d,%d\n", x, y, q->x, q->y);
@@ -31,6 +35,16 @@ static void compare_steps(const Unit *q, int speed)
             best = dir;
             best_cost = cost;
         }
+    }
+    if (frontier_step_clear(q, q->x, q->y, mask) != unit_step_clear(q, q->x, q->y)) {
+        fprintf(stderr, "motionless step mismatch at %d,%d\n", q->x, q->y);
+        exit(1);
+    }
+    if (mask >= 0 && path_grid_valid &&
+        frontier_steer_pick(q, speed, from, (unsigned)mask) != best) {
+        fprintf(stderr, "single-scan steer mismatch at %d,%d, speed %d, mask %d\n",
+                q->x, q->y, speed, mask);
+        exit(1);
     }
     if (frontier_steer_best(q, speed, from, dx, dy) != best) {
         fprintf(stderr, "steer mismatch at %d,%d, speed %d, mask %d\n", q->x, q->y, speed, mask);
@@ -91,6 +105,6 @@ int main(void)
         compare_steps(&u[0], 2);
         compare_steps(&u[0], 3);
     }
-    puts("Frontier steering masks match legacy headings across live and fallback snapshots");
+    puts("Frontier steering masks, intended steps and single-scan detours match legacy headings across live and fallback snapshots");
     return 0;
 }

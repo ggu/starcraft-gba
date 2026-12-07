@@ -4201,7 +4201,13 @@ move_toward(Unit * q, int tx, int ty)
 #endif
 	return;
     }
+#ifdef SC_FRONTIER_STEERING
+    /* One neighbor scan answers both the intended step and the detour. */
+    int steer_blocked = frontier_steer_mask(q, speed);
+    if (!frontier_step_clear(q, nx, ny, steer_blocked)
+#else
     if (!unit_step_clear(q, nx, ny)
+#endif
 #ifdef SC64_RACES
         && !sc64_move_blocked(q, nx, ny)
 #endif
@@ -4237,7 +4243,9 @@ move_toward(Unit * q, int tx, int ty)
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
 #elif defined(SC_FRONTIER_STEERING)
-	best = frontier_steer_best(q, speed, from_cell, dx, dy);
+	best = steer_blocked >= 0 && path_grid_valid
+	    ? frontier_steer_pick(q, speed, from_cell, (unsigned)steer_blocked)
+	    : frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,
