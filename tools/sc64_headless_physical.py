@@ -91,13 +91,14 @@ class PhysicalReplay(HeadlessReplay):
     @classmethod
     def start(cls, runner: Path, rom: Path, out: Path, symbols: dict,
               sizes: dict, *, save_input: Path | None = None,
-              save_output: Path | None = None):
-        return start(runner, rom, out, symbols, sizes,
-                     save_input=save_input, save_output=save_output)
+              save_output: Path | None = None, frame_output: Path | None = None):
+        return start(runner, rom, out, symbols, sizes, save_input=save_input,
+                     save_output=save_output, frame_output=frame_output)
 
 
 def start(runner: Path, rom: Path, out: Path, symbols: dict, sizes: dict, *,
-          save_input: Path | None = None, save_output: Path | None = None):
+          save_input: Path | None = None, save_output: Path | None = None,
+          frame_output: Path | None = None):
     keys_pc = symbols.get("gba_keys", 0) & ~1
     counter = symbols.get("demo_frame", 0)
     if (not 0x08000000 <= keys_pc < 0x0a000000 or sizes.get("demo_frame") != 4 or
@@ -113,6 +114,11 @@ def start(runner: Path, rom: Path, out: Path, symbols: dict, sizes: dict, *,
         if save_output.exists() or not save_output.parent.is_dir():
             raise ValueError("SRAM output must be a new file in an existing directory")
         save_args += ["--save-output", str(save_output.resolve())]
+    if frame_output is not None:
+        # Needs a runner built from the current tools/sc64_headless_replay.c.
+        if frame_output.exists() or not frame_output.parent.is_dir():
+            raise ValueError("frame output must be a new file in an existing directory")
+        save_args += ["--frame-output", str(frame_output.resolve())]
     home = (out / "home").resolve()
     home.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()

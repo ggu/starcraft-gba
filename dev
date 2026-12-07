@@ -1284,6 +1284,13 @@ def main() -> int:
         "parity", help="N64 parity: ROM-table differ and captured scenarios (tools/sc64_parity.py)",
         description="Thin wrapper over tools/sc64_parity.py; options are passed through (--accept, --explain ID, --keep DIR).")
     parity.add_argument("rest", nargs=argparse.REMAINDER, help="options for tools/sc64_parity.py")
+    smoke = commands.add_parser(
+        "smoke", help="headless emulator smoke test (tools/frontier_smoke.py); SKIP without a runner",
+        description="Build Frontier, start a match from the title with buttons and assert the win from "
+                    "guest state. Options after the target go to tools/frontier_smoke.py (--expect loss, "
+                    "--case NAME, --cartridge NAME, --runner PATH, --output DIR, --timeout S).")
+    smoke.add_argument("target", choices=("frontier",))
+    smoke.add_argument("rest", nargs=argparse.REMAINDER, help="options for tools/frontier_smoke.py")
     release = commands.add_parser(
         "release", help="check, package, copy and verify release ROMs (tools/sc64_release.py)",
         description="Thin wrapper over tools/sc64_release.py; options after the action are passed through.")
@@ -1294,6 +1301,9 @@ def main() -> int:
         if args.command == "release":
             return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_release.py"),
                                    args.action, *args.rest], cwd=ROOT, check=False).returncode
+        if args.command == "smoke":
+            return subprocess.run([sys.executable, str(ROOT / "tools" / "frontier_smoke.py"), *args.rest],
+                                  cwd=ROOT, check=False).returncode
         if args.command == "parity":
             return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_parity.py"), *args.rest],
                                   cwd=ROOT, check=False).returncode
