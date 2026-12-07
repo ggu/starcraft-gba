@@ -41,9 +41,11 @@ static int construction_resume_selected(int worker)
     u[worker].path_timer = u[worker].path_retry = 0;
 #ifdef SC64_WORKER_CARGO_KIND
     sc64_worker_gather_pending_set(&u[worker], 0);
-#else
+#elif !defined(SC_ORIGINAL_SKIRMISH)
     u[worker].carry = 0;
 #endif
+    /* Frontier keeps carried cargo, as when placing a foundation; the
+     * worker delivers it on its next gathering trip. */
     toast(0);
     return 1;
 }
