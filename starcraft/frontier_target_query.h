@@ -189,18 +189,20 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
             u32 bit = candidates & (0u - candidates);
             candidates ^= bit;
             int slot = (int)(word * 32 + frontier_target_bit_index(bit));
+            /* Most sector candidates lie outside the horizontal range, so
+             * test it before reading the slot's other fields. */
             int dx, dy;
             if (slot < MAX_UNITS) {
-                if (!u[slot].alive) continue;
                 dx = u[slot].x - x;
+                if (FAST_ABS(dx) >= radius || !u[slot].alive) continue;
                 dy = u[slot].y - y;
             } else {
                 int i = slot - MAX_UNITS;
-                if (!b[i].alive) continue;
                 dx = b[i].x - x;
+                if (FAST_ABS(dx) >= radius || !b[i].alive) continue;
                 dy = b[i].y - y;
             }
-            if (FAST_ABS(dx) >= radius || FAST_ABS(dy) >= radius) continue;
+            if (FAST_ABS(dy) >= radius) continue;
             int d = dx * dx + dy * dy;
             if (d < best_distance && (owner != SIDE || sc64_auto_target_visible(slot, owner))) {
                 if (d == 0) return slot;
