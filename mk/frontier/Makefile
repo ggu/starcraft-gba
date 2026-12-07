@@ -135,3 +135,21 @@ build/test-frontier-packed-actors: tests/frontier_packed_actors.c $(STARCRAFT) $
 test-frontier-packed-actors: build/test-frontier-packed-actors
 	./$<
 test: test-frontier-packed-actors
+
+# Full-population skirmish save resumed in a fresh process; see the fixture.
+.PHONY: test-frontier-dense-save
+build/test-frontier-dense-save: tests/frontier_dense_save.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 $< $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-dense-save: build/test-frontier-dense-save
+	rm -rf build/frontier-dense-save && mkdir -p build/frontier-dense-save
+	./build/test-frontier-dense-save write build/frontier-dense-save
+	./build/test-frontier-dense-save resume build/frontier-dense-save
+test: test-frontier-dense-save
+
+# The same check on the Bulwark ARM ROM in the headless mGBA runner, with a
+# fresh process for the load. Prints SKIP without the runner. Not part of test.
+FRONTIER_HEADLESS_RUNNER ?= $(HOME)/.local/share/starcraft-playtest/sc64-headless-replay
+.PHONY: check-frontier-dense-save-arm
+check-frontier-dense-save-arm: frontier-bulwark
+	rm -rf build/frontier-dense-save-arm
+	$(PYTHON) tools/frontier_dense_save_replay.py --runner "$(FRONTIER_HEADLESS_RUNNER)" --output build/frontier-dense-save-arm
