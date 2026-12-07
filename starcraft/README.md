@@ -60,6 +60,14 @@ match. Pause and save to retain the mode, lineup, and live match on that
 cartridge. Victory requires eliminating the other players' remaining
 units and buildings.
 
+A foundation is paid once, when it is placed, and has one builder at a
+time; a second worker cannot join it. If the builder leaves or dies, the
+foundation keeps its progress. Select another worker and press A on it to
+resume at no extra cost; the worker keeps any cargo it carries. Computer
+players do not yet resume a foundation whose builder died. A destroyed
+foundation is not refunded. Only a Refinery foundation can be cancelled, for 75% of
+its cost. [Construction rules](../docs/audits/2026-12-07-frontier-multi-worker-construction.md)
+
 Run `./dev play frontier-foundry` to open Foundry in mGBA, or substitute
 `frontier-rovers` or `frontier-bulwark`. Run `make test-frontier-factions`
 for the faction tests. The earlier single-roster build is also available

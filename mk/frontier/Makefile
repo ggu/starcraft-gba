@@ -135,3 +135,14 @@ build/test-frontier-packed-actors: tests/frontier_packed_actors.c $(STARCRAFT) $
 test-frontier-packed-actors: build/test-frontier-packed-actors
 	./$<
 test: test-frontier-packed-actors
+
+# Construction with several workers, saved mid-case and resumed in a fresh
+# process per case; see the fixture.
+.PHONY: test-frontier-multi-builder
+build/test-frontier-multi-builder: tests/frontier_multi_builder.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=0 $< $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-multi-builder: build/test-frontier-multi-builder
+	rm -rf build/frontier-multi-builder && mkdir -p build/frontier-multi-builder
+	./build/test-frontier-multi-builder write build/frontier-multi-builder
+	for n in 0 1 2 3 4 5; do ./build/test-frontier-multi-builder resume build/frontier-multi-builder $$n || exit 1; done
+test: test-frontier-multi-builder
