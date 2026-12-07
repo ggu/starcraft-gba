@@ -1,0 +1,11 @@
+[
+ {"name": "crowded-routes", "load": "crowded pathfinding: 87-88 units of four allied armies moving on Transit Yard",
+  "tape": "tests/frontier_battle_inputs/transit-yard-foundry-dense-team-window.json",
+  "from_update": 42098, "end": 42712},
+ {"name": "combat-effects", "load": "overlapping combat and effects: 88-96 units in a Stone Gardens free-for-all",
+  "tape": "tests/frontier_battle_inputs/stone-gardens-bulwark-three-foundry-ffa.json",
+  "from_update": 24627, "end": 25230},
+ {"name": "worker-economy", "load": "many active workers: about 29 of 37 live units mining or building on Stone Gardens",
+  "tape": "tests/frontier_battle_inputs/stone-gardens-bulwark-three-foundry-ffa.json",
+  "from_update": 2501, "end": 3101}
+]

@@ -5,12 +5,18 @@
  * and the 64-bit emulated cycle clock. --physical disables guest writes and
  * exposes bounded button input and breakpoint-stepped update batches. Optional SRAM files are imported only
  * before boot and exported only to an explicitly configured new output file.
- * It never modifies the ROM file or accepts SRAM bus-write commands. */
+ * It never modifies the ROM file or accepts SRAM bus-write commands.
+ * With -DSC64_HEADLESS_PROFILE (a local benchmark build, never the shared
+ * runner) P1/P0 start and stop exact per-PC cycle accounting, PS resets the
+ * lowest observed stack pointers and PD dumps both, ending with END. */
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
 #include <mgba/debugger/debugger.h>
 #include <mgba-util/vfs.h>
+#ifdef SC64_HEADLESS_PROFILE
+#include <mgba/internal/arm/arm.h>
+#endif
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdarg.h>
@@ -49,6 +55,37 @@ static int number(const char **cursor, unsigned base, uint32_t *out) {
     *cursor = p; *out = n; return 1;
 }
 #include "sc64_headless_read_bounds.h"
+#ifdef SC64_HEADLESS_PROFILE
+/* Read-only: cycles of each stepped instruction go to the PC it started at. */
+static int profiling;
+static uint64_t *prof_rom, *prof_iwram, *prof_ewram, prof_other;
+static uint32_t sp_min_sys = 0xffffffffu, sp_min_irq = 0xffffffffu;
+static void prof_bucket(uint32_t pc, uint64_t cycles) {
+    if (pc >= 0x08000000u && pc < 0x08020000u) prof_rom[(pc - 0x08000000u) >> 1] += cycles;
+    else if (pc >= 0x03000000u && pc < 0x03008000u) prof_iwram[(pc - 0x03000000u) >> 1] += cycles;
+    else if (pc >= 0x02000000u && pc < 0x02040000u) prof_ewram[(pc - 0x02000000u) >> 1] += cycles;
+    else prof_other += cycles;
+}
+static void run_step(struct mDebugger *debugger, struct mCore *core) {
+    if (!profiling) { mDebuggerRun(debugger); return; }
+    struct ARMCore *cpu = core->cpu;
+    uint32_t pc = (uint32_t)cpu->gprs[ARM_PC] - (cpu->executionMode == MODE_THUMB ? 2u : 4u);
+    uint32_t sp = (uint32_t)cpu->gprs[ARM_SP];
+    if (cpu->privilegeMode == MODE_IRQ) { if (sp < sp_min_irq) sp_min_irq = sp; }
+    else if (sp < sp_min_sys) sp_min_sys = sp;
+    uint64_t before = mTimingGlobalTime(core->timing);
+    mDebuggerRun(debugger);
+    prof_bucket(pc, mTimingGlobalTime(core->timing) - before);
+}
+static void prof_dump(void) {
+    for (uint32_t i = 0; i < 0x10000u; ++i) if (prof_rom[i]) printf("%08x %" PRIu64 "\n", 0x08000000u + 2*i, prof_rom[i]);
+    for (uint32_t i = 0; i < 0x4000u; ++i) if (prof_iwram[i]) printf("%08x %" PRIu64 "\n", 0x03000000u + 2*i, prof_iwram[i]);
+    for (uint32_t i = 0; i < 0x20000u; ++i) if (prof_ewram[i]) printf("%08x %" PRIu64 "\n", 0x02000000u + 2*i, prof_ewram[i]);
+    printf("other %" PRIu64 "\nsp %08x %08x\nEND\n", prof_other, sp_min_sys, sp_min_irq);
+}
+#else
+#define run_step(debugger, core) mDebuggerRun(debugger)
+#endif
 static int export_sram(struct mCore *core, const char *path) {
     void *data = NULL;
     size_t size = core->savedataClone(core, &data);
@@ -150,7 +187,7 @@ int main(int argc, char **argv) {
                 while(completed<length && before!=UINT32_MAX) {
                     stopped=0;debugger.state=DEBUGGER_RUNNING;
                     while(!stopped && mTimingGlobalTime(core->timing)-start<UINT64_C(17179869184))
-                        mDebuggerRun(&debugger);
+                        run_step(&debugger, core);
                     if(stopped!=1||stop_address!=address)break;
                     uint32_t now=0;
                     for(unsigned j=0;j<4;j++)now|=(uint32_t)core->rawRead8(core,counter_address+j,-1)<<(8*j);
@@ -161,6 +198,16 @@ int main(int argc, char **argv) {
                 if(completed!=length)puts("ERR step");
                 else printf("STEPS %u %" PRIu32 " %" PRIu64 "\n",completed,before,mTimingGlobalTime(core->timing));
             }
+#ifdef SC64_HEADLESS_PROFILE
+        } else if (!strcmp(line, "P1")) {
+            if (!prof_rom) { prof_rom = calloc(0x10000u, 8); prof_iwram = calloc(0x4000u, 8); prof_ewram = calloc(0x20000u, 8); }
+            else { memset(prof_rom, 0, 0x10000u*8); memset(prof_iwram, 0, 0x4000u*8); memset(prof_ewram, 0, 0x20000u*8); }
+            prof_other = 0; profiling = prof_rom && prof_iwram && prof_ewram;
+            puts(profiling ? "OK" : "ERR profile");
+        } else if (!strcmp(line, "P0")) { profiling = 0; puts("OK");
+        } else if (!strcmp(line, "PS")) { sp_min_sys = sp_min_irq = 0xffffffffu; puts("OK");
+        } else if (!strcmp(line, "PD") && prof_rom) { prof_dump();
+#endif
         } else if (line[0] == 'Z' && number(&p,16,&address) && !*p && point_count < 8) {
             struct mBreakpoint bp = {.address=address, .segment=-1, .type=BREAKPOINT_HARDWARE};
             ssize_t id = debugger.platform->setBreakpoint(debugger.platform, &bp);
@@ -175,7 +222,7 @@ int main(int argc, char **argv) {
             uint64_t start = mTimingGlobalTime(core->timing);
             stopped = 0; debugger.state = DEBUGGER_RUNNING;
             while (!stopped && mTimingGlobalTime(core->timing) - start < UINT64_C(17179869184))
-                mDebuggerRun(&debugger);
+                run_step(&debugger, core);
             if (stopped == 1) printf("STOP %08x\n", stop_address);
             else puts("ERR execution");
         } else if (!strcmp(line, "t")) printf("%" PRIu64 "\n", mTimingGlobalTime(core->timing));
