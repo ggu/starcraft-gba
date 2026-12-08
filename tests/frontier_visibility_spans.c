@@ -21,7 +21,9 @@ static void add_reference(u8 *reference, int x, int y, int radius, int extent)
 static void check_span(int x, int y, int radius, int extent)
 {
     u8 reference[MAP_COLS * MAP_ROWS] = {0};
+    u32 next[MAP_ROWS * 2];
     add_reference(reference, x, y, radius, extent);
+    frontier_begin_visible(next);
     mark_visible_circle(x, y, radius, extent);
     frontier_finish_visible();
     assert(!memcmp(reference, visible, sizeof reference));

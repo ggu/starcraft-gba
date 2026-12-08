@@ -1874,6 +1874,7 @@ _Alignas(u32) static u8 visible[SC64_GRID_STORAGE_BYTES];
 #include "frontier_exploration.h"
 #else
 static u8 visible[SC64_GRID_STORAGE_BYTES];
+#define SIGHT_BEGIN SC64_GRID_CLEAR(visible)
 #endif
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
 _Alignas(4)
@@ -9939,9 +9940,7 @@ update_exploration(void)
 #ifdef SC64_IMPORTED_MISSION
     sc64_update_exploration();
 #else
-#ifndef SC_ORIGINAL_SKIRMISH
-    SC64_GRID_CLEAR(visible);
-#endif
+    SIGHT_BEGIN;
     for (int i = 0; i < MAX_UNITS; i++) {
         Unit *q = &u[i];
         if (!q->alive || SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_HIDDEN(q) || q->owner != SIDE)
