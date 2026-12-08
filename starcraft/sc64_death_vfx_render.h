@@ -138,6 +138,26 @@ sc64_death_vfx_fireball(int x, int y, int radius, int t, const u8 pal[4],
     }
 }
 
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES) && !defined(SC64_IMPORTED_MISSION)
+/* Rubble and building bursts place their pieces with a 32-bit hash modulo
+ * a small extent, every frame for as long as they last. Remember recent
+ * results: an entry holds its full numerator and divisor, so a hit returns
+ * exactly the remainder the division would. */
+typedef struct { uint32_t n; uint16_t m, r; } Sc64DeathVfxMod;
+static Sc64DeathVfxMod sc64_death_vfx_mods[256];
+static unsigned
+sc64_death_vfx_umod(uint32_t n, unsigned m)
+{
+    Sc64DeathVfxMod *slot = &sc64_death_vfx_mods[(n ^ (n >> 8) ^ m) & 255u];
+    if (slot->m == m && slot->n == n) return slot->r;
+    unsigned r = n % m;
+    if (m <= 0xffffu) *slot = (Sc64DeathVfxMod){ n, (uint16_t)m, (uint16_t)r };
+    return r;
+}
+#else
+#define sc64_death_vfx_umod(n, m) ((uint32_t)(n) % (unsigned)(m))
+#endif
+
 static const u8 sc64_death_vfx_fire[4] = { C_RED, C_ORANGE, C_GOLD, C_WHITE };
 static const u8 sc64_death_vfx_psi[4] = { C_BLUE_DARK, C_BLUE, C_CYAN, C_WHITE };
 static const u8 sc64_death_vfx_gore[4] = { C_RED_DARK, C_BLOOD, C_PURPLE, C_GREEN };
@@ -195,8 +215,8 @@ sc64_death_vfx_rubble(int style, int x, int y, int extent, int stage,
                           style == SC64_DEATH_VFX_BUILDING_ZERG ? C_BLOOD : C_SHADOW);
     for (int i = 0; i < pieces; ++i) {
         uint32_t h = sc64_death_vfx_hash(seed + (uint32_t)i * 0x9e3779b9u);
-        int px = x + (int)(h % (unsigned)(2 * rx + 1)) - rx;
-        int py = y + (int)((h >> 12) % (unsigned)(2 * ry + 1)) - ry;
+        int px = x + (int)sc64_death_vfx_umod(h, (unsigned)(2 * rx + 1)) - rx;
+        int py = y + (int)sc64_death_vfx_umod(h >> 12, (unsigned)(2 * ry + 1)) - ry;
         int w = (int)((h >> 24) & 3) + 1;
         sc64_death_vfx_band(px, px + w, py, 2, pal[(h >> 20) & 3]);
     }
@@ -303,8 +323,8 @@ sc64_death_vfx_draw_burst(const Sc64DeathVfx *e, int x, int y, uint32_t age_su)
             int lt = (t - starts[i]) * 2;
             if (lt < 0 || lt > 255) continue;
             uint32_t h = sc64_death_vfx_hash(seed + (uint32_t)i * 0x45d9f3bu);
-            int ox = i == 3 ? 0 : (int)(h % (unsigned)(extent + 1)) - extent / 2;
-            int oy = i == 3 ? 0 : (int)((h >> 10) % (unsigned)(extent / 2 + 1)) - extent / 4;
+            int ox = i == 3 ? 0 : (int)sc64_death_vfx_umod(h, (unsigned)(extent + 1)) - extent / 2;
+            int oy = i == 3 ? 0 : (int)sc64_death_vfx_umod(h >> 10, (unsigned)(extent / 2 + 1)) - extent / 4;
             sc64_death_vfx_fireball(x + ox, y + oy, i == 3 ? extent : extent / 2 + 4,
                                     lt, pal, i == 3 ? 2 : 0);
         }
