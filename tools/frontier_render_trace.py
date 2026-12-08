@@ -10,7 +10,8 @@ source tree (for example a base commit checked out in a scratch worktree),
 first update whose frame differs. Tapes are the in-tree win cases, the
 dense-benchmark tapes, or ``transitions``: a win-case prefix followed by
 scripted pauses, saves, loads, restarts, menu and list use, selection
-changes, box selection and cursor scrolling to every map edge.
+changes, box selection and cursor scrolling to every map edge; or
+``transitions-maps``: a won match, the title, the next map and play on it.
 """
 import argparse
 import json
@@ -38,13 +39,14 @@ def flags(tree):
     raise RuntimeError("ORIGINAL_SKIRMISH_FLAGS not found")
 
 
-def build(tree, cartridge, output):
+def build(tree, cartridge, output, defines=()):
     tree = Path(tree).resolve()
     subprocess.run(["make", "-s", "build/frontier_sight_masks.h"], cwd=tree, check=True)
     driver = ROOT / "tests" / "frontier_render_trace.c"
     command = [os.environ.get("CLANG", "clang"), "-std=c11", "-O2", "-w", "-DGBA_HOST", f"-I{tree}/common",
                f"-I{tree}/starcraft", *[f.replace("-Ibuild", f"-I{tree}/build") for f in flags(tree)],
-               f"-DSC_FRONTIER_FACTION={FACTION[cartridge]}", f"-DFRONTIER_TRACE_GAME=\"{tree}/starcraft/game.c\"",
+               f"-DSC_FRONTIER_FACTION={FACTION[cartridge]}", *[f"-D{d}" for d in defines],
+               f"-DFRONTIER_TRACE_GAME=\"{tree}/starcraft/game.c\"",
                str(driver), *[str(tree / s) for s in SOURCES], "-o", str(output)]
     subprocess.run(command, check=True)
 
@@ -127,6 +129,23 @@ def transitions(cartridge, prefix_case="stone-gardens-two-cpus", at=6000):
     return edges + script, t + 120
 
 
+def transitions_maps(cartridge, win_case="stone-gardens-bulwark"):
+    """A won match, then the title, the next map and play on it."""
+    edges, last = tape_edges(win_case, cartridge)
+    t = last + 30
+    script = []
+    for keys, gap in (("B", 30), ("RIGHT", 10), ("A", 20)):
+        script += [(t, KEY[keys]), (t + 1, 0)]
+        t += 1 + gap
+    for keys, n in (("RIGHT+R", 160), ("DOWN+R", 160), ("LEFT", 30), ("UP+R", 90)):
+        mask = 0
+        for k in keys.split("+"):
+            mask |= KEY[k]
+        script += [(t, mask), (t + n, 0)]
+        t += n + 6
+    return edges + script, t + 60
+
+
 def edges_text(edges, end):
     return f"{end}\n" + "".join(f"{t} {m}\n" for t, m in sorted(edges, key=lambda e: e[0]))
 
@@ -145,20 +164,24 @@ def main():
     b.add_argument("tree")
     b.add_argument("output")
     b.add_argument("--cartridge", choices=FACTION, default="foundry")
+    b.add_argument("-D", dest="defines", action="append", default=[],
+                   help="extra macro, e.g. SC_FRONTIER_FIELD_CACHE_VERIFY")
     c = sub.add_parser("compare", help="compare the frames of two drivers on tapes")
     c.add_argument("base")
     c.add_argument("candidate")
-    c.add_argument("tapes", nargs="+", help="win or battle case names, or 'transitions'")
+    c.add_argument("tapes", nargs="+", help="win or battle case names, 'transitions' or 'transitions-maps'")
     c.add_argument("--cartridge", choices=FACTION, default="foundry")
     c.add_argument("--end", type=int, help="stop each tape at this update")
     args = parser.parse_args()
     if args.command == "build":
-        build(args.tree, args.cartridge, Path(args.output).resolve())
+        build(args.tree, args.cartridge, Path(args.output).resolve(), args.defines)
         return 0
     failed = 0
     for name in args.tapes:
         if name == "transitions":
             edges, end = transitions(args.cartridge)
+        elif name == "transitions-maps":
+            edges, end = transitions_maps(args.cartridge)
         else:
             edges, end = tape_edges(name, args.cartridge, args.end)
         notes = []
@@ -183,6 +206,14 @@ def main():
                                                 n(y, 12) == n(x, 12) and n(y, 14) == n(x, 14) for x, y in pairs),
                 "statics changed by scrolling": sum(n(y, 15) != n(x, 15) and x[10:12] != y[10:12] for x, y in pairs),
                 "page flips": sum(x[16] != y[16] for x, y in zip(rows, rows[1:]))})
+        if rows and len(rows[0]) > 19:
+            # What the persistent field background marks and restores.
+            seen.update({
+                "toast frames": sum(r[17] == "1" for r in rows),
+                "deaths over buildings": sum(r[18] == "1" for r in rows),
+                "effects at the field edge": sum(r[19] == "1" for r in rows),
+                "returns to play": sum(x[1] != "1" and y[1] == "1" for x, y in zip(rows, rows[1:])),
+                "map changes": sum(x[20] != y[20] for x, y in zip(rows, rows[1:]))})
         coverage = ", ".join(f"{k} {v}" for k, v in seen.items())
         diff = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
         if diff is None and len(a) != len(b):
