@@ -30,11 +30,17 @@ static struct FrontierTargetRect {
     u32 words[FRONTIER_TARGET_WORDS];
 } frontier_target_rects[FRONTIER_TARGET_RECTS];
 static u32 frontier_target_generation;
+/* A larger second cache behind the first. A first-cache miss that hits
+ * here copies the words instead of recomputing them; the first cache is
+ * filled exactly as before. Both hold words for one generation only. */
+enum { FRONTIER_TARGET_SPARE_RECTS = 128 };
+static struct FrontierTargetRect frontier_target_spare_rects[FRONTIER_TARGET_SPARE_RECTS];
 
 static inline void frontier_target_invalidate_rects(void)
 {
     if (++frontier_target_generation == 0) {
         memset(frontier_target_rects, 0, sizeof(frontier_target_rects));
+        memset(frontier_target_spare_rects, 0, sizeof(frontier_target_spare_rects));
         frontier_target_generation = 1;
     }
 }

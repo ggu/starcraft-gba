@@ -56,7 +56,8 @@ frontier_target_membership_same(void)
     return 1;
 }
 
-static void GBA_HOT __attribute__((noinline))
+/* Rare: rebuilds follow membership changes, not movement. */
+static void __attribute__((noinline))
 frontier_target_grid_rebuild(void)
 {
     frontier_target_grid_active = 0;
@@ -158,9 +159,18 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
     /* Each of the four sector indices occupies five bits. */
     u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
               (u32)max_y << 15 | (u32)owner << 20;
+    u32 generation = frontier_target_generation;
     struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
-    if (rect->generation == frontier_target_generation && rect->key == key)
+    if (rect->generation == generation && rect->key == key)
         return rect->words;
+    rect->generation = generation;
+    rect->key = key;
+    struct FrontierTargetRect *spare = &frontier_target_spare_rects[(key * 0x85ebca6bu) >> 25];
+    _Static_assert(FRONTIER_TARGET_SPARE_RECTS == 1 << 7, "seven hash bits index the spare cache");
+    if (spare->generation == generation && spare->key == key) {
+        for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) rect->words[word] = spare->words[word];
+        return rect->words;
+    }
     for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
         u32 hostile = frontier_target_hostile[owner][word];
         u32 cols = 0, rows = 0;
@@ -169,10 +179,10 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
             if (cols & hostile)
                 for (int row = min_y; row <= max_y; ++row) rows |= frontier_target_rows[row][word];
         }
-        rect->words[word] = cols & rows & hostile;
+        rect->words[word] = spare->words[word] = cols & rows & hostile;
     }
-    rect->generation = frontier_target_generation;
-    rect->key = key;
+    spare->generation = generation;
+    spare->key = key;
     return rect->words;
 }
 
@@ -185,18 +195,21 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
     int max_y = limit(y + radius - 1, 0, WORLD_H - 1) >> 5;
     int best = -1, best_distance = radius * radius;
     const u32 *rectangle = frontier_target_rect(owner, min_x, max_x, min_y, max_y);
+    /* |cx - x| < radius exactly when cx - (x - radius + 1), as an unsigned
+     * value, is below 2 radius - 1 (radius is positive). */
+    u32 left = (u32)(x - radius + 1), span = (u32)(2 * radius - 1);
     /* Visit bits in slot order to retain the original distance tie rule. */
-    for (unsigned word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
-        u32 candidates = rectangle[word];
+    for (unsigned base = 0; base < 32 * FRONTIER_TARGET_WORDS; base += 32) {
+        u32 candidates = *rectangle++;
         while (candidates) {
             u32 bit = candidates & (0u - candidates);
             candidates ^= bit;
-            int slot = (int)(word * 32 + frontier_target_bit_index(bit));
+            unsigned slot = base + frontier_target_bit_index(bit);
             /* Most sector candidates lie outside the horizontal range. The
              * mirror answers both range tests without the slot's record. */
             u32 xy = frontier_actor_xy[slot];
+            if ((xy & 0xffffu) - left >= span) continue;
             int dx = (int)(xy & 0xffffu) - x;
-            if (FAST_ABS(dx) >= radius) continue;
             int dy = (int)(xy >> 16) - y;
             if (FAST_ABS(dy) >= radius) continue;
             if (slot < MAX_UNITS) {
@@ -207,10 +220,10 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
                 FRONTIER_ACTOR_XY_CHECK(slot, b[slot - MAX_UNITS].x, b[slot - MAX_UNITS].y);
             }
             int d = dx * dx + dy * dy;
-            if (d < best_distance && (owner != SIDE || sc64_auto_target_visible(slot, owner))) {
-                if (d == 0) return slot;
+            if (d < best_distance && (owner != SIDE || sc64_auto_target_visible((int)slot, owner))) {
+                if (d == 0) return (int)slot;
                 best_distance = d;
-                best = slot;
+                best = (int)slot;
             }
         }
     }
