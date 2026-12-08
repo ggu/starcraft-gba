@@ -57,6 +57,11 @@ static void compare_steps(const Unit *q, int speed)
 int main(void)
 {
     gba_init();
+    /* The mask scan relies on the mover's own centre entry blocking nothing. */
+    if (frontier_steer_masks[0][7][7] || frontier_steer_masks[1][7][7]) {
+        fputs("steering mask centre blocks a heading\n", stderr);
+        return 1;
+    }
     path_grid_valid = 1;
     memset(path_walkable, 1, sizeof(path_walkable));
     u[0].alive = u[1].alive = 1;

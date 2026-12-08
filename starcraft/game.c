@@ -4221,9 +4221,12 @@ move_toward(Unit * q, int tx, int ty)
 	return;
     }
 #ifdef SC_FRONTIER_STEERING
-    /* One neighbor scan answers both the intended step and the detour. */
-    int steer_blocked = frontier_steer_mask(q, speed);
-    if (!frontier_step_clear(q, nx, ny, steer_blocked)
+    /* One neighbor scan answers both the intended step and the detour.
+     * Nothing below writes the mover's record before its new position,
+     * so its coordinates and waypoint stay in registers. */
+    int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
+    int steer_blocked = frontier_steer_mask_at(qx, qy, speed);
+    if (!frontier_step_clear_at(q, qx, qy, nx, ny, steer_blocked)
 #else
     if (!unit_step_clear(q, nx, ny)
 #endif
@@ -4237,7 +4240,11 @@ move_toward(Unit * q, int tx, int ty)
 #if !defined(SC_FRONTIER_STEERING) && (!defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST))
 	int i, best_cost = 0x7fffffff;
 #endif
+#ifdef SC_FRONTIER_STEERING
+	int from_cell = qx / 16 + (qy / 16) * MAP_COLS;
+#else
 	int from_cell = q->x / 16 + (q->y / 16) * MAP_COLS;
+#endif
 	/* Local steering avoids repeatedly retrying the same occupied waypoint.
 	 * Static terrain still uses BFS; candidates may leave an occupied tile
 	 * but may never enter a different blocked cell. */
@@ -4263,7 +4270,8 @@ move_toward(Unit * q, int tx, int ty)
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
 #elif defined(SC_FRONTIER_STEERING)
 	best = steer_blocked >= 0 && path_grid_valid
-	    ? frontier_steer_pick(q, speed, from_cell, (unsigned)steer_blocked)
+	    ? frontier_steer_pick_at(qx, qy, waypoint_x, waypoint_y, speed, from_cell,
+	                             (unsigned)steer_blocked)
 	    : frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
@@ -4297,8 +4305,25 @@ move_toward(Unit * q, int tx, int ty)
 #endif
             return;
 	}
+#ifdef SC_FRONTIER_STEERING
+	nx = qx + dx[best] * speed; ny = qy + dy[best] * speed;
+#else
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
+#endif
     }
+#ifdef SC_FRONTIER_STEERING
+    if (((qx ^ nx) | (qy ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
+    q->x = nx;
+    q->y = ny;
+    sc64_unit_bucket_move(q);
+    /* The bucket move writes only the collision index and the mirror. */
+    if (FAST_ABS(nx - waypoint_x) <= speed && FAST_ABS(ny - waypoint_y) <= speed)
+	q->path_timer = 0;
+#ifdef SC64_DIAGNOSTIC_ORDERS
+    SC64_ORDER_DIAG_ACCUM(sc64_order_move_cycles, sc64_move_start);
+#endif
+    return;
+#endif
 #ifdef SC_FRONTIER_TARGET_GRID
     if (((q->x ^ nx) | (q->y ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
 #endif
