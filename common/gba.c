@@ -593,6 +593,13 @@ int gfx_copy_band_from_front(int y,int height) {
 #endif
  return 1;
 }
+#ifdef GBA_HOST
+volatile u16 *gfx_host_redirect(volatile u16 *target) {
+ volatile u16 *old=pixels;
+ if(target)pixels=target;
+ return old;
+}
+#endif
 #ifdef SC_ORIGINAL_SKIRMISH
 /* Copy a backbuffer rectangle with even x and width to or from linear
  * halfword storage, one 16-bit DMA per row (VRAM takes no byte stores).

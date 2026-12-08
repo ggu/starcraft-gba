@@ -48,6 +48,10 @@ int gfx_blit_band(int y,int height,const u8 *aligned_pixels);
  * The displayed page is never written while it is shown, so its bands can
  * stand in for an EWRAM copy of pixels that both pages must share. */
 int gfx_copy_band_from_front(int y,int height);
+#ifdef GBA_HOST
+/* Host checks only: draw into another 240x160 page; returns the old one. */
+volatile u16 *gfx_host_redirect(volatile u16 *target);
+#endif
 #ifdef SC_ORIGINAL_SKIRMISH
 /* Even-x, even-width rectangles to and from linear halfword storage. */
 int gfx_read_rect16(int x,int y,int width,int height,u16 *dst);
