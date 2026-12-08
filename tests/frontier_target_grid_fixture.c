@@ -75,6 +75,7 @@ static void check_ties_and_edges(void)
     prepare_lists();
     assert(!frontier_target_grid_active && nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
     u[0].owner = 5;
+    sc64_unit_buckets_begin();
     frontier_target_grid_begin();
     assert(!target_lists_valid && !frontier_target_grid_active);
     assert(nearest_enemy(64,64,SIDE,2) == MAX_UNITS);

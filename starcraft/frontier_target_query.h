@@ -40,16 +40,8 @@ frontier_target_membership_same(void)
     if (frontier_target_side_rule() != frontier_target_side_rules) return 0;
     for (int i = 0; i < 3; ++i)
         if (frontier_target_ai_rule(i) != frontier_target_ai_rules[i]) return 0;
-    for (int i = 0; i < MAX_UNITS; ++i) {
-        const Unit *q = &u[i];
-        unsigned key = 0;
-        if (q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)) {
-            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
-            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
-            key = frontier_target_key((int)owner, x, y);
-        }
-        if (key != frontier_target_keys[i]) return 0;
-    }
+    /* The collision bucket refresh just compared every unit's key. */
+    if (!frontier_unit_keys_same) return 0;
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
         const Building *q = &b[i];
         unsigned key = 0;
@@ -121,7 +113,10 @@ frontier_target_grid_rebuild(void)
 static void __attribute__((noinline))
 frontier_target_grid_begin(void)
 {
-    if (frontier_target_grid_active && frontier_target_membership_same()) {
+    int same = frontier_target_grid_active && frontier_target_membership_same();
+    /* One comparison per bucket refresh: a later call without one rebuilds. */
+    frontier_unit_keys_same = 0;
+    if (same) {
         target_lists_valid = 1;
         return;
     }

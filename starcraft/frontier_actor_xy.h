@@ -30,6 +30,20 @@ static u32 frontier_actor_xy[MAX_UNITS + MAX_BUILDINGS]
 
 #define FRONTIER_ACTOR_XY(x, y) ((u32)(x) | (u32)(y) << 16)
 
+/* Target-grid membership keys: owner and 32-pixel sector of each listed
+ * actor, zero for an unlisted one (see frontier_target_grid.h). */
+static u16 frontier_target_keys[MAX_UNITS + MAX_BUILDINGS];
+
+static inline u16
+frontier_target_key(int owner, unsigned x, unsigned y)
+{
+    return (u16)(0x8000u | ((unsigned)owner << 10) | (y & 0x3e0u) | (x >> 5));
+}
+
+/* Set by the collision bucket refresh when every unit's membership key is
+ * unchanged; the target grid refresh that follows consumes it. */
+static int frontier_unit_keys_same;
+
 #ifdef SC_FRONTIER_ACTOR_XY_VERIFY
 #define FRONTIER_ACTOR_XY_CHECK(slot, x, y) \
     ((frontier_actor_xy[(slot)] != FRONTIER_ACTOR_XY((x), (y))) ? __builtin_trap() : (void)0)

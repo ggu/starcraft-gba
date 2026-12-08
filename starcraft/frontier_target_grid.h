@@ -18,13 +18,8 @@ static u32 frontier_target_rows[FRONTIER_TARGET_BINS][FRONTIER_TARGET_WORDS];
 static u32 frontier_target_owners[5][FRONTIER_TARGET_WORDS];
 static u32 frontier_target_hostile[5][FRONTIER_TARGET_WORDS];
 static int frontier_target_grid_active;
-static u16 frontier_target_keys[MAX_UNITS + MAX_BUILDINGS];
-
-static inline u16
-frontier_target_key(int owner, unsigned x, unsigned y)
-{
-    return (u16)(0x8000u | ((unsigned)owner << 10) | (y & 0x3e0u) | (x >> 5));
-}
+/* frontier_target_keys and frontier_target_key() live in frontier_actor_xy.h:
+ * the collision bucket refresh compares the unit keys. */
 
 
 enum { FRONTIER_TARGET_RECTS = 32 };
