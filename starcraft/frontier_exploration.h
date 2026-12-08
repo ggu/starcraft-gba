@@ -58,11 +58,25 @@ frontier_visible_widths(int radius)
 
 _Static_assert(MAP_COLS == 64 && MAP_ROWS == 64,
                "The packed Frontier union uses two words per map row");
-static u32 frontier_visible_next[MAP_ROWS * 2], frontier_visible_previous[MAP_ROWS * 2];
+static u32 frontier_visible_previous[MAP_ROWS * 2];
 static int frontier_visible_valid;
+/* The union of one sight pass. update_exploration keeps it in a stack
+ * buffer, which is IWRAM, so each stamped row costs single-cycle accesses. */
+static u32 *frontier_visible_union;
 
-/* Publish only the groups whose four tile values changed. Each pass also
- * clears the accumulated union so the next pass starts with no visibility. */
+static void __attribute__((noinline))
+frontier_begin_visible(u32 *next)
+{
+    memset(next, 0, MAP_ROWS * 2 * sizeof *next);
+    frontier_visible_union = next;
+}
+
+/* update_exploration opens each pass with this. */
+#define SIGHT_BEGIN \
+    u32 frontier_visible_rows[MAP_ROWS * 2]; \
+    frontier_begin_visible(frontier_visible_rows)
+
+/* Publish only the groups whose four tile values changed. */
 static void __attribute__((noinline))
 frontier_finish_visible(void)
 {
@@ -78,9 +92,8 @@ frontier_finish_visible(void)
     }
     FrontierVisibilityWord *output = (FrontierVisibilityWord *)(void *)visible;
     for (unsigned i = 0; i < MAP_ROWS * 2; ++i) {
-        u32 word = frontier_visible_next[i];
+        u32 word = frontier_visible_union[i];
         u32 diff = word ^ frontier_visible_previous[i];
-        if (word) frontier_visible_next[i] = 0;
         if (!diff) continue;
         frontier_visible_previous[i] = word;
         FrontierVisibilityWord *dst = output + 8 * i;
@@ -94,13 +107,14 @@ frontier_finish_visible(void)
         }
     }
     frontier_visible_valid = 1;
+    frontier_visible_union = 0;
 }
 
 static inline void
 frontier_visible_stamp(int row, int left, int right)
 {
     if (left > right) return;
-    u32 *words = frontier_visible_next + 2 * row;
+    u32 *words = frontier_visible_union + 2 * row;
     if (left < 32) {
         unsigned end = right < 32 ? (unsigned)right : 31u;
         words[0] |= (UINT32_MAX << (unsigned)left) & (UINT32_MAX >> (31u - end));

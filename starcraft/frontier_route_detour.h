@@ -14,7 +14,6 @@ typedef struct {
 } FrontierDetourBounds;
 
 enum { FRONTIER_DETOUR_EXCESS = 16, FRONTIER_NEAR_DETOUR_EXCESS = 4 };
-static uint64_t frontier_detour_rows[3][64];
 
 static inline uint64_t frontier_detour_row(uint64_t incoming, unsigned row,
                                             const FrontierDetourBounds *bounds)
@@ -70,10 +69,13 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
 {
     int left = goal_col, right = goal_col, top = goal_row, bottom = goal_row;
     int distance = FAST_ABS(col - goal_col) + FAST_ABS(row - goal_row);
-    /* Short corridors can force a small detour even when a full search
-     * would inspect hundreds of surrounding tiles. Bound the added work
-     * for close goals and leave the smallest queries to the scalar search. */
-    if (distance < 8) return -1;
+    /* Within two steps the start can itself be a terminal of a blocked
+     * goal, which the forward search reports as already there. Leave those
+     * queries to the scalar search. Every longer query starts outside the
+     * terminal square. Short corridors can still force a small detour that
+     * a forward search would answer only after visiting dozens of tiles;
+     * the short tier below bounds the added work for close goals. */
+    if (distance < 3) return -1;
     int excess = distance < 20 ? FRONTIER_NEAR_DETOUR_EXCESS : FRONTIER_DETOUR_EXCESS;
     int first_distance = distance;
     if (!SC64_GRID_GET(path_walkable, goal_col + goal_row * 64)) {
@@ -105,6 +107,9 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
         .left = horizon & (center | (center - 1)),
         .right = horizon & ~(center - 1),
     };
+    /* Three length layers in flight. The rows live on the stack, which is
+     * IWRAM, so each sweep step reads and writes them in single cycles. */
+    uint64_t frontier_detour_rows[3][64];
     for (int y = bounds.top; y <= bounds.bottom; ++y)
         for (int layer = 0; layer < 3; ++layer)
             frontier_detour_rows[layer][y] = 0;

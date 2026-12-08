@@ -36,8 +36,8 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
         row = 0;
     }
     if (end > MAP_ROWS) end = MAP_ROWS;
-    u32 *out = frontier_visible_next + 2 * row;
-    u32 *const limit = frontier_visible_next + 2 * end;
+    u32 *out = frontier_visible_union + 2 * row;
+    u32 *const limit = frontier_visible_union + 2 * end;
     if (left < 0) {
         unsigned clip = (unsigned)-left;
         for (; out < limit; out += 2) out[0] |= (u32)*mask++ >> clip;
