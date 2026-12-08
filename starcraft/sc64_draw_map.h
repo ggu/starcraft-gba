@@ -18,6 +18,11 @@
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_PACKED_ACTORS) && !defined(SC64_IMPORTED_MISSION)
 #define FRONTIER_UNIT_PASS 1
 #include "frontier_unit_pass.h"
+#if !defined(SC64_RACES) && !defined(SC64_HAS_SPRITES) && !defined(SC64_WORLD_DEPTH) && \
+    !defined(SC64_SHIELD_FLASH_ENABLED) && !defined(SC64_BUILDING_FIRE_ART) && \
+    !defined(SC64_T4_RUNTIME) && !defined(SC64_ZP_CAMPAIGN_ACTORS)
+#define FRONTIER_STATIC_BUILDINGS 1
+#endif
 #endif
 
 static inline int
@@ -460,6 +465,15 @@ sc64_tile_background_done:
         }
     sc64_building_cycles = gba_clock() - profile_stage_start;
     profile_stage_start = gba_clock();
+#elif defined(FRONTIER_STATIC_BUILDINGS)
+        if (b[i].alive) {
+            /* The far arc and the overlay draw nothing for a building that
+             * is neither selected nor under construction. */
+            int selected = i == selected_building;
+            if (selected) draw_building_far_arc(&b[i]);
+            draw_building_art(&b[i]);
+            if (selected || b[i].under_construction) draw_building_overlay(&b[i]);
+        }
 #else
         if (b[i].alive) {
             draw_building_far_arc(&b[i]);
