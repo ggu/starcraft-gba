@@ -24,6 +24,9 @@
 #define FRONTIER_STATIC_BUILDINGS 1
 #endif
 #endif
+#if defined(FRONTIER_FIELD_MARKING) && !defined(FRONTIER_STATIC_BUILDINGS)
+#error "The Frontier field cache records the Frontier static building pass"
+#endif
 
 static inline int
 mineral_in_view(const Mineral *mineral, int x, int y)
@@ -82,6 +85,11 @@ draw_map_geyser(int i)
     if (geyser_in_view(x, y) && currently_visible(field_geysers[i].x, field_geysers[i].y))
         draw_map_geyser_art(x, y);
 }
+
+#ifdef FRONTIER_FIELD_MARKING
+static void draw_map_static_objects(void);
+#include "frontier_field_cache.h"
+#endif
 
 /* The tile renderer still lifts its static objects into a background
  * plane. Mode 4 race builds paint them with the other world actors. */
@@ -151,6 +159,9 @@ draw_map(void)
     int i, x, y, col, row, col0 = 0, row0 = 0, col1 = MAP_COLS, row1 = MAP_ROWS;
 #ifdef SC64_IMPORTED_MISSION
     u32 profile_stage_start;
+#endif
+#ifdef FRONTIER_FIELD_MARKING
+    (void)i; (void)col; (void)row;
 #endif
 #if (defined(SC64_T5_RUNTIME) || defined(SC64_RENDER_KEY_ONCE)) && \
     defined(SC64_IMPORTED_MISSION)
@@ -261,6 +272,12 @@ draw_map(void)
     sc64_terrain_prepare(camx, camy);
 #endif
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_HAS_TERRAIN_ART) && !defined(SC64_SOFT_FOG) && !defined(SC64_IMPORTED_MISSION)
+#ifdef FRONTIER_FIELD_MARKING
+    /* A full repaint paints as before; otherwise the page's background is
+     * restored and only the building pass below draws. */
+    int field_full = frontier_field_background(col0, row0, col1, row1) == FRONTIER_FIELD_FULL;
+    if (field_full)
+#endif
     frontier_draw_terrain(col0, row0, col1, row1);
 #else
 #ifdef SC64_TERRAIN_FAST_VALIDATE
@@ -430,6 +447,8 @@ draw_map(void)
         (void)planned;
 #endif
     }
+#elif defined(FRONTIER_FIELD_MARKING)
+    if (field_full) draw_map_static_objects();
 #elif !defined(SC64_WORLD_DEPTH)
     draw_map_static_objects();
 #endif
@@ -454,7 +473,9 @@ sc64_tile_background_done:
     sc64_background_cycles = gba_clock() - profile_stage_start;
     profile_stage_start = gba_clock();
 #endif
-#ifndef SC64_WORLD_DEPTH
+#ifdef FRONTIER_FIELD_MARKING
+    frontier_field_buildings(field_full);
+#elif !defined(SC64_WORLD_DEPTH)
     for (i = 0; i < MAX_BUILDINGS; i++)
 #ifdef SC64_IMPORTED_MISSION
         if (b[i].alive) {
@@ -611,6 +632,9 @@ sc64_tile_background_done:
 	    gfx_text(149, 17 + (i - first) * 9, label, i == menu_cursor ? C_WHITE : C_DIM);
 	}
     }
+#endif
+#ifdef FRONTIER_FIELD_MARKING
+    frontier_field_mark_ui(x, y);
 #endif
 #if !defined(SC_DEFAULT_UI) && !defined(SC64_FIELD_CONTROLS) /* field_ui previews the snapped site */
     if (mode == MODE_BUILD && box_state != 2) {
