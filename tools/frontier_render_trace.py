@@ -169,6 +169,20 @@ def main():
                 "box": sum(r[7] == "2" for r in rows), "building selected": sum(r[8] != "-1" for r in rows),
                 "selection changes": sum(x[9] != y[9] or x[8] != y[8] for x, y in zip(rows, rows[1:])),
                 "camera moves": sum(x[10:12] != y[10:12] for x, y in zip(rows, rows[1:]))}
+        if rows and len(rows[0]) > 16:
+            # Static-object transitions the renderer's caches depend on.
+            pairs = [(x, y) for x, y in zip(rows, rows[1:]) if x[1] == y[1] == "1"]
+            n = lambda r, k: int(r[k])
+            seen.update({
+                "construction starts": sum(n(y, 13) > n(x, 13) for x, y in pairs),
+                "constructions finished": sum(n(y, 13) < n(x, 13) and n(y, 12) == n(x, 12) for x, y in pairs),
+                "buildings destroyed": sum(n(y, 12) < n(x, 12) for x, y in pairs),
+                "minerals depleted": sum(n(y, 14) < n(x, 14) for x, y in pairs),
+                "statics revealed in place": sum(n(y, 15) > n(x, 15) and x[10:12] == y[10:12] for x, y in pairs),
+                "statics covered in place": sum(n(y, 15) < n(x, 15) and x[10:12] == y[10:12] and
+                                                n(y, 12) == n(x, 12) and n(y, 14) == n(x, 14) for x, y in pairs),
+                "statics changed by scrolling": sum(n(y, 15) != n(x, 15) and x[10:12] != y[10:12] for x, y in pairs),
+                "page flips": sum(x[16] != y[16] for x, y in zip(rows, rows[1:]))})
         coverage = ", ".join(f"{k} {v}" for k, v in seen.items())
         diff = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), None)
         if diff is None and len(a) != len(b):
