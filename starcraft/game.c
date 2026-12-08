@@ -4208,11 +4208,22 @@ move_toward(Unit * q, int tx, int ty)
     speed=sc64_unit_stock_step(q,q->path_x,q->path_y);
     nx=sc64_stock_motion_axis(q->x,q->path_x,(unsigned)speed);
     ny=sc64_stock_motion_axis(q->y,q->path_y,(unsigned)speed);
+#elif defined(SC_FRONTIER_STEERING)
+    /* Nothing below writes the mover's record before its new position (the
+     * walk grid build writes only the grid), so its coordinates and
+     * waypoint stay in registers. */
+    int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
+    nx = qx < waypoint_x ? qx + speed : qx > waypoint_x ? qx - speed : qx;
+    ny = qy < waypoint_y ? qy + speed : qy > waypoint_y ? qy - speed : qy;
 #else
     nx = q->x < q->path_x ? q->x + speed : q->x > q->path_x ? q->x - speed : q->x;
     ny = q->y < q->path_y ? q->y + speed : q->y > q->path_y ? q->y - speed : q->y;
 #endif
+#ifdef SC_FRONTIER_STEERING
+	if (!is_traversable(nx / 16, ny / 16, (qx / 16) + (qy / 16) * MAP_COLS)) {
+#else
 	if (!is_traversable(nx / 16, ny / 16, (q->x / 16) + (q->y / 16) * MAP_COLS)) {
+#endif
 	q->path_timer = 0;
 	q->path_retry = 3;
 #ifdef SC64_DIAGNOSTIC_ORDERS
@@ -4221,10 +4232,7 @@ move_toward(Unit * q, int tx, int ty)
 	return;
     }
 #ifdef SC_FRONTIER_STEERING
-    /* One neighbor scan answers both the intended step and the detour.
-     * Nothing below writes the mover's record before its new position,
-     * so its coordinates and waypoint stay in registers. */
-    int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
+    /* One neighbor scan answers both the intended step and the detour. */
     int steer_blocked = frontier_steer_mask_at(qx, qy, speed);
     if (!frontier_step_clear_at(q, qx, qy, nx, ny, steer_blocked)
 #else
@@ -4315,7 +4323,14 @@ move_toward(Unit * q, int tx, int ty)
     if (((qx ^ nx) | (qy ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
     q->x = nx;
     q->y = ny;
-    sc64_unit_bucket_move(q);
+    /* For a live, linked mover that stays in its cell the bucket move only
+     * rewrites the mirror entry. Every other case takes the full move. */
+    unsigned slot = (unsigned)(q - u);
+    if (sc64_unit_bucket_active && (unsigned)(nx | ny) < WORLD_W && slot < MAX_UNITS &&
+        sc64_unit_bucket_cell[slot] == (u16)sc64_unit_bucket_cell_at(nx, ny) && q->alive)
+        frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(nx, ny);
+    else
+        sc64_unit_bucket_move(q);
     /* The bucket move writes only the collision index and the mirror. */
     if (FAST_ABS(nx - waypoint_x) <= speed && FAST_ABS(ny - waypoint_y) <= speed)
 	q->path_timer = 0;
