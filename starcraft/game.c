@@ -9881,6 +9881,10 @@ mark_explored_circle(int c, int r, int radius, const u8 *span)
 {
 #ifdef SC_ORIGINAL_SKIRMISH
     if (frontier_explored_before(c, r, radius)) return;
+#ifdef SC_FRONTIER_FOG_SIGNAL
+    frontier_explored_stamp(c, r, radius, span);
+    return;
+#endif
 #endif
     int top = r - radius < 0 ? 0 : r - radius;
     int bottom = r + radius < MAP_ROWS ? r + radius : MAP_ROWS - 1;

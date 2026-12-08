@@ -61,6 +61,47 @@ _Static_assert(MAP_COLS == 64 && MAP_ROWS == 64,
 static u32 frontier_visible_next[MAP_ROWS * 2], frontier_visible_previous[MAP_ROWS * 2];
 static int frontier_visible_valid;
 
+#ifdef SC_FRONTIER_FOG_SIGNAL
+/* The fog change signal. Every change of a visible or explored tile sets
+ * its bit, in the union's two-words-per-row layout, for each consumer: the
+ * two display pages and the minimap. A consumer reads and clears its own
+ * bits; the row words say which rows hold any. Replacing either grid
+ * (restart, load) advances the epoch instead, which invalidates all. */
+enum { FRONTIER_FOG_CONSUMERS = 3, FRONTIER_FOG_MINIMAP = 2 };
+static u32 frontier_fog_epoch;
+static u32 frontier_fog_cells[FRONTIER_FOG_CONSUMERS][MAP_ROWS * 2];
+static u32 frontier_fog_rows[FRONTIER_FOG_CONSUMERS][MAP_ROWS / 32];
+
+static inline void
+frontier_fog_note(unsigned word, u32 cells)
+{
+    u32 row_bit = 1u << ((word >> 1) & 31u);
+    unsigned row_word = word >> 6;
+    for (unsigned k = 0; k < FRONTIER_FOG_CONSUMERS; ++k) {
+        frontier_fog_cells[k][word] |= cells;
+        frontier_fog_rows[k][row_word] |= row_bit;
+    }
+}
+
+/* Clear one consumer's bits after it has used them. */
+static inline void
+frontier_fog_consume(unsigned consumer)
+{
+    u32 *cells = frontier_fog_cells[consumer];
+    for (unsigned w = 0; w < MAP_ROWS / 32; ++w) {
+        for (u32 rows = frontier_fog_rows[consumer][w]; rows; rows &= rows - 1) {
+            unsigned row = w * 32u + (unsigned)__builtin_ctz(rows);
+            cells[2 * row] = cells[2 * row + 1] = 0;
+        }
+        frontier_fog_rows[consumer][w] = 0;
+    }
+}
+#define FRONTIER_FOG_RESET() ((void)++frontier_fog_epoch)
+#else
+#define frontier_fog_note(word, cells) ((void)0)
+#define FRONTIER_FOG_RESET() ((void)0)
+#endif
+
 /* Publish only the groups whose four tile values changed. Each pass also
  * clears the accumulated union so the next pass starts with no visibility. */
 static void __attribute__((noinline))
@@ -73,6 +114,7 @@ frontier_finish_visible(void)
         0x01010000, 0x01010001, 0x01010100, 0x01010101
     };
     if (!frontier_visible_valid) {
+        FRONTIER_FOG_RESET();
         frontier_clear_visible();
         memset(frontier_visible_previous, 0, sizeof(frontier_visible_previous));
     }
@@ -83,6 +125,7 @@ frontier_finish_visible(void)
         if (word) frontier_visible_next[i] = 0;
         if (!diff) continue;
         frontier_visible_previous[i] = word;
+        frontier_fog_note(i, diff);
         FrontierVisibilityWord *dst = output + 8 * i;
         for (; diff; ++dst, word >>= 4, diff >>= 4) {
             if (!(diff & 15u)) continue;
@@ -120,6 +163,7 @@ frontier_reset_exploration_cache(void)
 {
     memset(frontier_explored_centers, 0, sizeof(frontier_explored_centers));
     frontier_visible_valid = 0;
+    FRONTIER_FOG_RESET();
 }
 
 static inline int
@@ -134,5 +178,31 @@ frontier_explored_before(int col, int row, int radius)
     *known |= mask;
     return 0;
 }
+
+#ifdef SC_FRONTIER_FOG_SIGNAL
+/* The tiles of a new explored stamp, written from ROM. A center tile and
+ * radius stamp only once until the grid is replaced, so this is rare. The
+ * grid stores the same bytes as before; each byte it changes is noted. */
+static void __attribute__((noinline))
+frontier_explored_stamp(int c, int r, int radius, const u8 *span)
+{
+    int top = r - radius < 0 ? 0 : r - radius;
+    int bottom = r + radius < MAP_ROWS ? r + radius : MAP_ROWS - 1;
+    for (int row = top; row <= bottom; row++) {
+        int width = span[row < r ? r - row : row - r];
+        int left = c - width < 0 ? 0 : c - width;
+        int right = c + width < MAP_COLS ? c + width : MAP_COLS - 1;
+        u8 *cell = explored + row * MAP_COLS;
+        u32 changed[2] = {0, 0};
+        for (int col = left; col <= right; col++) {
+            if (cell[col] == 1) continue;
+            cell[col] = 1;
+            changed[col >> 5] |= 1u << (col & 31);
+        }
+        if (changed[0]) frontier_fog_note(2u * (unsigned)row, changed[0]);
+        if (changed[1]) frontier_fog_note(2u * (unsigned)row + 1u, changed[1]);
+    }
+}
+#endif
 
 #endif

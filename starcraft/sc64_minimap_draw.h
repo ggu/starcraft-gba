@@ -113,7 +113,11 @@ draw_minimap(void)
     int minimap_refresh = (minimap_phase ^= 1u) != 0;
     if (minimap_refresh)
 #endif
+#if defined(SC_FRONTIER_FOG_SIGNAL) && !defined(FRONTIER_MINIMAP_HALF_RATE)
+    frontier_minimap_fog_gather();
+#else
     frontier_minimap_gather();
+#endif
 #else
     /* Neighboring tiles of the same shade can be painted together.
      * Unexplored tiles leave the panel's background and frame intact. */
