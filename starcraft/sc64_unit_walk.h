@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef SC64_UNIT_WALK_H
 #define SC64_UNIT_WALK_H
+/* Host tests include this header without common/gba.h. */
+#ifndef FRONTIER_HOT
+#define FRONTIER_HOT
+#endif
 
 /* Presentation-only walk cycle for every unit in every profile.
  *
