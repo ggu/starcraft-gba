@@ -15,6 +15,10 @@
 #if defined(SC_DEFAULT_UI) && defined(SC_FRONTIER_COMMAND_REUSE)
 #include "frontier_command_menu.h"
 #endif
+#if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_PACKED_ACTORS) && !defined(SC64_IMPORTED_MISSION)
+#define FRONTIER_UNIT_PASS 1
+#include "frontier_unit_pass.h"
+#endif
 
 static inline int
 mineral_in_view(const Mineral *mineral, int x, int y)
@@ -480,6 +484,8 @@ sc64_tile_background_done:
 #endif
 #ifdef SC64_WORLD_DEPTH
     sc64_draw_depth_ordered_actors();
+#elif defined(FRONTIER_UNIT_PASS)
+    frontier_draw_units();
 #else
     for (i = 0; i < MAX_UNITS; i++)
 	if (u[i].alive && u[i].selected)
