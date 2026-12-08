@@ -186,7 +186,8 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
     return rect->words;
 }
 
-static int GBA_HOT __attribute__((noinline))
+/* Inlined into its only caller, nearest_enemy_typed(). */
+static inline __attribute__((always_inline)) int
 frontier_target_grid_find(int x, int y, int owner, int radius)
 {
     int min_x = limit(x - radius + 1, 0, WORLD_W - 1) >> 5;
