@@ -14,7 +14,6 @@ typedef struct {
 } FrontierDetourBounds;
 
 enum { FRONTIER_DETOUR_EXCESS = 16, FRONTIER_NEAR_DETOUR_EXCESS = 4 };
-static uint64_t frontier_detour_rows[3][64];
 
 static inline uint64_t frontier_detour_row(uint64_t incoming, unsigned row,
                                             const FrontierDetourBounds *bounds)
@@ -105,6 +104,9 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
         .left = horizon & (center | (center - 1)),
         .right = horizon & ~(center - 1),
     };
+    /* Three length layers in flight. The rows live on the stack, which is
+     * IWRAM, so each sweep step reads and writes them in single cycles. */
+    uint64_t frontier_detour_rows[3][64];
     for (int y = bounds.top; y <= bounds.bottom; ++y)
         for (int layer = 0; layer < 3; ++layer)
             frontier_detour_rows[layer][y] = 0;
