@@ -1566,6 +1566,79 @@ HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
 }
 #endif
 
+#ifdef SC_ORIGINAL_SKIRMISH
+/* The fixed ring cut to the scene rows, from ROM: the rows the fast path
+ * would refuse at the top and bottom of the field. Each row holds the same
+ * pixels as in the whole ring; x must leave the ring horizontally whole. */
+void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
+{
+    int top = 12, bottom = 120;
+#ifdef GBA_SCENE_CLIP
+    if (top < gfx_clip_top) top = gfx_clip_top;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+#endif
+    if (x < 5 || x > 234) {
+        static const u8 half[4] = {5, 4, 4, 2};
+        gfx_ellipse_outline_rows(x, y, half, 3, top, bottom, color);
+        return;
+    }
+    u16 pair = color | ((u16)color << 8);
+    volatile u16 *mid = pixels + y * 120;
+    if (y >= top && y < bottom) {
+        frontier_ring_pixel(mid, x - 5, pair);
+        frontier_ring_pixel(mid, x + 5, pair);
+    }
+    for (int sign = -1; sign <= 1; sign += 2) {
+        if (y + sign >= top && y + sign < bottom) {
+            frontier_ring_pixel(mid + sign * 120, x - 4, pair);
+            frontier_ring_pixel(mid + sign * 120, x + 4, pair);
+        }
+        if (y + 2 * sign >= top && y + 2 * sign < bottom) {
+            frontier_ring_pair(mid + sign * 240, x - 4, pair);
+            frontier_ring_pair(mid + sign * 240, x + 3, pair);
+        }
+        if (y + 3 * sign >= top && y + 3 * sign < bottom)
+            frontier_ring_cap(mid + sign * 360, x - 2, pair);
+    }
+}
+#endif
+
+#ifdef SC_FRONTIER_PACKED_ACTORS
+/* The packed meter cut to the scene rows, from ROM, for bars the fast
+ * path refuses at the top and bottom of the field. 6 <= x + 6 < 240. */
+void gfx_frontier_unit_vitals_rows(int x, int y, unsigned band, unsigned fill)
+{
+    int top = 0, bottom = 160;
+#ifdef GBA_SCENE_CLIP
+    top = gfx_clip_top;
+    bottom = gfx_clip_bottom;
+#endif
+    unsigned phase = (unsigned)x & 3u;
+    unsigned offset = phase * 8;
+    u32 keep_left = (1u << offset) - 1u;
+    u32 keep_right = phase == 3 ? 0 : UINT32_MAX << (8 + offset);
+    typedef u32 __attribute__((may_alias)) word;
+    const u32 (*rows)[4][4] = frontier_vital_words[band][fill];
+    for (int row = 0; row < 4; ++row) {
+        if (y + row < top || y + row >= bottom) continue;
+        volatile word *dst = (volatile word *)(pixels + (y + row) * 120 + (x & ~3) / 2);
+        if (row == 0 || row == 3) {
+            dst[0] &= keep_left;
+            dst[1] = 0;
+            dst[2] = 0;
+            dst[3] &= keep_right;
+        } else {
+            const u32 *words = rows[row - 1][phase];
+            dst[0] = (dst[0] & keep_left) | words[0];
+            dst[1] = words[1];
+            dst[2] = words[2];
+            dst[3] = (dst[3] & keep_right) | words[3];
+        }
+    }
+}
+#endif
+
+
 /* Three two-pixel stores repeat a three-pixel cell without a divider test
  * for each pixel. The phase is measured from the unclipped meter origin. */
 static inline void gfx_meter_span(volatile u16 *row, int origin, int left, int right,

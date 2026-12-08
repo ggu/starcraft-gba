@@ -115,7 +115,11 @@ void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bott
 void gfx_frontier_unit_ring(int x, int y, u8 color);
 #ifdef SC_FRONTIER_PACKED_ACTORS
 void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill);
+/* The packed meter cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_vitals_rows(int x, int y, unsigned band, unsigned fill);
 #endif
+/* The fixed ring cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_ring_rows(int x, int y, u8 color);
 #endif
 
 /* Opaque meter row with a black divider at the first pixel of each cell. */

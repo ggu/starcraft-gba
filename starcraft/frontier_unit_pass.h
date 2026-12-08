@@ -35,6 +35,25 @@ frontier_unit_gather(FrontierUnitSpot *spot)
     return n;
 }
 
+/* A meter frontier_draw_unit_meter() refuses only because the scene clip
+ * cuts its rows: the same band and fill, drawn row by row. In the field the
+ * fallback draw_actor_vitals() paints the same rows for a unit without
+ * shield or energy bars and clips them the same way. */
+static int
+frontier_unit_meter_rows(int x, int top, int hp, int maxhp)
+{
+    if (x < 6 || x >= 234 || maxhp <= 0 || (u32)maxhp > UINT32_MAX / 100u ||
+        (hp > 0 && (u32)hp > UINT32_MAX / 100u) || top < -4 || top > 160)
+        return 0;
+    u32 scaled = hp > 0 ? (u32)hp * 100u : 0;
+    u32 maximum = (u32)maxhp;
+    unsigned band = scaled >= 66 * maximum ? 2 : scaled >= 33 * maximum;
+    unsigned fill = scaled >= 85 * maximum ? 4 : scaled >= 62 * maximum ? 3 :
+                    scaled >= 39 * maximum ? 2 : scaled > 0;
+    gfx_frontier_unit_vitals_rows(x - 6, top, band, fill);
+    return 1;
+}
+
 static void
 frontier_draw_unit_spot(Unit *q, int x, int y)
 {
@@ -71,6 +90,8 @@ frontier_draw_unit_spot(Unit *q, int x, int y)
     if (!q->selected) return;
     if (frontier_draw_unit_meter(x, y + 7, q->hp, q->maxhp)) return;
     int maxenergy, energy = sc64_unit_energy(q, &maxenergy);
+    if (maxenergy <= 0 && sc64_actor_max_shields(q->type, 0) <= 0 &&
+        frontier_unit_meter_rows(x, y + 7, q->hp, q->maxhp)) return;
     draw_actor_vitals(x, y + 7, 12, q->hp, q->maxhp, 0, sc64_actor_max_shields(q->type, 0),
                       energy, maxenergy);
 }
@@ -83,7 +104,11 @@ frontier_draw_units(void)
     int n = frontier_unit_gather(spot);
     for (int k = 0; k < n; k++) {
         const Unit *q = &u[spot[k].slot];
-        if (q->selected) gfx_frontier_unit_ring(spot[k].x, spot[k].y + 2, selection_color(q->owner));
+        if (!q->selected) continue;
+        int x = spot[k].x, y = spot[k].y + 2;
+        /* The fast ring declines rows cut by the field; draw those rows only. */
+        if (y - 3 < 12 || y + 3 >= 120) gfx_frontier_unit_ring_rows(x, y, selection_color(q->owner));
+        else gfx_frontier_unit_ring(x, y, selection_color(q->owner));
     }
     for (int k = 0; k < n; k++)
         frontier_draw_unit_spot(&u[spot[k].slot], spot[k].x, spot[k].y);
