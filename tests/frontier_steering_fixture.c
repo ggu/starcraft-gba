@@ -77,6 +77,29 @@ int main(void)
             compare_steps(&u[0], 2);
         }
 
+    /* A unit killed during the update keeps its bucket link but carries the
+     * dead entry, which no window contains, even at the map's edges. */
+    static const int edge[] = {0, 1, 6, 7, 8, WORLD_W - 9, WORLD_W - 2, WORLD_W - 1};
+    for (unsigned i = 0; i < sizeof edge / sizeof edge[0]; ++i)
+        for (unsigned j = 0; j < sizeof edge / sizeof edge[0]; ++j) {
+            u[0].x = edge[i];
+            u[0].y = edge[j];
+            u[1].x = u[0].x;
+            u[1].y = u[0].y;
+            u[1].alive = 1;
+            sc64_unit_buckets_begin();
+            u[1].alive = 0;
+            FRONTIER_ACTOR_XY_KILL(1);
+            for (int speed = 1; speed <= 2; ++speed)
+                if (frontier_steer_mask_at(u[0].x, u[0].y, speed) != 0) {
+                    fputs("a dead neighbor blocks a heading\n", stderr);
+                    return 1;
+                }
+            sc64_unit_buckets_end();
+        }
+    u[1].alive = 1;
+    u[0].x = u[0].y = 510;
+
     for (int trial = 0; trial < 1536; ++trial) {
         int x = (int)random_below(WORLD_W), y = (int)random_below(WORLD_H);
         if (trial & 1) x = trial & 2 ? (int)random_below(8) : WORLD_W - 1 - (int)random_below(8);
@@ -106,7 +129,9 @@ int main(void)
             compare_steps(&u[0], 1);
             compare_steps(&u[0], 2);
         }
+        /* A death inside update_orders() comes from hit_target(). */
         u[neighbor].alive = 0;
+        FRONTIER_ACTOR_XY_KILL(neighbor);
         compare_steps(&u[0], 1);
         sc64_unit_buckets_end();
         compare_steps(&u[0], 2);

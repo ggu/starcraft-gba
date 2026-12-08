@@ -5359,6 +5359,7 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
 	    if (u[target].owner == SIDE)
 		supply_used -= unit_slot_supply(&u[target]);
 	    u[target].alive = 0;
+            FRONTIER_ACTOR_XY_KILL(target);
 #ifdef SC_FRONTIER_FACTION
             if (target == frontier_evac_courier) frontier_evac_courier = -1;
 #endif

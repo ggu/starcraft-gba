@@ -214,7 +214,9 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
             int dy = (int)(xy >> 16) - y;
             if (FAST_ABS(dy) >= radius) continue;
             if (slot < MAX_UNITS) {
-                if (!u[slot].alive) continue;
+                /* A unit killed this update has the dead entry, which fails
+                 * the range tests above (frontier_actor_xy.h). */
+                FRONTIER_ACTOR_ALIVE_CHECK(slot);
                 FRONTIER_ACTOR_XY_CHECK(slot, u[slot].x, u[slot].y);
             } else {
                 if (!b[slot - MAX_UNITS].alive) continue;

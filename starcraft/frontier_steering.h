@@ -83,8 +83,11 @@ frontier_steer_mask_at(int x, int y, int speed)
             u32 dx = (xy << 16) - left;
             if (dx < 15u << 16) {
                 u32 dy = (xy & 0xffff0000u) - top;
-                if (dy < 15u << 16 && u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) &&
+                /* A unit killed this update has the dead entry, which no
+                 * window contains (frontier_actor_xy.h). */
+                if (dy < 15u << 16 && !SC64_TRANSPORT_LOADED(&u[i]) &&
                     !SC64_SCARAB_NONCOLLIDING_IN_CHAIN(&u[i])) {
+                    FRONTIER_ACTOR_ALIVE_CHECK(i);
                     FRONTIER_ACTOR_XY_CHECK(i, u[i].x, u[i].y);
                     /* The low half of dy is zero: dy >> 12 is the row times 16. */
                     blocked |= masks[(dy >> 12) + (dx >> 16)];

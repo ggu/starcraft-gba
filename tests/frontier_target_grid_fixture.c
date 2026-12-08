@@ -67,7 +67,9 @@ static void check_ties_and_edges(void)
     u[0].x = 127;
     u[0].y = 127;
     assert(nearest_enemy(64,64,SIDE,2) == 1);
+    /* A death inside update_orders() comes from hit_target(). */
     u[1].alive = 0;
+    FRONTIER_ACTOR_XY_KILL(1);
     assert(nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
     frontier_target_cross(&u[0], 1024, 127);
     assert(!frontier_target_grid_active);

@@ -116,3 +116,6 @@ static int nearest_enemy(int x,int y,int owner,int distance) {
 #define FRONTIER_HOLD(q, radius) ((void)0)
 #define FRONTIER_HOLD_NOTE(q, target) ((void)0)
 #endif
+#ifndef SC_FRONTIER_ACTOR_XY
+#define FRONTIER_ACTOR_XY_KILL(slot) ((void)0)
+#endif

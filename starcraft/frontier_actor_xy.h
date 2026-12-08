@@ -39,6 +39,15 @@ static u32 frontier_actor_xy[MAX_UNITS + MAX_BUILDINGS]
     ;
 
 #define FRONTIER_ACTOR_XY(x, y) ((u32)(x) | (u32)(y) << 16)
+/* A unit killed inside update_orders() stays linked in its bucket and in
+ * the target grid until the next refresh. hit_target() writes this entry
+ * for it: 32768 on both axes is outside every steering window and target
+ * range around an in-world position, even after unsigned wrap-around, so
+ * the neighbor and target loops reject it without reading the record's
+ * alive flag. Deaths outside update_orders() are unlinked by the refresh
+ * before any query, and a spawn into the slot rewrites the entry. */
+#define FRONTIER_ACTOR_XY_DEAD 0x80008000u
+#define FRONTIER_ACTOR_XY_KILL(slot) (frontier_actor_xy[(slot)] = FRONTIER_ACTOR_XY_DEAD)
 
 /* Target-grid membership keys: owner and 32-pixel sector of each listed
  * actor, zero for an unlisted one (see frontier_target_grid.h). */
@@ -57,7 +66,10 @@ static int frontier_unit_keys_same;
 #ifdef SC_FRONTIER_ACTOR_XY_VERIFY
 #define FRONTIER_ACTOR_XY_CHECK(slot, x, y) \
     ((frontier_actor_xy[(slot)] != FRONTIER_ACTOR_XY((x), (y))) ? __builtin_trap() : (void)0)
+/* A unit whose entry passed a range test must be alive. */
+#define FRONTIER_ACTOR_ALIVE_CHECK(slot) (!u[(slot)].alive ? __builtin_trap() : (void)0)
 #else
 #define FRONTIER_ACTOR_XY_CHECK(slot, x, y) ((void)0)
+#define FRONTIER_ACTOR_ALIVE_CHECK(slot) ((void)0)
 #endif
 #endif
