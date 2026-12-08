@@ -43,7 +43,7 @@ $(eval $(call frontier_faction,foundry,Foundry,0,FR FOUNDRY,XFF1))
 $(eval $(call frontier_faction,rovers,Rovers,1,FR ROVERS,XFR2))
 $(eval $(call frontier_faction,bulwark,Bulwark,2,FR BULWARK,XFB1))
 
-.PHONY: frontier-factions test-frontier-factions
+.PHONY: frontier-factions test-frontier-factions test-sc64-small-div
 frontier-factions: frontier-foundry frontier-rovers frontier-bulwark
 
 # Optional self-timing cartridge. The normal faction builds never use this data.
@@ -135,3 +135,10 @@ build/test-frontier-packed-actors: tests/frontier_packed_actors.c $(STARCRAFT) $
 test-frontier-packed-actors: build/test-frontier-packed-actors
 	./$<
 test: test-frontier-packed-actors
+
+# Division-free helpers of the shared death-effect painter, checked exhaustively.
+build/test-sc64-small-div: tests/sc64_small_div.c starcraft/sc64_small_div.h Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O2 -Wall -Wextra -Werror $< -o $@
+test-sc64-small-div: build/test-sc64-small-div
+	./build/test-sc64-small-div
+test: test-sc64-small-div
