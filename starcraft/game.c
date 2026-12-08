@@ -3756,7 +3756,7 @@ _Static_assert(MAX_BUILDINGS < 0x4000, "facility slot keys must fit the tagged r
 #include "walk_search.h"
 
 /* Breadth-first on the bounded walk grid; return the first tile toward goal. */
-static int GBA_HOT
+static int PATH_TILE_HOT
 path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
 {
 #ifdef SC64_IMPORTED_MISSION

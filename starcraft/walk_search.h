@@ -1,4 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Where path_next_tile() runs. Frontier answers route queries from its memo
+ * and the axis, separator, span and detour steps, and rarely reaches the
+ * breadth-first fallback, so it runs from ROM and leaves IWRAM to the
+ * separator kernels that dominate route planning. */
+#if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_CACHE)
+#define PATH_TILE_HOT
+#else
+#define PATH_TILE_HOT GBA_HOT
+#endif
 #ifndef SC64_IMPORTED_MISSION
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_PACKED_BFS)
 _Static_assert(MAP_COLS == 64 && MAP_ROWS == 64, "packed queue requires a 64x64 grid");

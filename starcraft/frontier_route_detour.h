@@ -27,7 +27,7 @@ static inline uint64_t frontier_detour_row(uint64_t incoming, unsigned row,
            frontier_route_fill_row(right, open & bounds->right, 0);
 }
 
-static void GBA_HOT
+static void
 frontier_detour_close(uint64_t rows[64], const FrontierDetourBounds *bounds)
 {
     uint64_t from_top = 0, from_bottom = 0;
@@ -66,7 +66,7 @@ static void frontier_detour_seed_away(const uint64_t shortest[64], uint64_t long
     }
 }
 
-static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal_row)
+static int frontier_detour_step(int col, int row, int goal_col, int goal_row)
 {
     int left = goal_col, right = goal_col, top = goal_row, bottom = goal_row;
     int distance = FAST_ABS(col - goal_col) + FAST_ABS(row - goal_row);
