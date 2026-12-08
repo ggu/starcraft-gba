@@ -8,7 +8,17 @@
  * It never modifies the ROM file or accepts SRAM bus-write commands.
  * With -DSC64_HEADLESS_PROFILE (a local benchmark build, never the shared
  * runner) P1/P0 start and stop exact per-PC cycle accounting, PS resets the
- * lowest observed stack pointers and PD dumps both, ending with END. */
+ * lowest observed stack pointers and PD dumps both, ending with END.
+ * Frame accounting (same local build): PA<start>,<end>,<cat> marks the
+ * halfword PCs in [start,end) as anchors of category 1..63. Each stepped
+ * instruction's cycles go to the category of the last anchor PC executed,
+ * or to category 0 before any anchor, or to category 64 in IRQ mode. PG
+ * prints and resets the per-category counters. PX<mask> excludes anchor
+ * categories (bit = category, 1..63) from the per-PC profile. PH prints
+ * FNV-1a hashes of the displayed frame (pixels), and of the Mode 4 page
+ * that DISPCNT selects plus the palette. PC1 also keeps per-PC cycles for
+ * each category 0..15 (IRQ counts as 15) in ROM and IWRAM; PDC dumps them
+ * as "category pc cycles" lines ending with END. */
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
@@ -60,7 +70,12 @@ static int number(const char **cursor, unsigned base, uint32_t *out) {
 static int profiling;
 static uint64_t *prof_rom, *prof_iwram, *prof_ewram, prof_other;
 static uint32_t sp_min_sys = 0xffffffffu, sp_min_irq = 0xffffffffu;
-static void prof_bucket(uint32_t pc, uint64_t cycles) {
+static uint8_t *anchor_rom, *anchor_iwram;
+static unsigned anchor_current;
+static uint64_t anchor_cycles[65], prof_exclude;
+static uint64_t *cat_rom, *cat_iwram;
+static void prof_bucket(uint32_t pc, uint64_t cycles, unsigned category) {
+    if (category < 64 && (prof_exclude >> category & 1)) return;
     if (pc >= 0x08000000u && pc < 0x08020000u) prof_rom[(pc - 0x08000000u) >> 1] += cycles;
     else if (pc >= 0x03000000u && pc < 0x03008000u) prof_iwram[(pc - 0x03000000u) >> 1] += cycles;
     else if (pc >= 0x02000000u && pc < 0x02040000u) prof_ewram[(pc - 0x02000000u) >> 1] += cycles;
@@ -73,9 +88,38 @@ static void run_step(struct mDebugger *debugger, struct mCore *core) {
     uint32_t sp = (uint32_t)cpu->gprs[ARM_SP];
     if (cpu->privilegeMode == MODE_IRQ) { if (sp < sp_min_irq) sp_min_irq = sp; }
     else if (sp < sp_min_sys) sp_min_sys = sp;
+    unsigned category = anchor_current;
+    if (cpu->privilegeMode == MODE_IRQ) category = 64;
+    else if (anchor_rom) {
+        uint8_t mark = 0;
+        if (pc >= 0x08000000u && pc < 0x08020000u) mark = anchor_rom[(pc - 0x08000000u) >> 1];
+        else if (pc >= 0x03000000u && pc < 0x03008000u) mark = anchor_iwram[(pc - 0x03000000u) >> 1];
+        if (mark) anchor_current = category = mark;
+    }
     uint64_t before = mTimingGlobalTime(core->timing);
     mDebuggerRun(debugger);
-    prof_bucket(pc, mTimingGlobalTime(core->timing) - before);
+    uint64_t cycles = mTimingGlobalTime(core->timing) - before;
+    anchor_cycles[category] += cycles;
+    prof_bucket(pc, cycles, category);
+    if (cat_rom) {
+        unsigned c = category < 15 ? category : 15;
+        if (pc >= 0x08000000u && pc < 0x08020000u) cat_rom[c * 0x10000u + ((pc - 0x08000000u) >> 1)] += cycles;
+        else if (pc >= 0x03000000u && pc < 0x03008000u) cat_iwram[c * 0x4000u + ((pc - 0x03000000u) >> 1)] += cycles;
+    }
+}
+static uint64_t fnv(uint64_t h, uint8_t byte) { return (h ^ byte) * UINT64_C(0x100000001b3); }
+static void frame_hash(struct mCore *core) {
+    uint64_t shown = UINT64_C(0xcbf29ce484222325), page = shown;
+    for (unsigned y = 0; y < 160; ++y)
+        for (unsigned x = 0; x < 240; ++x) {
+            color_t c = pixels[y * 256 + x];
+            for (unsigned b = 0; b < sizeof c; ++b) shown = fnv(shown, (uint8_t)(c >> (8 * b)));
+        }
+    uint32_t dispcnt = core->rawRead16(core, 0x04000000u, -1);
+    uint32_t base = (dispcnt & 16u) ? 0x0600a000u : 0x06000000u;
+    for (uint32_t i = 0; i < 38400u; ++i) page = fnv(page, (uint8_t)core->rawRead8(core, base + i, -1));
+    for (uint32_t i = 0; i < 512u; ++i) page = fnv(page, (uint8_t)core->rawRead8(core, 0x05000000u + i, -1));
+    printf("HASH %016" PRIx64 " %016" PRIx64 " %04" PRIx32 "\n", shown, page, dispcnt);
 }
 static void prof_dump(void) {
     for (uint32_t i = 0; i < 0x10000u; ++i) if (prof_rom[i]) printf("%08x %" PRIu64 "\n", 0x08000000u + 2*i, prof_rom[i]);
@@ -207,6 +251,37 @@ int main(int argc, char **argv) {
         } else if (!strcmp(line, "P0")) { profiling = 0; puts("OK");
         } else if (!strcmp(line, "PS")) { sp_min_sys = sp_min_irq = 0xffffffffu; puts("OK");
         } else if (!strcmp(line, "PD") && prof_rom) { prof_dump();
+        } else if (line[0] == 'P' && line[1] == 'A') {
+            const char *q = line + 2; uint32_t lo = 0, hi = 0, cat = 0;
+            if (!anchor_rom) { anchor_rom = calloc(0x10000u, 1); anchor_iwram = calloc(0x4000u, 1); }
+            int ok = anchor_rom && anchor_iwram && number(&q,16,&lo) && *q++ == ',' && number(&q,16,&hi) &&
+                     *q++ == ',' && number(&q,10,&cat) && !*q && cat >= 1 && cat <= 63 && lo < hi && !(lo & 1);
+            if (ok && lo >= 0x08000000u && hi <= 0x08020000u)
+                memset(anchor_rom + ((lo - 0x08000000u) >> 1), (int)cat, (hi - lo + 1) >> 1);
+            else if (ok && lo >= 0x03000000u && hi <= 0x03008000u)
+                memset(anchor_iwram + ((lo - 0x03000000u) >> 1), (int)cat, (hi - lo + 1) >> 1);
+            else ok = 0;
+            puts(ok ? "OK" : "ERR anchor");
+        } else if (!strcmp(line, "PG")) {
+            printf("CATS");
+            for (unsigned i = 0; i < 65; ++i) printf(" %" PRIu64, anchor_cycles[i]);
+            putchar('\n');
+            memset(anchor_cycles, 0, sizeof anchor_cycles);
+        } else if (line[0] == 'P' && line[1] == 'X') {
+            const char *q = line + 2; uint32_t lo = 0, hi = 0;
+            int ok = number(&q,16,&hi) && *q++ == ',' && number(&q,16,&lo) && !*q;
+            if (ok) prof_exclude = ((uint64_t)hi << 32) | lo;
+            puts(ok ? "OK" : "ERR mask");
+        } else if (!strcmp(line, "PH")) { frame_hash(core);
+        } else if (!strcmp(line, "PC1")) {
+            if (!cat_rom) { cat_rom = calloc(16u * 0x10000u, 8); cat_iwram = calloc(16u * 0x4000u, 8); }
+            puts(cat_rom && cat_iwram ? "OK" : "ERR profile");
+        } else if (!strcmp(line, "PDC") && cat_rom) {
+            for (uint32_t c = 0; c < 16; ++c) {
+                for (uint32_t i = 0; i < 0x10000u; ++i) if (cat_rom[c*0x10000u+i]) printf("%u %08x %" PRIu64 "\n", c, 0x08000000u + 2*i, cat_rom[c*0x10000u+i]);
+                for (uint32_t i = 0; i < 0x4000u; ++i) if (cat_iwram[c*0x4000u+i]) printf("%u %08x %" PRIu64 "\n", c, 0x03000000u + 2*i, cat_iwram[c*0x4000u+i]);
+            }
+            puts("END");
 #endif
         } else if (line[0] == 'Z' && number(&p,16,&address) && !*p && point_count < 8) {
             struct mBreakpoint bp = {.address=address, .segment=-1, .type=BREAKPOINT_HARDWARE};

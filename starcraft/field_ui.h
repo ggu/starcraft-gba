@@ -253,7 +253,9 @@ field_ui_a_action(void)
         return type == B_REFINERY ? UI_A_ASSIGN_GAS : UI_A_NONE;
     }
     if (n && ui_hostile_at(cx, cy, &hx, &hy)) return UI_A_ATTACK;
-    if (selected_worker_mineral_target() >= 0) return UI_A_MINE;
+    /* selected_worker_mineral_target(), reusing the selection_target()
+     * answer above: nothing between the two scans changes its inputs. */
+    if (tx < 0 && find_selected_worker() >= 0 && field_cursor_mineral_at() >= 0) return UI_A_MINE;
     if (tx >= 0) return UI_A_SELECT;
     if (selected_building >= 0) return UI_A_DESELECT;
     return n ? UI_A_MOVE : UI_A_NONE;
