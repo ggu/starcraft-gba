@@ -206,7 +206,11 @@ frontier_move_step(Unit *q, int speed)
     int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
     int nx = qx < waypoint_x ? qx + speed : qx > waypoint_x ? qx - speed : qx;
     int ny = qy < waypoint_y ? qy + speed : qy > waypoint_y ? qy - speed : qy;
-    if (!is_traversable(nx / 16, ny / 16, (qx / 16) + (qy / 16) * MAP_COLS)) {
+    /* A step that stays in the mover's cell (the same truncating division)
+     * is traversable once the walk grid is valid; otherwise the call may
+     * also build the grid, so it is made as before. */
+    if ((!path_grid_valid || nx / 16 != qx / 16 || ny / 16 != qy / 16) &&
+        !is_traversable(nx / 16, ny / 16, (qx / 16) + (qy / 16) * MAP_COLS)) {
         q->path_timer = 0;
         q->path_retry = 3;
         return;
