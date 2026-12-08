@@ -171,16 +171,30 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
         for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) rect->words[word] = spare->words[word];
         return rect->words;
     }
-    for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
-        u32 hostile = frontier_target_hostile[owner][word];
-        u32 cols = 0, rows = 0;
-        if (hostile) {
-            for (int col = min_x; col <= max_x; ++col) cols |= frontier_target_cols[col][word];
-            if (cols & hostile)
-                for (int row = min_y; row <= max_y; ++row) rows |= frontier_target_rows[row][word];
+    /* Gather the four words of every column and row at once, in the
+     * order the tables store them. A word's rows matter only where its
+     * columns hold a hostile slot, and the result is masked by both. */
+    _Static_assert(FRONTIER_TARGET_WORDS == 4, "the rectangle is gathered as four words");
+    const u32 *hostile = frontier_target_hostile[owner];
+    u32 h0 = hostile[0], h1 = hostile[1], h2 = hostile[2], h3 = hostile[3];
+    u32 c0 = 0, c1 = 0, c2 = 0, c3 = 0;
+    if (h0 | h1 | h2 | h3) {
+        for (const u32 *col = frontier_target_cols[min_x], *end = frontier_target_cols[max_x]; col <= end; col += 4) {
+            c0 |= col[0]; c1 |= col[1]; c2 |= col[2]; c3 |= col[3];
         }
-        rect->words[word] = spare->words[word] = cols & rows & hostile;
+        c0 &= h0; c1 &= h1; c2 &= h2; c3 &= h3;
+        if (c0 | c1 | c2 | c3) {
+            u32 r0 = 0, r1 = 0, r2 = 0, r3 = 0;
+            for (const u32 *row = frontier_target_rows[min_y], *end = frontier_target_rows[max_y]; row <= end; row += 4) {
+                r0 |= row[0]; r1 |= row[1]; r2 |= row[2]; r3 |= row[3];
+            }
+            c0 &= r0; c1 &= r1; c2 &= r2; c3 &= r3;
+        }
     }
+    rect->words[0] = spare->words[0] = c0;
+    rect->words[1] = spare->words[1] = c1;
+    rect->words[2] = spare->words[2] = c2;
+    rect->words[3] = spare->words[3] = c3;
     spare->generation = generation;
     spare->key = key;
     return rect->words;
