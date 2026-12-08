@@ -656,6 +656,11 @@ the game tick and the frame category that used the most cycles in that
 update. `build/frontier-pace/pace-result.json` holds the full result, and
 one folder per run holds the `frame` output.
 
+A full Foundry run takes about 30 minutes on one core, most of it replaying
+the tapes up to each window. `--quick` takes about 11 minutes. The release
+`7b7bdb0` fails the gate: it has five pages at three VBlanks and 54 updates
+over the deadline. See `docs/audits/2026-12-08-frontier-pacing-gate.md`.
+
 Budgets are measured value plus 3% for cycles, 1% for ROM text and EWRAM,
 and 0 bytes for IWRAM. The counts do not vary between runs, so the margin
 only absorbs code-layout drift that a reviewer would not want to sign

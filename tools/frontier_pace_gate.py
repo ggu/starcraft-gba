@@ -59,7 +59,7 @@ RUNNER_NAMES = (RUNNER_NAME, "sc64-headless-replay")
 PLAYTEST_HOME = Path.home() / ".local/share/starcraft-playtest"
 DEFAULT_OUTPUT = ROOT / "build/frontier-pace"
 MARKER = "pace-result.json"
-# Benchmarks for --quick: the two densest battle windows, about a third of the full run.
+# Benchmarks for --quick: the two densest battle windows, about 11 of the 30 minutes.
 QUICK = ("full-melee", "combat-effects")
 MEMORY_KEYS = ("rom_text_bytes", "iwram_code_and_data_bytes", "ewram_data_bytes", "ewram_bss_bytes")
 DEFAULT_CYCLE_MARGIN = 3.0
