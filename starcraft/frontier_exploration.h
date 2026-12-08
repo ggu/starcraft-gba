@@ -63,7 +63,7 @@ static int frontier_visible_valid;
 
 /* Publish only the groups whose four tile values changed. Each pass also
  * clears the accumulated union so the next pass starts with no visibility. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 frontier_finish_visible(void)
 {
     static const u32 expand[16] = {

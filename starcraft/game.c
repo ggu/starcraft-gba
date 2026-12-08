@@ -10926,7 +10926,7 @@ static inline int visible_cell(unsigned col, unsigned row)
     return SC64_GRID_GET(visible, col + row * MAP_COLS);
 }
 
-static int
+static int FRONTIER_PASS
 currently_visible(int x, int y)
 {
     if ((x | y) < 0) {
