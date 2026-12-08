@@ -18,6 +18,51 @@ sc64_minimap_dot(int x, int y, u8 color)
 #endif
 }
 
+#if defined(SC_ORIGINAL_SKIRMISH) && defined(SC64_SKIRMISH) && !defined(SC64_IMPORTED_MISSION) && \
+    !defined(SC64_RACES) && \
+    !defined(SC64_T4_RUNTIME) && !defined(SC64_ZP_CAMPAIGN_ACTORS) && !defined(SC64_P7_OBSERVER_ENABLED) && \
+    !defined(SC64_Z8_RUNTIME) && !defined(SC64_T6_RUNTIME) && !defined(SC64_P6_COMBAT_ENABLED)
+#define FRONTIER_MINIMAP_DOTS 1
+_Static_assert(WORLD_W == 1024 && WORLD_H == 1024, "Frontier minimap dots scale by 3/128");
+/* An in-world position lands inside the 24-pixel map: x * 24 / 1024 is
+ * x * 3 >> 7 for 0 <= x < 1024. Other positions take the general dot. */
+static inline void
+frontier_minimap_mark(u8 *raster, int x, int y, u8 color)
+{
+    if ((unsigned)x < WORLD_W && (unsigned)y < WORLD_H) {
+        raster[((unsigned)y * 3u >> 7) * 24u + ((unsigned)x * 3u >> 7)] = color;
+        return;
+    }
+    sc64_minimap_dot(197 + x * 24 / WORLD_W, 129 + y * 24 / WORLD_H, color);
+}
+
+/* The buildings, then the units, of the general dot loops below, with the
+ * same filters in the same order, written straight into the raster. */
+static void __attribute__((noinline))
+frontier_minimap_dots(void)
+{
+    u8 *raster = (u8 *)frontier_minimap_raster;
+    const Building *q = b;
+    for (int i = 0; i < MAX_BUILDINGS; ++i, ++q) {
+        if (!q->alive) continue;
+        int x = q->x, y = q->y;
+        if (q->owner != SIDE &&
+            ((unsigned)x >= WORLD_W || (unsigned)y >= WORLD_H ||
+             !visible_cell((unsigned)x >> 4, (unsigned)y >> 4))) continue;
+        frontier_minimap_mark(raster, x, y, owner_color(q->owner));
+    }
+    const Unit *p = u;
+    for (int i = 0; i < MAX_UNITS; ++i, ++p) {
+        if (!p->alive || SC64_TRANSPORT_LOADED(p) || SC64_SCARAB_HIDDEN(p)) continue;
+        int x = p->x, y = p->y;
+        if (p->owner != SIDE &&
+            ((unsigned)x >= WORLD_W || (unsigned)y >= WORLD_H ||
+             !visible_cell((unsigned)x >> 4, (unsigned)y >> 4))) continue;
+        frontier_minimap_mark(raster, x, y, owner_color(p->owner));
+    }
+}
+#endif
+
 static void
 draw_minimap(void)
 {
@@ -77,6 +122,10 @@ draw_minimap(void)
         }
     }
 #endif
+#ifdef FRONTIER_MINIMAP_DOTS
+    (void)i; (void)x; (void)y;
+    frontier_minimap_dots();
+#else
     /* The minimap rejects off-map enemies before reading the visibility grid. */
     for (i = 0; i < MAX_BUILDINGS; i++) {
 	if (!b[i].alive) continue;
@@ -173,6 +222,7 @@ draw_minimap(void)
 #endif
                 );
 	}
+#endif
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
 	{
 #ifdef SC_ORIGINAL_SKIRMISH
