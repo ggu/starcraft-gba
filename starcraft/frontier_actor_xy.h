@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#ifndef FRONTIER_ACTOR_XY_H
+#define FRONTIER_ACTOR_XY_H
+
+#if !defined(SC_ORIGINAL_SKIRMISH) || defined(SC64_RACES) || defined(SC64_IMPORTED_MISSION) || \
+    !defined(SC64_PERSISTENT_COLLISION_BUCKETS)
+#error "The Frontier position mirror requires the original standalone actor rules"
+#endif
+_Static_assert(WORLD_W == 1024 && WORLD_H == 1024 && MAX_UNITS + MAX_BUILDINGS <= 128,
+               "Frontier position words hold two ten-bit coordinates for at most 128 actors");
+
+/* A copy of each actor's coordinates in fast RAM: x in the low half, y in
+ * the high half. Neighbor and target queries read it instead of the
+ * 88-byte EWRAM records, then read the record only for survivors.
+ *
+ * The copy is exact wherever it is read. A query reads a unit's entry
+ * only while the unit is linked in the collision buckets or is a target
+ * grid member. Both indexes are rebuilt or revalidated at the start of
+ * update_orders(), which rewrites the entry of every unit it links and of
+ * every building the grid holds. Within update_orders() unit coordinates
+ * change only in move_toward() and spawn_unit(); both call
+ * sc64_unit_bucket_move(), which rewrites the entry first. Buildings do not
+ * move, and placing one deactivates the target grid.
+ * SC_FRONTIER_ACTOR_XY_VERIFY checks every read against the record. */
+static u32 frontier_actor_xy[MAX_UNITS + MAX_BUILDINGS]
+#ifndef GBA_HOST
+    __attribute__((section(".iwram.frontier_actor_xy"), aligned(4)))
+#endif
+    ;
+
+#define FRONTIER_ACTOR_XY(x, y) ((u32)(x) | (u32)(y) << 16)
+
+#ifdef SC_FRONTIER_ACTOR_XY_VERIFY
+#define FRONTIER_ACTOR_XY_CHECK(slot, x, y) \
+    ((frontier_actor_xy[(slot)] != FRONTIER_ACTOR_XY((x), (y))) ? __builtin_trap() : (void)0)
+#else
+#define FRONTIER_ACTOR_XY_CHECK(slot, x, y) ((void)0)
+#endif
+#endif

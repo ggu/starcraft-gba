@@ -57,6 +57,7 @@ frontier_target_membership_same(void)
             unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
             if (owner >= 5 || (x | y) >= WORLD_W) return 0;
             key = frontier_target_key((int)owner, x, y);
+            frontier_actor_xy[MAX_UNITS + i] = FRONTIER_ACTOR_XY(x, y);
         }
         if (key != frontier_target_keys[MAX_UNITS + i]) return 0;
     }
@@ -136,17 +137,24 @@ frontier_target_grid_begin(void)
         const Building *q = &b[i];
         frontier_target_keys[MAX_UNITS + i] = q->alive
             ? frontier_target_key(q->owner, (unsigned)q->x, (unsigned)q->y) : 0;
+        frontier_actor_xy[MAX_UNITS + i] = FRONTIER_ACTOR_XY(q->x, q->y);
     }
 }
 
-/* The multiplier maps each one-bit word to a distinct five-bit index. */
+/* The multiplier maps each one-bit word to a distinct five-bit index. The
+ * table sits beside the position mirror in fast RAM. */
+static u8 frontier_target_bit_shift[32]
+#ifndef GBA_HOST
+    __attribute__((section(".iwram.frontier_target_bit_shift")))
+#endif
+    = {
+    0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
+    31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9,
+};
+
 static inline unsigned frontier_target_bit_index(u32 bit)
 {
-    static const u8 shift[32] = {
-        0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
-        31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9,
-    };
-    return shift[(bit * 0x077cb531u) >> 27];
+    return frontier_target_bit_shift[(bit * 0x077cb531u) >> 27];
 }
 
 static const u32 *GBA_HOT
@@ -189,20 +197,20 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
             u32 bit = candidates & (0u - candidates);
             candidates ^= bit;
             int slot = (int)(word * 32 + frontier_target_bit_index(bit));
-            /* Most sector candidates lie outside the horizontal range, so
-             * test it before reading the slot's other fields. */
-            int dx, dy;
-            if (slot < MAX_UNITS) {
-                dx = u[slot].x - x;
-                if (FAST_ABS(dx) >= radius || !u[slot].alive) continue;
-                dy = u[slot].y - y;
-            } else {
-                int i = slot - MAX_UNITS;
-                dx = b[i].x - x;
-                if (FAST_ABS(dx) >= radius || !b[i].alive) continue;
-                dy = b[i].y - y;
-            }
+            /* Most sector candidates lie outside the horizontal range. The
+             * mirror answers both range tests without the slot's record. */
+            u32 xy = frontier_actor_xy[slot];
+            int dx = (int)(xy & 0xffffu) - x;
+            if (FAST_ABS(dx) >= radius) continue;
+            int dy = (int)(xy >> 16) - y;
             if (FAST_ABS(dy) >= radius) continue;
+            if (slot < MAX_UNITS) {
+                if (!u[slot].alive) continue;
+                FRONTIER_ACTOR_XY_CHECK(slot, u[slot].x, u[slot].y);
+            } else {
+                if (!b[slot - MAX_UNITS].alive) continue;
+                FRONTIER_ACTOR_XY_CHECK(slot, b[slot - MAX_UNITS].x, b[slot - MAX_UNITS].y);
+            }
             int d = dx * dx + dy * dy;
             if (d < best_distance && (owner != SIDE || sc64_auto_target_visible(slot, owner))) {
                 if (d == 0) return slot;

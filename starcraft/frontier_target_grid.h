@@ -65,6 +65,9 @@ frontier_target_cross(const Unit *q, int nx, int ny)
     unsigned slot = (unsigned)(q - u), word = slot >> 5;
     u32 bit = 1u << (slot & 31);
     if (!(frontier_target_owners[q->owner][word] & bit)) return;
+#ifdef SC_FRONTIER_ACTOR_XY
+    frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(nx, ny);
+#endif
     int ox = q->x >> 5, oy = q->y >> 5;
     frontier_target_invalidate_rects();
     frontier_target_keys[slot] = frontier_target_key(q->owner, (unsigned)nx, (unsigned)ny);

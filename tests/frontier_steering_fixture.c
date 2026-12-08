@@ -2,6 +2,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+/* Trap on any mirror read that differs from the actor record. */
+#define SC_FRONTIER_ACTOR_XY_VERIFY
 #include "../starcraft/game.c"
 
 static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};

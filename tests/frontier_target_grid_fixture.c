@@ -3,6 +3,8 @@
 #include <stdio.h>
 
 #define SC_FRONTIER_TARGET_VERIFY
+/* Trap on any mirror read that differs from the actor record. */
+#define SC_FRONTIER_ACTOR_XY_VERIFY
 #include "../starcraft/game.c"
 
 static unsigned random_state = 17;
@@ -29,6 +31,8 @@ static void prepare_lists(void)
         building_next[i] = building_head[b[i].owner];
         building_head[b[i].owner] = i;
     }
+    /* update_orders() refreshes the position mirror before the grid. */
+    sc64_unit_buckets_begin();
     frontier_target_grid_begin();
     assert(target_lists_valid);
     assert(memcmp(unit_head, target_unit_head, sizeof unit_head) == 0);

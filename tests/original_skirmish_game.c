@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <stdlib.h>
+/* Trap on any mirror read that differs from the actor record. */
+#define SC_FRONTIER_ACTOR_XY_VERIFY
 #include "../starcraft/game.c"
 
 static void check(int condition, const char *message)

@@ -59,19 +59,23 @@ frontier_steer_mask(const Unit *q, int speed)
     int max_col = limit((x + reach) >> 4, 0, MAP_COLS - 1);
     int min_row = limit((y - reach) >> 4, 0, MAP_ROWS - 1);
     int max_row = limit((y + reach) >> 4, 0, MAP_ROWS - 1);
-    int blocked = 0;
+    int blocked = 0, self = (int)(q - u);
     const u8 (*masks)[16] = frontier_steer_masks[speed - 1];
+    /* Offsets plus seven in the high half: one unsigned compare per axis. */
+    u32 left = (u32)(x - 7) << 16, top = (u32)(y - 7) << 16;
     for (int row = min_row; row <= max_row; ++row)
         for (int col = min_col; col <= max_col; ++col)
             for (int i = sc64_unit_bucket_head[col + row * MAP_COLS]; i != 0xff;
                  i = sc64_unit_bucket_next[i]) {
-                /* Test the cheap offset window before the slot's state. */
-                unsigned dx = u[i].x - x + 7;
-                if (dx >= 15) continue;
-                unsigned dy = u[i].y - y + 7;
-                if (dy >= 15 || &u[i] == q || !u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) ||
+                /* Test the offset window in the mirror before the slot's state. */
+                u32 xy = frontier_actor_xy[i];
+                u32 dx = (xy << 16) - left;
+                if (dx >= 15u << 16) continue;
+                u32 dy = (xy & 0xffff0000u) - top;
+                if (dy >= 15u << 16 || i == self || !u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) ||
                     SC64_SCARAB_NONCOLLIDING_IN_CHAIN(&u[i])) continue;
-                blocked |= masks[dy][dx];
+                FRONTIER_ACTOR_XY_CHECK(i, u[i].x, u[i].y);
+                blocked |= masks[dy >> 16][dx >> 16];
                 if (blocked == 255) return blocked;
             }
     return blocked;

@@ -88,6 +88,9 @@ sc64_unit_buckets_begin(void)
             return;
         }
         int new_cell = sc64_unit_bucket_cell_at(x, y);
+#ifdef SC_FRONTIER_ACTOR_XY
+        frontier_actor_xy[i] = FRONTIER_ACTOR_XY(x, y);
+#endif
         if (old_cell != (u16)new_cell) {
             sc64_unit_bucket_remove(i);
             sc64_unit_bucket_insert(i, new_cell);
@@ -107,6 +110,10 @@ sc64_unit_bucket_move(Unit *q)
 #endif
 
     int slot = (int)(q - u), old_cell, new_cell;
+#ifdef SC_FRONTIER_ACTOR_XY
+    /* Every in-update coordinate change reaches here, active or not. */
+    if ((unsigned)slot < MAX_UNITS) frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(q->x, q->y);
+#endif
     if (!sc64_unit_bucket_active || slot < 0 || slot >= MAX_UNITS) return;
     if (!q->alive || SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_NONCOLLIDING(q)) {
 #if defined(SC64_CONTACT_MEMO_ENABLED) && defined(SC64_CONTACT_LOCAL_MEMO_PROBE)

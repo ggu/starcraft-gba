@@ -1555,6 +1555,13 @@ static Building sc64_pr_stage_fault_building;
 static Sc64PrPaidReceipt sc64_pr_stage_fault_receipt;
 #endif
 #endif
+#if defined(SC_FRONTIER_STEERING) || defined(SC_FRONTIER_TARGET_GRID)
+#if !defined(SC_FRONTIER_STEERING) || !defined(SC_FRONTIER_TARGET_GRID)
+#error "Frontier steering and the target grid share one position mirror"
+#endif
+#define SC_FRONTIER_ACTOR_XY 1
+#include "frontier_actor_xy.h"
+#endif
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
 #include "sc64_collision.h"
 #endif
