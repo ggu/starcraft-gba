@@ -1951,8 +1951,9 @@ void gfx_num(
 HOT void gfx_num(
 #endif
 int x,int y,int n,u8 c){char b[12];int i=0;u32 v;if(n<0){gfx_text(x,y,"-",c);x+=6;v=0u-(u32)n;}else v=(u32)n;do{b[i++]='0'+v%10;v/=10;}while(v&&i<11);for(int j=0;j<i;j++){char z[2]={b[i-j-1],0};gfx_text(x+j*6,y,z,c);}}
-#if defined(SC64_ZP_CAMPAIGN_STORAGE) && defined(SC64_TARGET_OCCUPANCY)
-/* Reserve IWRAM for the expanded actor targeting loop in this profile. */
+#if (defined(SC64_ZP_CAMPAIGN_STORAGE) && defined(SC64_TARGET_OCCUPANCY)) || defined(SC_ORIGINAL_SKIRMISH)
+/* Reserve IWRAM for the expanded actor targeting loop in this profile.
+ * Frontier draws a few bars per frame and spends the bytes on its actor loop. */
 void gfx_bar(
 #else
 HOT void gfx_bar(

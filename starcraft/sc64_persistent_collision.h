@@ -30,7 +30,7 @@ sc64_unit_bucket_insert(int slot, int cell)
     sc64_unit_bucket_cell[slot] = (u16)cell;
 }
 
-#ifdef SC64_T5_RUNTIME
+#if defined(SC64_T5_RUNTIME) || defined(SC_FRONTIER_ACTOR_XY)
 /* Removal is needed on cell transitions and lifecycle changes, rather than
  * every collision query. Keep it out of the late profile's fast-code budget. */
 static void __attribute__((noinline))
