@@ -23,6 +23,9 @@ sc64_minimap_dot(int x, int y, u8 color)
     !defined(SC64_T4_RUNTIME) && !defined(SC64_ZP_CAMPAIGN_ACTORS) && !defined(SC64_P7_OBSERVER_ENABLED) && \
     !defined(SC64_Z8_RUNTIME) && !defined(SC64_T6_RUNTIME) && !defined(SC64_P6_COMBAT_ENABLED)
 #define FRONTIER_MINIMAP_DOTS 1
+#if defined(SC_FRONTIER_MINIMAP_HALF_RATE) && defined(SC_FRONTIER_FACTION)
+#define FRONTIER_MINIMAP_HALF_RATE 1
+#endif
 _Static_assert(WORLD_W == 1024 && WORLD_H == 1024, "Frontier minimap dots scale by 3/128");
 /* An in-world position lands inside the 24-pixel map: x * 24 / 1024 is
  * x * 3 >> 7 for 0 <= x < 1024. Other positions take the general dot. */
@@ -103,6 +106,13 @@ draw_minimap(void)
                               sc64_minimap_visible, sc64_minimap_explored);
 #endif
 #elif defined(SC_ORIGINAL_SKIRMISH)
+#ifdef FRONTIER_MINIMAP_HALF_RATE
+    /* Measurement only, off by default: the map and its dots refresh on
+     * every other frame, so the picture lags by up to one update. */
+    static u8 minimap_phase;
+    int minimap_refresh = (minimap_phase ^= 1u) != 0;
+    if (minimap_refresh)
+#endif
     frontier_minimap_gather();
 #else
     /* Neighboring tiles of the same shade can be painted together.
@@ -124,6 +134,9 @@ draw_minimap(void)
 #endif
 #ifdef FRONTIER_MINIMAP_DOTS
     (void)i; (void)x; (void)y;
+#ifdef FRONTIER_MINIMAP_HALF_RATE
+    if (minimap_refresh)
+#endif
     frontier_minimap_dots();
 #else
     /* The minimap rejects off-map enemies before reading the visibility grid. */
