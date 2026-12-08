@@ -48,6 +48,11 @@ int gfx_blit_band(int y,int height,const u8 *aligned_pixels);
  * The displayed page is never written while it is shown, so its bands can
  * stand in for an EWRAM copy of pixels that both pages must share. */
 int gfx_copy_band_from_front(int y,int height);
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Even-x, even-width rectangles to and from linear halfword storage. */
+int gfx_read_rect16(int x,int y,int width,int height,u16 *dst);
+int gfx_blit_rect16(int x,int y,int width,int height,const u16 *src);
+#endif
 /* Opaque indexed rows at any screen position; every source pixel is stored,
  * including color 0. Uses the current scene clip. */
 void gfx_blit_opaque(int x,int y,int width,int height,const u8 *indexed_pixels);
@@ -110,7 +115,11 @@ void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bott
 void gfx_frontier_unit_ring(int x, int y, u8 color);
 #ifdef SC_FRONTIER_PACKED_ACTORS
 void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill);
+/* The packed meter cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_vitals_rows(int x, int y, unsigned band, unsigned fill);
 #endif
+/* The fixed ring cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_ring_rows(int x, int y, u8 color);
 #endif
 
 /* Opaque meter row with a black divider at the first pixel of each cell. */

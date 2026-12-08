@@ -24,15 +24,18 @@ int main(void)
             for (int row = 0; row < 160; ++row)
                 for (int col = 0; col < 240; ++col)
                     expected[row * 240 + col] = gfx_test_pixel(col, row);
-            poison();
-            gfx_frontier_unit_ring(xs[x], ys[y], C_GREEN);
-            for (int row = 0; row < 160; ++row)
-                for (int col = 0; col < 240; ++col)
-                    if (expected[row * 240 + col] != gfx_test_pixel(col, row)) {
-                        fprintf(stderr, "ring mismatch at center %d,%d pixel %d,%d\n",
-                                xs[x], ys[y], col, row);
-                        return 1;
-                    }
+            for (int painter = 0; painter < 2; ++painter) {
+                poison();
+                if (painter) gfx_frontier_unit_ring_rows(xs[x], ys[y], C_GREEN);
+                else gfx_frontier_unit_ring(xs[x], ys[y], C_GREEN);
+                for (int row = 0; row < 160; ++row)
+                    for (int col = 0; col < 240; ++col)
+                        if (expected[row * 240 + col] != gfx_test_pixel(col, row)) {
+                            fprintf(stderr, "ring %d mismatch at center %d,%d pixel %d,%d\n",
+                                    painter, xs[x], ys[y], col, row);
+                            return 1;
+                        }
+            }
         }
     puts("Frontier fixed ring matches the original painter");
     return 0;

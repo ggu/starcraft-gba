@@ -593,6 +593,45 @@ int gfx_copy_band_from_front(int y,int height) {
 #endif
  return 1;
 }
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Copy a backbuffer rectangle with even x and width to or from linear
+ * halfword storage, one 16-bit DMA per row (VRAM takes no byte stores).
+ * Frontier keeps its cached command list in the OBJ tile VRAM with these. */
+static int gfx_rect16_valid(int x,int y,int width,int height,const void *buffer) {
+ return buffer&&!((uintptr_t)buffer&1)&&!(x&1)&&!(width&1)&&x>=0&&y>=0&&width>0&&height>0&&
+        x+width<=240&&y+height<=160;
+}
+int gfx_read_rect16(int x,int y,int width,int height,u16 *dst) {
+ if(!gfx_rect16_valid(x,y,width,height,dst))return 0;
+ volatile u16 *src=pixels+y*120+x/2;
+ for(int row=0;row<height;row++,src+=120,dst+=width/2) {
+#ifdef GBA_HOST
+  for(int i=0;i<width/2;i++)dst[i]=src[i];
+#else
+  REG32(0x040000d4)=(u32)src;
+  REG32(0x040000d8)=(u32)dst;
+  REG32(0x040000dc)=0x80000000u|(u32)(width/2);
+  while(REG32(0x040000dc)&0x80000000u){}
+#endif
+ }
+ return 1;
+}
+int gfx_blit_rect16(int x,int y,int width,int height,const u16 *src) {
+ if(!gfx_rect16_valid(x,y,width,height,src))return 0;
+ volatile u16 *dst=pixels+y*120+x/2;
+ for(int row=0;row<height;row++,dst+=120,src+=width/2) {
+#ifdef GBA_HOST
+  for(int i=0;i<width/2;i++)dst[i]=src[i];
+#else
+  REG32(0x040000d4)=(u32)src;
+  REG32(0x040000d8)=(u32)dst;
+  REG32(0x040000dc)=0x80000000u|(u32)(width/2);
+  while(REG32(0x040000dc)&0x80000000u){}
+#endif
+ }
+ return 1;
+}
+#endif
 void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
  if(!src||width<=0||height<=0||width>256||height>256||x>=240||x+width<=0)return;
 #ifdef GBA_SCENE_CLIP
@@ -1526,6 +1565,79 @@ HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
     dst[3] &= keep_right;
 }
 #endif
+
+#ifdef SC_ORIGINAL_SKIRMISH
+/* The fixed ring cut to the scene rows, from ROM: the rows the fast path
+ * would refuse at the top and bottom of the field. Each row holds the same
+ * pixels as in the whole ring; x must leave the ring horizontally whole. */
+void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
+{
+    int top = 12, bottom = 120;
+#ifdef GBA_SCENE_CLIP
+    if (top < gfx_clip_top) top = gfx_clip_top;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+#endif
+    if (x < 5 || x > 234) {
+        static const u8 half[4] = {5, 4, 4, 2};
+        gfx_ellipse_outline_rows(x, y, half, 3, top, bottom, color);
+        return;
+    }
+    u16 pair = color | ((u16)color << 8);
+    volatile u16 *mid = pixels + y * 120;
+    if (y >= top && y < bottom) {
+        frontier_ring_pixel(mid, x - 5, pair);
+        frontier_ring_pixel(mid, x + 5, pair);
+    }
+    for (int sign = -1; sign <= 1; sign += 2) {
+        if (y + sign >= top && y + sign < bottom) {
+            frontier_ring_pixel(mid + sign * 120, x - 4, pair);
+            frontier_ring_pixel(mid + sign * 120, x + 4, pair);
+        }
+        if (y + 2 * sign >= top && y + 2 * sign < bottom) {
+            frontier_ring_pair(mid + sign * 240, x - 4, pair);
+            frontier_ring_pair(mid + sign * 240, x + 3, pair);
+        }
+        if (y + 3 * sign >= top && y + 3 * sign < bottom)
+            frontier_ring_cap(mid + sign * 360, x - 2, pair);
+    }
+}
+#endif
+
+#ifdef SC_FRONTIER_PACKED_ACTORS
+/* The packed meter cut to the scene rows, from ROM, for bars the fast
+ * path refuses at the top and bottom of the field. 6 <= x + 6 < 240. */
+void gfx_frontier_unit_vitals_rows(int x, int y, unsigned band, unsigned fill)
+{
+    int top = 0, bottom = 160;
+#ifdef GBA_SCENE_CLIP
+    top = gfx_clip_top;
+    bottom = gfx_clip_bottom;
+#endif
+    unsigned phase = (unsigned)x & 3u;
+    unsigned offset = phase * 8;
+    u32 keep_left = (1u << offset) - 1u;
+    u32 keep_right = phase == 3 ? 0 : UINT32_MAX << (8 + offset);
+    typedef u32 __attribute__((may_alias)) word;
+    const u32 (*rows)[4][4] = frontier_vital_words[band][fill];
+    for (int row = 0; row < 4; ++row) {
+        if (y + row < top || y + row >= bottom) continue;
+        volatile word *dst = (volatile word *)(pixels + (y + row) * 120 + (x & ~3) / 2);
+        if (row == 0 || row == 3) {
+            dst[0] &= keep_left;
+            dst[1] = 0;
+            dst[2] = 0;
+            dst[3] &= keep_right;
+        } else {
+            const u32 *words = rows[row - 1][phase];
+            dst[0] = (dst[0] & keep_left) | words[0];
+            dst[1] = words[1];
+            dst[2] = words[2];
+            dst[3] = (dst[3] & keep_right) | words[3];
+        }
+    }
+}
+#endif
+
 
 /* Three two-pixel stores repeat a three-pixel cell without a divider test
  * for each pixel. The phase is measured from the unclipped meter origin. */
