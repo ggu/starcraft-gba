@@ -197,8 +197,10 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
     int best = -1, best_distance = radius * radius;
     const u32 *rectangle = frontier_target_rect(owner, min_x, max_x, min_y, max_y);
     /* |cx - x| < radius exactly when cx - (x - radius + 1), as an unsigned
-     * value, is below 2 radius - 1 (radius is positive). */
-    u32 left = (u32)(x - radius + 1), span = (u32)(2 * radius - 1);
+     * value, is below 2 radius - 1 (radius is positive). Coordinates and the
+     * dead entry's 32768 differ from x by less than 32768 - 128, so the test
+     * holds in the high half of a word, where it needs no mask. */
+    u32 left = (u32)(x - radius + 1) << 16, span = (u32)(2 * radius - 1) << 16;
     /* Visit bits in slot order to retain the original distance tie rule. */
     for (unsigned base = 0; base < 32 * FRONTIER_TARGET_WORDS; base += 32) {
         u32 candidates = *rectangle++;
@@ -209,7 +211,7 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
             /* Most sector candidates lie outside the horizontal range. The
              * mirror answers both range tests without the slot's record. */
             u32 xy = frontier_actor_xy[slot];
-            if ((xy & 0xffffu) - left >= span) continue;
+            if ((xy << 16) - left >= span) continue;
             int dx = (int)(xy & 0xffffu) - x;
             int dy = (int)(xy >> 16) - y;
             if (FAST_ABS(dy) >= radius) continue;
