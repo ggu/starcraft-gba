@@ -1881,6 +1881,7 @@ _Alignas(u32) static u8 visible[SC64_GRID_STORAGE_BYTES];
 #else
 static u8 visible[SC64_GRID_STORAGE_BYTES];
 #endif
+#include "frontier_field_marks.h"
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
 _Alignas(4)
 #endif
@@ -11795,6 +11796,9 @@ draw_death_vfx(int under)
         if (under ? !row->source && age < row->remnant_start : age >= row->burst_su) continue;
         int x = row->x - camx, y = row->y - camy + 12;
         if (!death_vfx_in_view(row, x, y)) continue;
+#ifdef FRONTIER_FIELD_MARKING
+        frontier_field_mark_death(row, x, y, under);
+#endif
 #ifdef SC64_DEATH_SOURCE_ART
         if (row->source && death_vfx_draw_source(row, x, y, age, under)) continue;
 #endif
@@ -13053,6 +13057,7 @@ draw_hud(void)
     if (menu_open) field_controls_draw_command_menu();
 #endif
     if (toast_timer && toast_id >= 0 && (unsigned)toast_id < sizeof(toast_text) / sizeof(toast_text[0])) {
+        FRONTIER_FIELD_MARK_RECT(54, 105, 132, 12);
 	gfx_rect(54, 105, 132, 12, C_PANEL);
 	gfx_frame(54, 105, 132, 12, C_EDGE);
 	gfx_text(59, 108, toast_text[toast_id], C_GOLD);
@@ -13217,6 +13222,10 @@ game_render(void)
         if (sc64_text_box_count()) race_text_box_draw();
 #endif
     }
+#ifdef FRONTIER_FIELD_MARKING
+    /* Pause and result panels, and full-screen pages, are not recorded. */
+    frontier_field_frame_end(screen == SCREEN_PLAY);
+#endif
     gfx_end();
 }
 

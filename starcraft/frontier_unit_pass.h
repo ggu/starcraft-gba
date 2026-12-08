@@ -110,6 +110,11 @@ frontier_draw_units(void)
         if (y - 3 < 12 || y + 3 >= 120) gfx_frontier_unit_ring_rows(x, y, selection_color(q->owner));
         else gfx_frontier_unit_ring(x, y, selection_color(q->owner));
     }
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < n; k++) {
+#ifdef FRONTIER_FIELD_MARKING
+        /* Ring, body, legs, cargo mark and meter of one unit. */
+        frontier_field_mark(spot[k].x - 9, spot[k].y - 9, spot[k].x + 10, spot[k].y + 16);
+#endif
         frontier_draw_unit_spot(&u[spot[k].slot], spot[k].x, spot[k].y);
+    }
 }
