@@ -5,6 +5,9 @@
 #if !defined(SC_ORIGINAL_SKIRMISH) || defined(SC64_RACES) || defined(SC64_IMPORTED_MISSION)
 #error "The Frontier target grid requires the original standalone actor rules"
 #endif
+#ifndef SC_FRONTIER_ACTOR_XY
+#error "The Frontier target grid reads the position mirror kept with steering"
+#endif
 _Static_assert(WORLD_W == 1024 && WORLD_H == 1024 && MAX_UNITS + MAX_BUILDINGS <= 128,
                "Frontier target masks cover at most 128 actors on a 1024-pixel map");
 

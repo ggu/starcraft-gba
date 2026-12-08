@@ -194,3 +194,51 @@ frontier_steer_best(const Unit *q, int speed, int from_cell, const s8 dx[8], con
     }
     return best;
 }
+
+/* move_toward() after the waypoint update. Nothing here writes the mover's
+ * record before its new position (the walk grid build writes only the
+ * grid), so its coordinates and waypoint stay in registers. */
+static inline __attribute__((always_inline)) void
+frontier_move_step(Unit *q, int speed)
+{
+    static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
+    static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
+    int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
+    int nx = qx < waypoint_x ? qx + speed : qx > waypoint_x ? qx - speed : qx;
+    int ny = qy < waypoint_y ? qy + speed : qy > waypoint_y ? qy - speed : qy;
+    if (!is_traversable(nx / 16, ny / 16, (qx / 16) + (qy / 16) * MAP_COLS)) {
+        q->path_timer = 0;
+        q->path_retry = 3;
+        return;
+    }
+    /* One neighbor scan answers both the intended step and the detour. */
+    int steer_blocked = frontier_steer_mask_at(qx, qy, speed);
+    if (!frontier_step_clear_at(q, qx, qy, nx, ny, steer_blocked)) {
+        int from_cell = qx / 16 + (qy / 16) * MAP_COLS;
+        int best = steer_blocked >= 0 && path_grid_valid
+            ? frontier_steer_pick_at(qx, qy, waypoint_x, waypoint_y, speed, from_cell,
+                                     (unsigned)steer_blocked)
+            : frontier_steer_best(q, speed, from_cell, dx, dy);
+        if (best < 0) {
+            q->path_timer = 0;
+            q->path_retry = 6;
+            return;
+        }
+        nx = qx + dx[best] * speed;
+        ny = qy + dy[best] * speed;
+    }
+    if (((qx ^ nx) | (qy ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
+    q->x = nx;
+    q->y = ny;
+    /* For a live, linked mover that stays in its cell the bucket move only
+     * rewrites the mirror entry. Every other case takes the full move,
+     * which writes only the collision index and the mirror. */
+    unsigned slot = (unsigned)(q - u);
+    if (sc64_unit_bucket_active && (unsigned)(nx | ny) < WORLD_W && slot < MAX_UNITS &&
+        sc64_unit_bucket_cell[slot] == (u16)sc64_unit_bucket_cell_at(nx, ny) && q->alive)
+        frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(nx, ny);
+    else
+        sc64_unit_bucket_move(q);
+    if (FAST_ABS(nx - waypoint_x) <= speed && FAST_ABS(ny - waypoint_y) <= speed)
+        q->path_timer = 0;
+}

@@ -6,6 +6,16 @@
     !defined(SC64_PERSISTENT_COLLISION_BUCKETS)
 #error "The Frontier position mirror requires the original standalone actor rules"
 #endif
+#ifndef SC_FRONTIER_TARGET_GRID
+#error "Frontier steering and the target grid share one position mirror"
+#endif
+#define SC_FRONTIER_ACTOR_XY 1
+/* Frontier movers read the steering mask and keep a waypoint for 24 steps,
+ * so the general step and straight-path queries run a few times per update
+ * from ROM; their fast-RAM bytes serve the actor loop, which is kept out of
+ * game_update()'s ROM Thumb body. */
+#define SC_FRONTIER_COLD
+#define SC_FRONTIER_LOOP GBA_HOT __attribute__((noinline))
 _Static_assert(WORLD_W == 1024 && WORLD_H == 1024 && MAX_UNITS + MAX_BUILDINGS <= 128,
                "Frontier position words hold two ten-bit coordinates for at most 128 actors");
 

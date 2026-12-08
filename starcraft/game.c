@@ -1555,12 +1555,11 @@ static Building sc64_pr_stage_fault_building;
 static Sc64PrPaidReceipt sc64_pr_stage_fault_receipt;
 #endif
 #endif
-#if defined(SC_FRONTIER_STEERING) || defined(SC_FRONTIER_TARGET_GRID)
-#if !defined(SC_FRONTIER_STEERING) || !defined(SC_FRONTIER_TARGET_GRID)
-#error "Frontier steering and the target grid share one position mirror"
-#endif
-#define SC_FRONTIER_ACTOR_XY 1
+#ifdef SC_FRONTIER_STEERING
 #include "frontier_actor_xy.h"
+#else
+#define SC_FRONTIER_COLD GBA_HOT
+#define SC_FRONTIER_LOOP GBA_HOT
 #endif
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
 #include "sc64_collision.h"
@@ -3911,13 +3910,7 @@ direct_path_clear_reference(int x, int y, int tx, int ty)
 /* Movement advances both axes first, then continues on the longer axis.
  * With in-bounds endpoints, every crossed cell is in the walk grid.
  * Simultaneous boundary crossings visit only the resulting diagonal cell. */
-#ifdef SC_FRONTIER_ACTOR_XY
-/* Frontier movers keep a waypoint for 24 steps, so this runs a few times
- * per update; its fast-RAM bytes serve the actor loop instead. */
-static int __attribute__((noinline))
-#else
-static int GBA_HOT __attribute__((noinline))
-#endif
+static int SC_FRONTIER_COLD __attribute__((noinline))
 direct_path_clear(int x, int y, int tx, int ty)
 {
     if (x == tx && y == ty) return 1;
@@ -4028,13 +4021,7 @@ unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 }
 #endif
 
-#ifdef SC_FRONTIER_STEERING
-/* Frontier movers read the steering mask instead; this general query
- * answers about one step per update and stays in ROM. */
-static int __attribute__((noinline))
-#else
-static int GBA_HOT
-#endif
+static int SC_FRONTIER_COLD
 unit_step_clear(const Unit *q, int nx, int ny)
 {
     if (nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H) return 0;
@@ -4204,26 +4191,22 @@ move_toward(Unit * q, int tx, int ty)
 	q->path_timer = 24;
     }
     q->path_timer--;
+#ifdef SC_FRONTIER_STEERING
+    frontier_move_step(q, speed);
+#ifdef SC64_DIAGNOSTIC_ORDERS
+    SC64_ORDER_DIAG_ACCUM(sc64_order_move_cycles, sc64_move_start);
+#endif
+    return;
+#endif
 #ifdef SC64_RACES
     speed=sc64_unit_stock_step(q,q->path_x,q->path_y);
     nx=sc64_stock_motion_axis(q->x,q->path_x,(unsigned)speed);
     ny=sc64_stock_motion_axis(q->y,q->path_y,(unsigned)speed);
-#elif defined(SC_FRONTIER_STEERING)
-    /* Nothing below writes the mover's record before its new position (the
-     * walk grid build writes only the grid), so its coordinates and
-     * waypoint stay in registers. */
-    int qx = q->x, qy = q->y, waypoint_x = q->path_x, waypoint_y = q->path_y;
-    nx = qx < waypoint_x ? qx + speed : qx > waypoint_x ? qx - speed : qx;
-    ny = qy < waypoint_y ? qy + speed : qy > waypoint_y ? qy - speed : qy;
 #else
     nx = q->x < q->path_x ? q->x + speed : q->x > q->path_x ? q->x - speed : q->x;
     ny = q->y < q->path_y ? q->y + speed : q->y > q->path_y ? q->y - speed : q->y;
 #endif
-#ifdef SC_FRONTIER_STEERING
-	if (!is_traversable(nx / 16, ny / 16, (qx / 16) + (qy / 16) * MAP_COLS)) {
-#else
 	if (!is_traversable(nx / 16, ny / 16, (q->x / 16) + (q->y / 16) * MAP_COLS)) {
-#endif
 	q->path_timer = 0;
 	q->path_retry = 3;
 #ifdef SC64_DIAGNOSTIC_ORDERS
@@ -4231,13 +4214,7 @@ move_toward(Unit * q, int tx, int ty)
 #endif
 	return;
     }
-#ifdef SC_FRONTIER_STEERING
-    /* One neighbor scan answers both the intended step and the detour. */
-    int steer_blocked = frontier_steer_mask_at(qx, qy, speed);
-    if (!frontier_step_clear_at(q, qx, qy, nx, ny, steer_blocked)
-#else
     if (!unit_step_clear(q, nx, ny)
-#endif
 #ifdef SC64_RACES
         && !sc64_move_blocked(q, nx, ny)
 #endif
@@ -4245,14 +4222,10 @@ move_toward(Unit * q, int tx, int ty)
 	static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
 	static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
 	int best = -1;
-#if !defined(SC_FRONTIER_STEERING) && (!defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST))
+#if !defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST)
 	int i, best_cost = 0x7fffffff;
 #endif
-#ifdef SC_FRONTIER_STEERING
-	int from_cell = qx / 16 + (qy / 16) * MAP_COLS;
-#else
 	int from_cell = q->x / 16 + (q->y / 16) * MAP_COLS;
-#endif
 	/* Local steering avoids repeatedly retrying the same occupied waypoint.
 	 * Static terrain still uses BFS; candidates may leave an occupied tile
 	 * but may never enter a different blocked cell. */
@@ -4276,11 +4249,6 @@ move_toward(Unit * q, int tx, int ty)
 	    }
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
-#elif defined(SC_FRONTIER_STEERING)
-	best = steer_blocked >= 0 && path_grid_valid
-	    ? frontier_steer_pick_at(qx, qy, waypoint_x, waypoint_y, speed, from_cell,
-	                             (unsigned)steer_blocked)
-	    : frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,
@@ -4313,35 +4281,8 @@ move_toward(Unit * q, int tx, int ty)
 #endif
             return;
 	}
-#ifdef SC_FRONTIER_STEERING
-	nx = qx + dx[best] * speed; ny = qy + dy[best] * speed;
-#else
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
-#endif
     }
-#ifdef SC_FRONTIER_STEERING
-    if (((qx ^ nx) | (qy ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
-    q->x = nx;
-    q->y = ny;
-    /* For a live, linked mover that stays in its cell the bucket move only
-     * rewrites the mirror entry. Every other case takes the full move. */
-    unsigned slot = (unsigned)(q - u);
-    if (sc64_unit_bucket_active && (unsigned)(nx | ny) < WORLD_W && slot < MAX_UNITS &&
-        sc64_unit_bucket_cell[slot] == (u16)sc64_unit_bucket_cell_at(nx, ny) && q->alive)
-        frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(nx, ny);
-    else
-        sc64_unit_bucket_move(q);
-    /* The bucket move writes only the collision index and the mirror. */
-    if (FAST_ABS(nx - waypoint_x) <= speed && FAST_ABS(ny - waypoint_y) <= speed)
-	q->path_timer = 0;
-#ifdef SC64_DIAGNOSTIC_ORDERS
-    SC64_ORDER_DIAG_ACCUM(sc64_order_move_cycles, sc64_move_start);
-#endif
-    return;
-#endif
-#ifdef SC_FRONTIER_TARGET_GRID
-    if (((q->x ^ nx) | (q->y ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
-#endif
     q->x = nx;
     q->y = ny;
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
@@ -9171,11 +9112,8 @@ static inline int race_bc_order_dispatch_needed(const Unit *q,int slot,int recha
 
 #ifdef SC64_IMPORTED_MISSION
 static void SC64_ORDERS_ATTR
-#elif defined(SC_FRONTIER_ACTOR_XY)
-/* Keep the actor loop out of game_update()'s ROM Thumb body. */
-static void GBA_HOT __attribute__((noinline))
 #else
-static void GBA_HOT
+static void SC_FRONTIER_LOOP
 #endif
 update_orders(void)
 {
