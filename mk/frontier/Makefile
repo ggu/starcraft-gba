@@ -6,11 +6,18 @@ ORIGINAL_SKIRMISH_FLAGS := -DSC_FRONTIER_PHASE_SIGHT -Ibuild -DSC64_SKIRMISH -DS
 $(FRONTIER_SIGHT_MASKS): tools/frontier_sight_masks.py | build
 	$(PYTHON) $< $@
 
+# The Frontier link: common/gba.ld with libgcc's ARM division routines in
+# IWRAM. Regions, the IWRAM guard and the stack reserve come from gba.ld.
+FRONTIER_LD := build/frontier-gba.ld
+FRONTIER_LDFLAGS = $(subst -Tcommon/gba.ld,-T$(FRONTIER_LD),$(LDFLAGS))
+$(FRONTIER_LD): common/gba.ld tools/frontier_link_script.py | build
+	$(PYTHON) tools/frontier_link_script.py common/gba.ld $@
+
 .PHONY: original-skirmish test-original-skirmish
 original-skirmish: build/Frontier-Skirmish-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier
-build/frontier-skirmish.elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-skirmish.map -lgcc -o $@
+build/frontier-skirmish.elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld $(FRONTIER_LD) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) $(COMMON) $(STARCRAFT) $(FRONTIER_LDFLAGS) -Wl,-Map,build/frontier-skirmish.map -lgcc -o $@
 	$(SIZE) $@
 build/Frontier-Skirmish-GBA.gba: build/frontier-skirmish.elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
@@ -29,8 +36,8 @@ define frontier_faction
 .PHONY: frontier-$(1)
 frontier-$(1): build/Frontier-$(2)-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier-$(1)
-build/frontier-$(1).elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
+build/frontier-$(1).elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld $(FRONTIER_LD) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(FRONTIER_LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
 	$(SIZE) $$@
 build/Frontier-$(2)-GBA.gba: build/frontier-$(1).elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $$< $$@
@@ -56,8 +63,8 @@ frontier-pacing-probe: build/Frontier-Pacing-Probe.gba
 frontier-pacing-data:
 build/frontier-pacing-data.c: frontier-pacing-data tools/frontier_pacing_fixture.py tools/frontier_win_replay.py $(FRONTIER_PACING_TAPE) | build
 	$(PYTHON) tools/frontier_pacing_fixture.py $(FRONTIER_PACING_TAPE) $(FRONTIER_PACING_SAVE_ARG) $@
-build/frontier-pacing-probe.elf: build/frontier-pacing-data.c common/frontier_pacing_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 -DSC_FRONTIER_PACING_PROBE $(COMMON) $(STARCRAFT) common/frontier_pacing_probe.c build/frontier-pacing-data.c $(LDFLAGS) -Wl,-Map,build/frontier-pacing-probe.map -lgcc -o $@
+build/frontier-pacing-probe.elf: build/frontier-pacing-data.c common/frontier_pacing_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld $(FRONTIER_LD) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CC) $(CFLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 -DSC_FRONTIER_PACING_PROBE $(COMMON) $(STARCRAFT) common/frontier_pacing_probe.c build/frontier-pacing-data.c $(FRONTIER_LDFLAGS) -Wl,-Map,build/frontier-pacing-probe.map -lgcc -o $@
 build/Frontier-Pacing-Probe.gba: build/frontier-pacing-probe.elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/fix_rom.py $@ 'FR PACE' XFPM
