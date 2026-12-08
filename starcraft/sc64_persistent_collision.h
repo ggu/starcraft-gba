@@ -132,7 +132,13 @@ sc64_unit_buckets_begin(void)
     sc64_unit_bucket_active = 1;
 }
 
+#ifdef SC_FRONTIER_ACTOR_XY
+/* Frontier movers that stay in their cell rewrite only the mirror entry
+ * (frontier_move_step()), so this runs on cell changes and spawns. */
+static void __attribute__((noinline))
+#else
 static void GBA_HOT
+#endif
 #if defined(SC64_T5_RUNTIME) && !defined(GBA_HOST)
 __attribute__((optimize("Os")))
 #endif
