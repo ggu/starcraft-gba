@@ -24,15 +24,21 @@
 static u8 frontier_hold_target[MAX_UNITS];
 static int unit_range(int type);
 
+/* The weapon range tick_combat_from() tests. It runs from ROM, and only
+ * for a unit whose remembered target passed every other test. */
+static int __attribute__((noinline))
+frontier_hold_range(const Unit *q)
+{
+#ifdef SC_FRONTIER_FACTION
+    return q->type == U_MARINE ? frontier_owner_profile(q->owner)->range : unit_range(q->type);
+#else
+    return unit_range(q->type);
+#endif
+}
+
 static int GBA_HOT __attribute__((noinline))
 frontier_combat_held(const Unit *q, int radius)
 {
-    /* The weapon range tick_combat_from() tests. */
-#ifdef SC_FRONTIER_FACTION
-    int range = q->type == U_MARINE ? frontier_owner_profile(q->owner)->range : unit_range(q->type);
-#else
-    int range = unit_range(q->type);
-#endif
     unsigned slot = (unsigned)(q - u);
     int x = q->x, y = q->y, owner = q->owner;
     /* The same preconditions as the grid path of nearest_enemy_typed(). */
@@ -49,7 +55,9 @@ frontier_combat_held(const Unit *q, int radius)
     if (FAST_ABS(dx) >= radius || FAST_ABS(dy) >= radius) return 0;
     if (t < MAX_UNITS ? !u[t].alive : !b[t - MAX_UNITS].alive) return 0;
     int d = dx * dx + dy * dy;
-    if (d >= radius * radius || d > range * range) return 0;
+    if (d >= radius * radius) return 0;
+    int range = frontier_hold_range(q);
+    if (d > range * range) return 0;
     if (owner == SIDE && !sc64_auto_target_visible((int)t, owner)) return 0;
 #ifdef SC_FRONTIER_ACTOR_XY_VERIFY
     /* The skipped query must find a target within weapon range. Its
