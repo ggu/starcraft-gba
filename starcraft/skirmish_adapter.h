@@ -85,7 +85,13 @@ add_owner_resources(int owner, int ore, int vespene)
     }
 }
 
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Frontier caches relations in its target grid; a few calls per update
+ * do not earn this function's fast-RAM footprint. */
+static int __attribute__((noinline))
+#else
 static int GBA_HOT
+#endif
 skirmish_hostile(int a, int other)
 {
     int bot;

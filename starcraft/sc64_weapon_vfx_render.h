@@ -212,8 +212,10 @@ static void GBA_HOT __attribute__((noinline)) frontier_muzzle_pixel(int x, int y
 }
 
 /* Muzzle strokes are four axis-aligned or diagonal pixels. Impact strokes
- * are a cross. The anchor guards leave room for offsets without overflow. */
-static void GBA_HOT __attribute__((noinline))
+ * are a cross. The anchor guards leave room for offsets without overflow.
+ * A stroke or two per frame: the pixel writer stays in fast RAM, this
+ * dispatcher runs from ROM. */
+static void __attribute__((noinline))
 frontier_muzzle_draw(int x0, int y0, int x1, int y1, int life, u8 color)
 {
     if ((unsigned)x0 + 4u < 248u && (unsigned)y0 - 8u < 116u) {

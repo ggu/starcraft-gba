@@ -22,56 +22,17 @@ sc64_z7_unit_has_weapon(int type)
 #include "frontier_target_query.h"
 #endif
 
-static int GBA_HOT
-nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
-                    SC64_P7_SOURCE_OWNER_PARAM)
+#ifndef SC64_RACES
+#if defined(SC_FRONTIER_TARGET_GRID) && !defined(SC_FRONTIER_TARGET_VERIFY)
+/* Frontier scans the lists only while the target grid is unusable, so the
+ * scan stays in ROM and leaves fast RAM to the grid query. */
+static int __attribute__((noinline))
+#else
+static inline __attribute__((always_inline)) int
+#endif
+nearest_enemy_lists(int x, int y, int owner, int max_distance)
 {
-    int result;
-#ifdef SC64_DIAGNOSTIC_ORDERS
-    u32 sc64_query_start = gba_clock();
-#endif
-#if defined(SC64_UNARMED_QUERY_SKIP) && !defined(SC64_RACES)
-#error "SC64_UNARMED_QUERY_SKIP requires SC64_RACES"
-#endif
-#ifdef SC64_UNARMED_QUERY_SKIP
-    /* Nothing in the ground or air weapon tables can damage a candidate.
-     * Keep attacker == -1 as the historical wildcard and leave invalid IDs
-     * to the ordinary checked query path. This deliberately uses damage_vs
-     * for both classes so the P3 air-only Scourge is not skipped. */
-    if (attacker >= 0 && attacker < SC_RU_COUNT &&
-#ifdef SC64_Z7_SCOURGE_COMBAT
-        !sc64_z7_unit_has_weapon(attacker)) {
-#else
-        sc64_race_unit_damage_vs(attacker, 0) <= 0 &&
-        sc64_race_unit_damage_vs(attacker, 1) <= 0) {
-#endif
-        result = -1;
-        goto sc64_query_done;
-    }
-#endif
-#ifdef SC64_RACES
-    if (target_lists_valid && sc64_target_index_active && max_distance > 0 &&
-        x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H)
-        result = sc64_target_nearest(x, y, owner, max_distance, attacker
-                                     SC64_P7_SOURCE_OWNER_ARG(SC64_P7_SOURCE_OWNER_VALUE));
-    else
-        result = nearest_enemy_scan(x, y, owner, max_distance, attacker
-                                    SC64_P7_SOURCE_OWNER_ARG(SC64_P7_SOURCE_OWNER_VALUE));
-#else
     int i, best = -1, best_distance = max_distance * max_distance, d;
-    (void)attacker;
-#ifdef SC_FRONTIER_TARGET_GRID
-    int indexed = -2;
-    if (target_lists_valid && frontier_target_grid_active &&
-        (unsigned)owner < 5u && max_distance > 0 && max_distance <= 128 &&
-        (unsigned)x < WORLD_W && (unsigned)y < WORLD_H) {
-        indexed = frontier_target_grid_find(x, y, owner, max_distance);
-#ifndef SC_FRONTIER_TARGET_VERIFY
-        result = indexed;
-        goto sc64_query_done;
-#endif
-    }
-#endif
     /* Only consult fog for candidates that could replace the current best. */
     if (target_lists_valid) {
         int p;
@@ -121,6 +82,60 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
             }
         }
     }
+    return best;
+}
+#endif
+
+static int GBA_HOT
+nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
+                    SC64_P7_SOURCE_OWNER_PARAM)
+{
+    int result;
+#ifdef SC64_DIAGNOSTIC_ORDERS
+    u32 sc64_query_start = gba_clock();
+#endif
+#if defined(SC64_UNARMED_QUERY_SKIP) && !defined(SC64_RACES)
+#error "SC64_UNARMED_QUERY_SKIP requires SC64_RACES"
+#endif
+#ifdef SC64_UNARMED_QUERY_SKIP
+    /* Nothing in the ground or air weapon tables can damage a candidate.
+     * Keep attacker == -1 as the historical wildcard and leave invalid IDs
+     * to the ordinary checked query path. This deliberately uses damage_vs
+     * for both classes so the P3 air-only Scourge is not skipped. */
+    if (attacker >= 0 && attacker < SC_RU_COUNT &&
+#ifdef SC64_Z7_SCOURGE_COMBAT
+        !sc64_z7_unit_has_weapon(attacker)) {
+#else
+        sc64_race_unit_damage_vs(attacker, 0) <= 0 &&
+        sc64_race_unit_damage_vs(attacker, 1) <= 0) {
+#endif
+        result = -1;
+        goto sc64_query_done;
+    }
+#endif
+#ifdef SC64_RACES
+    if (target_lists_valid && sc64_target_index_active && max_distance > 0 &&
+        x >= 0 && y >= 0 && x < WORLD_W && y < WORLD_H)
+        result = sc64_target_nearest(x, y, owner, max_distance, attacker
+                                     SC64_P7_SOURCE_OWNER_ARG(SC64_P7_SOURCE_OWNER_VALUE));
+    else
+        result = nearest_enemy_scan(x, y, owner, max_distance, attacker
+                                    SC64_P7_SOURCE_OWNER_ARG(SC64_P7_SOURCE_OWNER_VALUE));
+#else
+    (void)attacker;
+#ifdef SC_FRONTIER_TARGET_GRID
+    int indexed = -2;
+    if (target_lists_valid && frontier_target_grid_active &&
+        (unsigned)owner < 5u && max_distance > 0 && max_distance <= 128 &&
+        (unsigned)x < WORLD_W && (unsigned)y < WORLD_H) {
+        indexed = frontier_target_grid_find(x, y, owner, max_distance);
+#ifndef SC_FRONTIER_TARGET_VERIFY
+        result = indexed;
+        goto sc64_query_done;
+#endif
+    }
+#endif
+    int best = nearest_enemy_lists(x, y, owner, max_distance);
 #if defined(SC_FRONTIER_TARGET_GRID) && defined(SC_FRONTIER_TARGET_VERIFY)
     if (indexed != -2 && indexed != best) __builtin_trap();
 #endif
