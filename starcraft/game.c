@@ -3728,7 +3728,7 @@ can_place(int type, int x, int y)
     return can_place_except_worker(type, x, y, -1);
 }
 
-static int GBA_HOT
+static int GBA_HOT_NOT_FRONTIER
 is_traversable(int col, int row, int from_cell)
 {
     int cell;
@@ -11812,7 +11812,7 @@ static void sc64_hud_bottom_band_invalidate(void);
 #include "frontier_minimap.h"
 #endif
 
-static void
+static void FRONTIER_HOT
 sc64_minimap_dot(int x, int y, u8 color)
 {
 #ifdef SC_ORIGINAL_SKIRMISH
@@ -11830,7 +11830,7 @@ sc64_minimap_dot(int x, int y, u8 color)
 #endif
 }
 
-static void
+static void FRONTIER_PASS
 draw_minimap(void)
 {
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)

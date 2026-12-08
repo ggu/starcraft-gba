@@ -401,7 +401,7 @@ void gfx_set_clip_y(int top,int bottom) {
  if(top<0||top>bottom||bottom>160)return;
  gfx_clip_top=(u8)top; gfx_clip_bottom=(u8)bottom;
 }
-u16 gfx_get_clip_y(void) {
+FRONTIER_HOT u16 gfx_get_clip_y(void) {
  return (u16)(gfx_clip_top|((u16)gfx_clip_bottom<<8));
 }
 #endif
@@ -676,7 +676,7 @@ void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
 #ifdef SC_FRONTIER_FACTION
 /* Fixed 24x24 minimap at an odd x origin. Preserve the two neighboring
  * pixels and transfer the six interior words without an inner loop. */
-void gfx_frontier_minimap_blit(const u32 *in)
+FRONTIER_HOT void gfx_frontier_minimap_blit(const u32 *in)
 {
 #ifdef GBA_SCENE_CLIP
     if (gfx_clip_top > 129 || gfx_clip_bottom < 153) {
@@ -1704,7 +1704,7 @@ void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty)
 
 #ifdef SC_FRONTIER_TERRAIN_BANDS
 /* Copy a completed 240-pixel scanline into consecutive framebuffer rows. */
-void gfx_repeat_scanline(int y, int height, const u32 *source)
+FRONTIER_HOT void gfx_repeat_scanline(int y, int height, const u32 *source)
 {
     if (!source || y < 0 || height < 1 || height > 160 || y > 160 - height) return;
 #ifdef GBA_SCENE_CLIP
@@ -1764,9 +1764,15 @@ void gfx_fill_rows(int y, int height, u8 color)
 #else
 #define SHAPE_HOT HOT
 #endif
-/* Clip the vertical edges together and leave their row loop in ROM to
- * preserve the shared IWRAM shape budget. */
-static void __attribute__((noinline))
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define SHAPE_RARE FRONTIER_ROM
+#else
+#define SHAPE_RARE SHAPE_HOT
+#endif
+/* Clip the vertical edges together. Their row loop stays in ROM to
+ * preserve the shared IWRAM shape budget, except on the Frontier
+ * cartridges, whose selection frames and HUD boxes draw it every frame. */
+static void FRONTIER_HOT __attribute__((noinline))
 gfx_frame_sides(int x0, int x1, int y, int height, u8 color)
 {
 #ifdef GBA_SCENE_CLIP
@@ -1819,7 +1825,7 @@ gfx_frame_sides(int x0, int x1, int y, int height, u8 color)
     } while (--rows);
 }
 
-SHAPE_HOT void gfx_frame(int x, int y, int width, int height, u8 color)
+SHAPE_RARE void gfx_frame(int x, int y, int width, int height, u8 color)
 {
     gfx_rect(x, y, width, 1, color);
     gfx_rect(x, y + height - 1, width, 1, color);
@@ -1827,7 +1833,7 @@ SHAPE_HOT void gfx_frame(int x, int y, int width, int height, u8 color)
 }
 int absi(int x){return x<0?-x:x;}
 int clampi(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
-SHAPE_HOT void gfx_line(int x0,int y0,int x1,int y1,u8 c){
+SHAPE_RARE void gfx_line(int x0,int y0,int x1,int y1,u8 c){
 #ifdef GBA_SHAPES_ROM_ARM
  if(y0==y1){
     if((unsigned)y0>=160)return;

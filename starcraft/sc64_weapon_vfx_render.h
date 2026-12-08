@@ -204,7 +204,7 @@ sc64_weapon_vfx_moving(int style, int color, int x0, int y0, int x1, int y1,
 }
 
 #ifdef SC_FRONTIER_PACKED_ACTORS
-static void GBA_HOT __attribute__((noinline)) frontier_muzzle_pixel(int x, int y, u8 color)
+static void __attribute__((noinline)) frontier_muzzle_pixel(int x, int y, u8 color)
 {
     if ((unsigned)x < 240u && (unsigned)y - 12u < 108u &&
         SC64_WEAPON_VFX_VISIBLE(x, y))

@@ -13,6 +13,26 @@ typedef int32_t s32;
 #else
 #define GBA_HOT __attribute__((section(".iwram"),long_call,target("arm")))
 #endif
+/* Code the Frontier cartridges run from IWRAM as ARM. Every other profile
+ * keeps its own placement, so these expand to nothing there. FRONTIER_PASS
+ * also keeps a draw pass out of its caller, so the pass alone is resident.
+ * docs/audits/2026-12-08-frontier-iwram-budget.md ranks what is placed. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define FRONTIER_HOT GBA_HOT
+#define FRONTIER_PASS GBA_HOT __attribute__((noinline))
+#define FRONTIER_ROM __attribute__((noinline))
+#else
+#define FRONTIER_HOT
+#define FRONTIER_PASS
+#define FRONTIER_ROM
+#endif
+/* Code other profiles run from IWRAM that the Frontier cartridges keep in
+ * ROM, where it costs less than the passes it makes room for. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define GBA_HOT_NOT_FRONTIER FRONTIER_ROM
+#else
+#define GBA_HOT_NOT_FRONTIER GBA_HOT
+#endif
 enum { KEY_A=1,KEY_B=2,KEY_SELECT=4,KEY_START=8,KEY_RIGHT=16,KEY_LEFT=32,KEY_UP=64,KEY_DOWN=128,KEY_R=256,KEY_L=512 };
 enum { C_BLACK=0,C_WHITE,C_DIM,C_PANEL,C_EDGE,C_RED,C_RED_DARK,C_GREEN,C_GREEN_DARK,C_BLUE,C_BLUE_DARK,C_GOLD,C_GOLD_DARK,C_CYAN,C_PURPLE,C_ORANGE,C_BROWN,C_DIRT,C_STONE,C_GRASS,C_SAND,C_SILVER,C_SKIN,C_SHADOW,C_TERRAN,C_ZERG,C_PROTOSS,C_LAVA,C_BLOOD,C_FOG,C_UI,C_HIGHLIGHT };
 void gba_init(void);
