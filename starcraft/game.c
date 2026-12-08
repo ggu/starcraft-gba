@@ -8786,6 +8786,7 @@ tick_combat_from(Unit * q, int target, int validated)
 #endif
     if (target < 0 || !target_alive(target))
 	return;
+    FRONTIER_HOLD_NOTE(q, target);
 #ifdef SC64_P6_COMBAT_ENABLED
     if (race_p6_combat_infested_attack(q, target)) return;
 #endif
@@ -9357,6 +9358,7 @@ target_lists_unavailable:
             && q->owner == SIDE
 #endif
             ) {
+            FRONTIER_HOLD(q, SC64_PR_ACQUIRE_RANGE(q) + 1);
             target = nearest_enemy_typed(q->x,q->y,q->owner,SC64_PR_ACQUIRE_RANGE(q)+1
 #ifdef SC64_RACES
                 +18
@@ -9531,6 +9533,7 @@ target_lists_unavailable:
 
 	if (q->order == ORDER_ATTACK_MOVE) {
 #if defined(SC64_SKIRMISH) || defined(SC64_RACES)
+            FRONTIER_HOLD(q, 64);
             target = nearest_enemy_typed(q->x,q->y,q->owner,
 #ifdef SC64_RACES
                 SC64_PR_FAR_RANGE(q),

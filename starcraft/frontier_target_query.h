@@ -153,7 +153,7 @@ static inline unsigned frontier_target_bit_index(u32 bit)
     return frontier_target_bit_shift[(bit * 0x077cb531u) >> 27];
 }
 
-static const u32 *GBA_HOT
+static const u32 *GBA_HOT __attribute__((noinline))
 frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
 {
     /* Each of the four sector indices occupies five bits. */

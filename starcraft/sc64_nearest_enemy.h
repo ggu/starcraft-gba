@@ -110,3 +110,9 @@ sc64_query_done:
 static int nearest_enemy(int x,int y,int owner,int distance) {
     return nearest_enemy_typed(x,y,owner,distance,-1 SC64_P7_SOURCE_OWNER_ARG(-1));
 }
+#if defined(SC_FRONTIER_TARGET_GRID) && !defined(SC64_RACES)
+#include "frontier_combat_hold.h"
+#else
+#define FRONTIER_HOLD(q, radius) ((void)0)
+#define FRONTIER_HOLD_NOTE(q, target) ((void)0)
+#endif
