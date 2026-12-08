@@ -64,10 +64,15 @@ static int frontier_visible_valid;
 #ifdef SC_FRONTIER_FOG_SIGNAL
 /* The fog change signal. Every change of a visible or explored tile sets
  * its bit, in the union's two-words-per-row layout, for each consumer: the
- * two display pages and the minimap. A consumer reads and clears its own
- * bits; the row words say which rows hold any. Replacing either grid
- * (restart, load) advances the epoch instead, which invalidates all. */
+ * minimap and, with the field cache, the two display pages. A consumer
+ * reads and clears its own bits; the row words say which rows hold any.
+ * Replacing either grid (restart, load) advances the epoch instead, which
+ * invalidates all. */
+#ifdef SC_FRONTIER_FIELD_CACHE
 enum { FRONTIER_FOG_CONSUMERS = 3, FRONTIER_FOG_MINIMAP = 2 };
+#else
+enum { FRONTIER_FOG_CONSUMERS = 1, FRONTIER_FOG_MINIMAP = 0 };
+#endif
 static u32 frontier_fog_epoch;
 static u32 frontier_fog_cells[FRONTIER_FOG_CONSUMERS][MAP_ROWS * 2];
 static u32 frontier_fog_rows[FRONTIER_FOG_CONSUMERS][MAP_ROWS / 32];
@@ -83,6 +88,17 @@ frontier_fog_note(unsigned word, u32 cells)
     }
 }
 
+/* The lowest set bit of a nonzero word. ARMv4 has no count-zeros
+ * instruction and the library routine is slow. */
+static inline int
+frontier_ctz(u32 x)
+{
+    static const u8 table[32] = {
+        0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
+        31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9};
+    return table[((x & -x) * 0x077cb531u) >> 27];
+}
+
 /* Clear one consumer's bits after it has used them. */
 static inline void
 frontier_fog_consume(unsigned consumer)
@@ -90,7 +106,7 @@ frontier_fog_consume(unsigned consumer)
     u32 *cells = frontier_fog_cells[consumer];
     for (unsigned w = 0; w < MAP_ROWS / 32; ++w) {
         for (u32 rows = frontier_fog_rows[consumer][w]; rows; rows &= rows - 1) {
-            unsigned row = w * 32u + (unsigned)__builtin_ctz(rows);
+            unsigned row = w * 32u + (unsigned)frontier_ctz(rows);
             cells[2 * row] = cells[2 * row + 1] = 0;
         }
         frontier_fog_rows[consumer][w] = 0;

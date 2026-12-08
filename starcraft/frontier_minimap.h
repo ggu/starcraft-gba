@@ -91,7 +91,7 @@ frontier_minimap_fog_gather(void)
 {
     if (!frontier_minimap_fog_valid || frontier_minimap_fog_epoch != frontier_fog_epoch) {
         frontier_minimap_gather();
-        memcpy(frontier_minimap_fog, frontier_minimap_raster, sizeof(frontier_minimap_fog));
+        for (int i = 0; i < 24 * 6; ++i) frontier_minimap_fog[i] = frontier_minimap_raster[i];
         frontier_minimap_fog_valid = 1;
         frontier_minimap_fog_epoch = frontier_fog_epoch;
         frontier_fog_consume(FRONTIER_FOG_MINIMAP);
@@ -110,7 +110,8 @@ frontier_minimap_fog_gather(void)
         }
         frontier_fog_consume(FRONTIER_FOG_MINIMAP);
     }
-    memcpy(frontier_minimap_raster, frontier_minimap_fog, sizeof(frontier_minimap_raster));
+    /* A word loop: the library copy moves bytes. */
+    for (int i = 0; i < 24 * 6; ++i) frontier_minimap_raster[i] = frontier_minimap_fog[i];
 }
 #endif
 
