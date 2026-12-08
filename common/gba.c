@@ -1681,10 +1681,30 @@ gfx_frame_sides(int x0, int x1, int y, int height, u8 color)
     unsigned left_column = (unsigned)x0 >> 1;
     unsigned right_column = (unsigned)x1 >> 1;
     volatile u16 *row = pixels + y * 120;
-    for (; y < end; ++y, row += 120) {
-        if (draw_left) row[left_column] = (row[left_column] & left_mask) | left_color;
-        if (draw_right) row[right_column] = (row[right_column] & right_mask) | right_color;
+    int rows = end - y;
+    /* One pointer per edge and a counted loop: the ROM loop no longer
+     * retests either edge or rebuilds its address on each row. Within a
+     * row the left edge is still written first. */
+    if (draw_left && draw_right) {
+        volatile u16 *left = row + left_column, *right = row + right_column;
+        do {
+            *left = (u16)((*left & left_mask) | left_color);
+            *right = (u16)((*right & right_mask) | right_color);
+            left += 120;
+            right += 120;
+        } while (--rows);
+        return;
     }
+    if (!draw_left) {
+        left_column = right_column;
+        left_mask = right_mask;
+        left_color = right_color;
+    }
+    row += left_column;
+    do {
+        *row = (u16)((*row & left_mask) | left_color);
+        row += 120;
+    } while (--rows);
 }
 
 SHAPE_HOT void gfx_frame(int x, int y, int width, int height, u8 color)
