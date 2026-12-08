@@ -622,6 +622,72 @@ Playing is optional and requires mGBA:
 
 The wrapper launches the built ROM and keeps local emulator state in `.local/play/starcraft/`. The game code is in `starcraft/`, including `starcraft/game.c`; GBA display and input support is in `common/`. Host-side behavioral tests are in `tests/`, and build, conversion, validation, and emulator helper scripts are in `tools/`.
 
+### Frontier pacing gate
+
+The gate checks that the Frontier cartridges keep presenting every update
+at two VBlanks in the dense benchmarks of
+`tests/frontier_dense_benchmarks.json`. It measures the mGBA 0.10.5
+emulator, not a physical GBA: every figure is an emulated cycle count. The
+counts are deterministic, so the same ROM and tape give the same numbers
+on every run and every machine.
+
+```sh
+make frontier-pace-runner      # once: local profiling runner in build/
+./dev pace                     # or: make frontier-pace
+./dev pace --quick             # full-melee and combat-effects only
+./dev pace --cartridge all     # Foundry, Rovers and Bulwark
+```
+
+`./dev pace` builds the cartridges with `make -j2 frontier-factions`, runs
+each benchmark through `tools/frontier_dense_bench.py frame` and prints a
+table per run: `game_update` and total busy cycles (mean, p95, max), the
+minimum slack to the 561,792-cycle deadline, the updates over it, the
+VBlanks-per-update histogram and the updates per second. It exits 1 when,
+for any benchmark:
+
+* an update is presented more than two VBlanks after the previous one;
+* an update's busy time exceeds the deadline;
+* total busy p95 or max exceeds its budget in
+  `tests/frontier_pace_budgets.json`;
+* static ROM text, IWRAM or EWRAM use of a cartridge exceeds its budget.
+
+A failure names the benchmark, the update and its index in the window,
+the game tick and the frame category that used the most cycles in that
+update. `build/frontier-pace/pace-result.json` holds the full result, and
+one folder per run holds the `frame` output.
+
+Budgets are measured value plus 3% for cycles, 1% for ROM text and EWRAM,
+and 0 bytes for IWRAM. The counts do not vary between runs, so the margin
+only absorbs code-layout drift that a reviewer would not want to sign
+off on. IWRAM has only tens of bytes before its linker guard, so each
+byte is a reviewed change. After a deliberate change, refresh the file
+and commit the one-line diffs it prints:
+
+```sh
+./dev pace --update-budgets            # add --cartridge all to refresh every cartridge's memory
+```
+
+`--update-budgets` keeps entries it did not measure. Pacing and the
+deadline still gate in this mode.
+
+`--compare BASE` also requires the same state digests, exported SRAM and
+presented pages as `BASE`, which is an earlier gate output folder or a
+build folder holding the three cartridges' ROMs and ELFs. `--build DIR`
+measures the ROMs in `DIR` without building. `--bench NAME` (repeatable)
+selects benchmarks.
+
+The runner is the first that exists of `--runner`,
+`$SC64_HEADLESS_RUNNER`, `build/`, then
+`~/.local/share/starcraft-playtest/` (in each folder
+`sc64-headless-profile`, then `sc64-headless-replay`).
+`make frontier-pace-runner` compiles `tools/sc64_headless_replay.c` with
+`-DSC64_HEADLESS_PROFILE` against the mGBA 0.10.5 tree named by `MGBA_SRC`
+and `MGBA_BUILD`. With no runner, or with one that lacks the profiling
+commands, the gate says so and exits 0. `--require-runner` makes that
+exit 2. The gate is not part of `./dev test`; its decision logic is
+tested there, without an emulator, by
+`tests/test_sc64_frontier_pace_gate.py`.
+
 ## Optional unified profile
 
 The unified campaign/custom-game profile requires a user-supplied StarCraft 64 USA ROM that you are entitled to use. The supported input is a `.z64`, `.v64`, or `.n64` file, or a ZIP containing exactly one 32 MiB N64 image. Preparation normalizes byte order and verifies SHA-1 `a36d91b5aac7bb95df0d7de5f9814f5270e25c2b`. It does not download a ROM. The pinned `sc64-maps` extractor is GPL-3.0-or-later and is not vendored; the first preparation clones it from its public upstream into ignored `references/`, which requires Git and network access.

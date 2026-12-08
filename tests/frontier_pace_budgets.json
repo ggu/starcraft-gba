@@ -1,0 +1,51 @@
+{
+  "about": "Budgets for tools/frontier_pace_gate.py (make frontier-pace). Cycle budgets are emulated mGBA cycles per update of total busy time over the benchmark window (all cartridges share one budget); memory budgets are bytes from the linked ELF. budget = measured + ceil(measured * margin / 100). Refresh with ./dev pace --update-budgets and review the diff.",
+  "source_commit": "a383fe14943231a298f677164dd483eb9c3eaf82",
+  "measured_with": "mGBA 0.10.5 headless profiling runner (tools/sc64_headless_replay.c, -DSC64_HEADLESS_PROFILE)",
+  "deadline_cycles": 561792,
+  "cycle_margin_percent": 3.0,
+  "memory_margin_percent": {"rom_text_bytes": 1.0, "iwram_code_and_data_bytes": 0.0, "ewram_data_bytes": 1.0, "ewram_bss_bytes": 1.0},
+  "cycles": {
+    "combat-effects": {
+      "busy_max": {"measured": 519187, "budget": 534763},
+      "busy_p95": {"measured": 452434, "budget": 466008}
+    },
+    "crowded-routes": {
+      "busy_max": {"measured": 428043, "budget": 440885},
+      "busy_p95": {"measured": 399127, "budget": 411101}
+    },
+    "full-melee": {
+      "busy_max": {"measured": 509032, "budget": 524303},
+      "busy_p95": {"measured": 476878, "budget": 491185}
+    },
+    "mass-move": {
+      "busy_max": {"measured": 536562, "budget": 552659},
+      "busy_p95": {"measured": 279646, "budget": 288036}
+    },
+    "worker-economy": {
+      "busy_max": {"measured": 278068, "budget": 286411},
+      "busy_p95": {"measured": 252254, "budget": 259822}
+    }
+  },
+  "memory": {
+    "bulwark": {
+      "rom_text_bytes": {"measured": 111496, "budget": 112611},
+      "iwram_code_and_data_bytes": {"measured": 20952, "budget": 20952},
+      "ewram_data_bytes": {"measured": 72, "budget": 73},
+      "ewram_bss_bytes": {"measured": 83836, "budget": 84675}
+    },
+    "foundry": {
+      "rom_text_bytes": {"measured": 111448, "budget": 112563},
+      "iwram_code_and_data_bytes": {"measured": 20952, "budget": 20952},
+      "ewram_data_bytes": {"measured": 72, "budget": 73},
+      "ewram_bss_bytes": {"measured": 83836, "budget": 84675}
+    },
+    "rovers": {
+      "rom_text_bytes": {"measured": 111472, "budget": 112587},
+      "iwram_code_and_data_bytes": {"measured": 20952, "budget": 20952},
+      "ewram_data_bytes": {"measured": 72, "budget": 73},
+      "ewram_bss_bytes": {"measured": 83836, "budget": 84675}
+    }
+  },
+  "rom_sha256": {"bulwark": "f5b6059ceb606745daf98897121fb855de32621caf115763c3b61f4373cd759c", "foundry": "67154413ca3529f659d39aad4c649c73bbe766fe9e91e21847d71aba0833efc5", "rovers": "d2fdcd64dc34fab8f33a49fbce37190a313756ac2819ee4a5daa719b7b8a8a37"}
+}

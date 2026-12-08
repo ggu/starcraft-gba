@@ -62,6 +62,23 @@ build/Frontier-Pacing-Probe.gba: build/frontier-pacing-probe.elf tools/fix_rom.p
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/fix_rom.py $@ 'FR PACE' XFPM
 
+# Pacing gate over the dense benchmarks (emulated mGBA cycles, not a physical GBA).
+# Skips with exit 0 when no profiling runner is found; see docs/DEVELOPMENT.md.
+# Pass options with FRONTIER_PACE_ARGS, for example FRONTIER_PACE_ARGS=--quick.
+FRONTIER_PACE_ARGS ?=
+MGBA_PLAYTEST ?= $(HOME)/.local/share/starcraft-playtest
+MGBA_SRC ?= $(MGBA_PLAYTEST)/mgba-0.10.5
+MGBA_BUILD ?= $(MGBA_PLAYTEST)/mgba-build
+.PHONY: frontier-pace frontier-pace-runner
+frontier-pace:
+	$(PYTHON) tools/frontier_pace_gate.py $(FRONTIER_PACE_ARGS)
+# Local profiling runner; reads the mGBA 0.10.5 source and build tree, writes only build/.
+frontier-pace-runner: build/sc64-headless-profile
+build/sc64-headless-profile: tools/sc64_headless_replay.c | build
+	@test -f "$(MGBA_BUILD)/libmgba.a" || { echo "no $(MGBA_BUILD)/libmgba.a; set MGBA_SRC and MGBA_BUILD to an mGBA 0.10.5 source and build tree" >&2; exit 1; }
+	cc -std=gnu11 -O2 -DM_CORE_GBA -DUSE_DEBUGGERS -DBUILD_STATIC -DSC64_HEADLESS_PROFILE \
+	  -I"$(MGBA_SRC)/include" -I"$(MGBA_BUILD)/include" $< "$(MGBA_BUILD)/libmgba.a" -lm -lpthread -o $@
+
 build/test-frontier-campaign-save: tests/frontier_campaign_save.c common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile | build
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -DGBA_HOST -DSC_FRONTIER_FACTION=0 $< -o $@
 
