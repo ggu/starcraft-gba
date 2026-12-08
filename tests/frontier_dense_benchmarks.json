@@ -7,5 +7,11 @@
   "from_update": 24627, "end": 25230},
  {"name": "worker-economy", "load": "many active workers: about 29 of 37 live units mining or building on Stone Gardens",
   "tape": "tests/frontier_battle_inputs/stone-gardens-bulwark-three-foundry-ffa.json",
-  "from_update": 2501, "end": 3101}
+  "from_update": 2501, "end": 3101},
+ {"name": "full-melee", "load": "full melee: the human army attack-moves into three allied CPU armies; 88 to 66 of 96 unit slots alive on Stone Gardens",
+  "tape": "tests/frontier_battle_inputs/stone-gardens-bulwark-full-melee.json",
+  "from_update": 24380, "end": 24580},
+ {"name": "mass-move", "load": "mass move: all 45 human fighters ordered across Transit Yard through the 64-pixel top gap; 87-89 units alive",
+  "tape": "tests/frontier_battle_inputs/transit-yard-foundry-mass-move.json",
+  "from_update": 42850, "end": 43450}
 ]
