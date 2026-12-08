@@ -141,7 +141,7 @@ static uint64_t frontier_route_open_row(unsigned row)
     reachable |= (reachable shift amount) & open; \
     open &= open shift amount
 
-static inline uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, int to_right)
+static GBA_HOT __attribute__((noinline)) uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, int to_right)
 {
     uint64_t reachable = seeds & open;
     if (!reachable) return 0;
