@@ -12,6 +12,9 @@
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_HAS_TERRAIN_ART) && !defined(SC64_SOFT_FOG) && !defined(SC64_IMPORTED_MISSION)
 #include "frontier_terrain.h"
 #endif
+#if defined(SC_DEFAULT_UI) && defined(SC_FRONTIER_COMMAND_REUSE)
+#include "frontier_command_menu.h"
+#endif
 
 static inline int
 mineral_in_view(const Mineral *mineral, int x, int y)
@@ -558,7 +561,9 @@ sc64_tile_background_done:
 #ifdef SC_COMMAND_RING
     command_ring_draw(x, y);
 #endif
-#ifdef SC_DEFAULT_UI
+#if defined(SC_DEFAULT_UI) && defined(SC_FRONTIER_COMMAND_REUSE)
+    if (menu_open) frontier_draw_command_menu();
+#elif defined(SC_DEFAULT_UI)
     if (menu_open) field_ui_draw_command_menu();
 #elif defined(SC64_FIELD_CONTROLS)
     /* The imported command panel is drawn above transient mission messages

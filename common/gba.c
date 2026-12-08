@@ -593,6 +593,45 @@ int gfx_copy_band_from_front(int y,int height) {
 #endif
  return 1;
 }
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Copy a backbuffer rectangle with even x and width to or from linear
+ * halfword storage, one 16-bit DMA per row (VRAM takes no byte stores).
+ * Frontier keeps its cached command list in the OBJ tile VRAM with these. */
+static int gfx_rect16_valid(int x,int y,int width,int height,const void *buffer) {
+ return buffer&&!((uintptr_t)buffer&1)&&!(x&1)&&!(width&1)&&x>=0&&y>=0&&width>0&&height>0&&
+        x+width<=240&&y+height<=160;
+}
+int gfx_read_rect16(int x,int y,int width,int height,u16 *dst) {
+ if(!gfx_rect16_valid(x,y,width,height,dst))return 0;
+ volatile u16 *src=pixels+y*120+x/2;
+ for(int row=0;row<height;row++,src+=120,dst+=width/2) {
+#ifdef GBA_HOST
+  for(int i=0;i<width/2;i++)dst[i]=src[i];
+#else
+  REG32(0x040000d4)=(u32)src;
+  REG32(0x040000d8)=(u32)dst;
+  REG32(0x040000dc)=0x80000000u|(u32)(width/2);
+  while(REG32(0x040000dc)&0x80000000u){}
+#endif
+ }
+ return 1;
+}
+int gfx_blit_rect16(int x,int y,int width,int height,const u16 *src) {
+ if(!gfx_rect16_valid(x,y,width,height,src))return 0;
+ volatile u16 *dst=pixels+y*120+x/2;
+ for(int row=0;row<height;row++,dst+=120,src+=width/2) {
+#ifdef GBA_HOST
+  for(int i=0;i<width/2;i++)dst[i]=src[i];
+#else
+  REG32(0x040000d4)=(u32)src;
+  REG32(0x040000d8)=(u32)dst;
+  REG32(0x040000dc)=0x80000000u|(u32)(width/2);
+  while(REG32(0x040000dc)&0x80000000u){}
+#endif
+ }
+ return 1;
+}
+#endif
 void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
  if(!src||width<=0||height<=0||width>256||height>256||x>=240||x+width<=0)return;
 #ifdef GBA_SCENE_CLIP
