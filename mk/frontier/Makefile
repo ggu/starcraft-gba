@@ -24,13 +24,19 @@ test-original-skirmish: build/test-original-skirmish-map build/test-original-ski
 	./build/test-original-skirmish-game
 test: test-original-skirmish
 
+# Proposal: unit bodies as hardware sprites (starcraft/frontier_obj_units.h).
+# 0 (default) software only; 1 the same picture as software; 2 tracers and
+# death bursts may draw under bodies. Rebuild with -B to switch.
+FRONTIER_OBJ_BODIES ?= 0
+FRONTIER_OBJ_FLAGS := $(if $(filter 1 2,$(FRONTIER_OBJ_BODIES)),-DSC_FRONTIER_OBJ_BODIES=$(FRONTIER_OBJ_BODIES))
+
 # Each cartridge has its own defaults and saves. All faction choices are shared.
 define frontier_faction
 .PHONY: frontier-$(1)
 frontier-$(1): build/Frontier-$(2)-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier-$(1)
 build/frontier-$(1).elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
+	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) $(FRONTIER_OBJ_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
 	$(SIZE) $$@
 build/Frontier-$(2)-GBA.gba: build/frontier-$(1).elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $$< $$@

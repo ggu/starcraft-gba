@@ -23,6 +23,7 @@ import os
 from pathlib import Path
 import re
 import select
+import struct
 import subprocess
 
 import frontier_win_replay as win
@@ -39,6 +40,10 @@ TIMING_SYMBOLS = {
     "demo_tick_buckets", "gfx_draw_cycles", "draw_start", "last_flip_epoch", "vblank_epoch",
 }
 UNIT_FIELDS = ("owner", "type", "order", "cd")
+# FrontierObjStats in starcraft/frontier_obj_units.h (SC_FRONTIER_OBJ_BODIES builds only).
+OBJ_STATS_FIELDS = ("plans", "obj_units", "obj_entries", "sw_order", "sw_oam_full", "sw_line",
+                    "sw_other", "offscreen", "max_entries", "max_line", "tile_errors", "sw_meter")
+OBJ_STATS_PEAKS = ("max_entries", "max_line")
 ORDER_MOVE, ORDER_ATTACK_MOVE, ORDER_ATTACK_TARGET, ORDER_MINE, ORDER_BUILD, ORDER_GAS = range(1, 7)
 WORKER_ORDERS = (ORDER_MINE, ORDER_BUILD, ORDER_GAS)
 
@@ -180,6 +185,14 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
     def read(name):
         return win.read_value(replay, sym, sizes, name, 4)
 
+    obj_prev = []
+
+    def read_obj_stats():
+        if "frontier_obj_stats" not in sym:
+            return None
+        data = replay.read(sym["frontier_obj_stats"], 4 * len(OBJ_STATS_FIELDS))
+        return dict(zip(OBJ_STATS_FIELDS, struct.unpack(f"<{len(OBJ_STATS_FIELDS)}I", data)))
+
     try:
         replay.play_to(win.TITLE_UPDATE, edges)
         win.check_title(replay, sym, sizes, tape["name"], cartridge)
@@ -199,6 +212,7 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
             profile_command(replay, "P1")
             profile_command(replay, "PG")
         start_clock = replay.clock()
+        obj_prev.append(read_obj_stats())
 
         def observe(update):
             frame_no = read("frame")
@@ -222,6 +236,12 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
                 frames.append({"update": update - shift, "frame": frame_no, "screen": samples[-1]["screen"],
                                "shown_hash": fields[1], "page_hash": fields[2], "dispcnt": fields[3],
                                "flip_epoch": read("last_flip_epoch"), "cycles": cycles})
+                now = read_obj_stats()
+                if now is not None:
+                    before = obj_prev[-1]
+                    frames[-1]["obj"] = {k: now[k] if k in OBJ_STATS_PEAKS else now[k] - before[k]
+                                         for k in OBJ_STATS_FIELDS}
+                    obj_prev.append(now)
             if digest:
                 whole, parts = take_digest()
                 digests.append({"update": update - shift, "frame": frame_no, "digest": whole, "objects": parts})
@@ -527,6 +547,14 @@ def frame_summary(frames):
         (b - a) & 0xffffffff for a, b in zip(epochs, epochs[1:])).items()))
     worst = max(play, key=lambda f: f["cycles"]["busy"])
     out["worst_update"] = {"update": worst["update"], "cycles": worst["cycles"]}
+    if all("obj" in f for f in play):
+        totals = {k: sum(f["obj"][k] for f in play) for k in OBJ_STATS_FIELDS if k not in OBJ_STATS_PEAKS}
+        totals.update({k: max(f["obj"][k] for f in play) for k in OBJ_STATS_PEAKS})
+        totals["overflow_events"] = totals["sw_oam_full"] + totals["sw_line"]
+        totals["max_obj_units_per_update"] = max(f["obj"]["obj_units"] for f in play)
+        totals["max_software_units_per_update"] = max(
+            f["obj"]["sw_order"] + f["obj"]["sw_oam_full"] + f["obj"]["sw_line"] + f["obj"]["sw_other"] for f in play)
+        out["obj_bodies"] = totals
     return out
 
 

@@ -776,6 +776,9 @@ HOT int gfx_blit_window_2x(int y,int height,const u8 *source,int stride,int rows
  return 1;
 }
 #endif
+#ifdef SC_FRONTIER_OBJ_BODIES
+void frontier_obj_present(void);
+#endif
 void gfx_end(void) {
     gfx_draw_cycles=gba_clock()-draw_start;
 #ifdef GBA_ASYNC_PRESENT_ACTIVE
@@ -823,6 +826,9 @@ void gfx_end(void) {
     front^=1;
 #ifndef GBA_HOST
     REG16(0x04000000)=0x0404|(front?16:0);
+#ifdef SC_FRONTIER_OBJ_BODIES
+    frontier_obj_present();
+#endif
 #if defined(GBA_PRESENT_VBLANK_EPOCH_ACTIVE)
     last_flip_epoch = epoch;
 #elif defined(SC64_LATE_TERRAN_STORAGE) || defined(GBA_PRESENT_DEADLINE)

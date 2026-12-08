@@ -12,6 +12,9 @@
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_HAS_TERRAIN_ART) && !defined(SC64_SOFT_FOG) && !defined(SC64_IMPORTED_MISSION)
 #include "frontier_terrain.h"
 #endif
+#ifdef SC_FRONTIER_OBJ_BODIES
+#include "frontier_obj_units.h"
+#endif
 
 static inline int
 mineral_in_view(const Mineral *mineral, int x, int y)
@@ -481,8 +484,14 @@ sc64_tile_background_done:
     for (i = 0; i < MAX_UNITS; i++)
 	if (u[i].alive && u[i].selected)
 	    draw_unit_pass(&u[i], 1);
+#ifdef SC_FRONTIER_OBJ_BODIES
+    frontier_draw_unit_obj_plan();
+#endif
     for (i = 0; i < MAX_UNITS; i++)
 	if (u[i].alive) {
+#ifdef SC_FRONTIER_OBJ_BODIES
+            if (frontier_obj_skip_unit(i)) continue;
+#endif
 	    draw_unit(&u[i]);
 #ifdef SC64_SHIELD_FLASH_ENABLED
             sc64_shield_flash_draw_actor(i);

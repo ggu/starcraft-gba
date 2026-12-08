@@ -66,6 +66,9 @@ static int number(const char **cursor, unsigned base, uint32_t *out) {
 }
 #include "sc64_headless_read_bounds.h"
 #ifdef SC64_HEADLESS_PROFILE
+/* The profile covers the first 256 KiB of ROM. */
+#define PROF_ROM_END 0x08040000u
+#define PROF_ROM_HALFWORDS 0x20000u
 /* Read-only: cycles of each stepped instruction go to the PC it started at. */
 static int profiling;
 static uint64_t *prof_rom, *prof_iwram, *prof_ewram, prof_other;
@@ -76,7 +79,7 @@ static uint64_t anchor_cycles[65], prof_exclude;
 static uint64_t *cat_rom, *cat_iwram;
 static void prof_bucket(uint32_t pc, uint64_t cycles, unsigned category) {
     if (category < 64 && (prof_exclude >> category & 1)) return;
-    if (pc >= 0x08000000u && pc < 0x08020000u) prof_rom[(pc - 0x08000000u) >> 1] += cycles;
+    if (pc >= 0x08000000u && pc < PROF_ROM_END) prof_rom[(pc - 0x08000000u) >> 1] += cycles;
     else if (pc >= 0x03000000u && pc < 0x03008000u) prof_iwram[(pc - 0x03000000u) >> 1] += cycles;
     else if (pc >= 0x02000000u && pc < 0x02040000u) prof_ewram[(pc - 0x02000000u) >> 1] += cycles;
     else prof_other += cycles;
@@ -92,7 +95,7 @@ static void run_step(struct mDebugger *debugger, struct mCore *core) {
     if (cpu->privilegeMode == MODE_IRQ) category = 64;
     else if (anchor_rom) {
         uint8_t mark = 0;
-        if (pc >= 0x08000000u && pc < 0x08020000u) mark = anchor_rom[(pc - 0x08000000u) >> 1];
+        if (pc >= 0x08000000u && pc < PROF_ROM_END) mark = anchor_rom[(pc - 0x08000000u) >> 1];
         else if (pc >= 0x03000000u && pc < 0x03008000u) mark = anchor_iwram[(pc - 0x03000000u) >> 1];
         if (mark) anchor_current = category = mark;
     }
@@ -103,7 +106,7 @@ static void run_step(struct mDebugger *debugger, struct mCore *core) {
     prof_bucket(pc, cycles, category);
     if (cat_rom) {
         unsigned c = category < 15 ? category : 15;
-        if (pc >= 0x08000000u && pc < 0x08020000u) cat_rom[c * 0x10000u + ((pc - 0x08000000u) >> 1)] += cycles;
+        if (pc >= 0x08000000u && pc < PROF_ROM_END) cat_rom[c * PROF_ROM_HALFWORDS + ((pc - 0x08000000u) >> 1)] += cycles;
         else if (pc >= 0x03000000u && pc < 0x03008000u) cat_iwram[c * 0x4000u + ((pc - 0x03000000u) >> 1)] += cycles;
     }
 }
@@ -122,7 +125,7 @@ static void frame_hash(struct mCore *core) {
     printf("HASH %016" PRIx64 " %016" PRIx64 " %04" PRIx32 "\n", shown, page, dispcnt);
 }
 static void prof_dump(void) {
-    for (uint32_t i = 0; i < 0x10000u; ++i) if (prof_rom[i]) printf("%08x %" PRIu64 "\n", 0x08000000u + 2*i, prof_rom[i]);
+    for (uint32_t i = 0; i < PROF_ROM_HALFWORDS; ++i) if (prof_rom[i]) printf("%08x %" PRIu64 "\n", 0x08000000u + 2*i, prof_rom[i]);
     for (uint32_t i = 0; i < 0x4000u; ++i) if (prof_iwram[i]) printf("%08x %" PRIu64 "\n", 0x03000000u + 2*i, prof_iwram[i]);
     for (uint32_t i = 0; i < 0x20000u; ++i) if (prof_ewram[i]) printf("%08x %" PRIu64 "\n", 0x02000000u + 2*i, prof_ewram[i]);
     printf("other %" PRIu64 "\nsp %08x %08x\nEND\n", prof_other, sp_min_sys, sp_min_irq);
@@ -244,8 +247,8 @@ int main(int argc, char **argv) {
             }
 #ifdef SC64_HEADLESS_PROFILE
         } else if (!strcmp(line, "P1")) {
-            if (!prof_rom) { prof_rom = calloc(0x10000u, 8); prof_iwram = calloc(0x4000u, 8); prof_ewram = calloc(0x20000u, 8); }
-            else { memset(prof_rom, 0, 0x10000u*8); memset(prof_iwram, 0, 0x4000u*8); memset(prof_ewram, 0, 0x20000u*8); }
+            if (!prof_rom) { prof_rom = calloc(PROF_ROM_HALFWORDS, 8); prof_iwram = calloc(0x4000u, 8); prof_ewram = calloc(0x20000u, 8); }
+            else { memset(prof_rom, 0, PROF_ROM_HALFWORDS*8); memset(prof_iwram, 0, 0x4000u*8); memset(prof_ewram, 0, 0x20000u*8); }
             prof_other = 0; profiling = prof_rom && prof_iwram && prof_ewram;
             puts(profiling ? "OK" : "ERR profile");
         } else if (!strcmp(line, "P0")) { profiling = 0; puts("OK");
@@ -253,10 +256,10 @@ int main(int argc, char **argv) {
         } else if (!strcmp(line, "PD") && prof_rom) { prof_dump();
         } else if (line[0] == 'P' && line[1] == 'A') {
             const char *q = line + 2; uint32_t lo = 0, hi = 0, cat = 0;
-            if (!anchor_rom) { anchor_rom = calloc(0x10000u, 1); anchor_iwram = calloc(0x4000u, 1); }
+            if (!anchor_rom) { anchor_rom = calloc(PROF_ROM_HALFWORDS, 1); anchor_iwram = calloc(0x4000u, 1); }
             int ok = anchor_rom && anchor_iwram && number(&q,16,&lo) && *q++ == ',' && number(&q,16,&hi) &&
                      *q++ == ',' && number(&q,10,&cat) && !*q && cat >= 1 && cat <= 63 && lo < hi && !(lo & 1);
-            if (ok && lo >= 0x08000000u && hi <= 0x08020000u)
+            if (ok && lo >= 0x08000000u && hi <= PROF_ROM_END)
                 memset(anchor_rom + ((lo - 0x08000000u) >> 1), (int)cat, (hi - lo + 1) >> 1);
             else if (ok && lo >= 0x03000000u && hi <= 0x03008000u)
                 memset(anchor_iwram + ((lo - 0x03000000u) >> 1), (int)cat, (hi - lo + 1) >> 1);
@@ -274,11 +277,11 @@ int main(int argc, char **argv) {
             puts(ok ? "OK" : "ERR mask");
         } else if (!strcmp(line, "PH")) { frame_hash(core);
         } else if (!strcmp(line, "PC1")) {
-            if (!cat_rom) { cat_rom = calloc(16u * 0x10000u, 8); cat_iwram = calloc(16u * 0x4000u, 8); }
+            if (!cat_rom) { cat_rom = calloc(16u * PROF_ROM_HALFWORDS, 8); cat_iwram = calloc(16u * 0x4000u, 8); }
             puts(cat_rom && cat_iwram ? "OK" : "ERR profile");
         } else if (!strcmp(line, "PDC") && cat_rom) {
             for (uint32_t c = 0; c < 16; ++c) {
-                for (uint32_t i = 0; i < 0x10000u; ++i) if (cat_rom[c*0x10000u+i]) printf("%u %08x %" PRIu64 "\n", c, 0x08000000u + 2*i, cat_rom[c*0x10000u+i]);
+                for (uint32_t i = 0; i < PROF_ROM_HALFWORDS; ++i) if (cat_rom[c*PROF_ROM_HALFWORDS+i]) printf("%u %08x %" PRIu64 "\n", c, 0x08000000u + 2*i, cat_rom[c*PROF_ROM_HALFWORDS+i]);
                 for (uint32_t i = 0; i < 0x4000u; ++i) if (cat_iwram[c*0x4000u+i]) printf("%u %08x %" PRIu64 "\n", c, 0x03000000u + 2*i, cat_iwram[c*0x4000u+i]);
             }
             puts("END");
