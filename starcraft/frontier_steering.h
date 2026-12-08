@@ -128,27 +128,41 @@ frontier_step_clear(const Unit *q, int nx, int ny, int blocked)
 #define FRONTIER_STEER_DX1 0x901au /* 1, 1, 0, -1, -1, -1, 0, 1 */
 #define FRONTIER_STEER_DY1 0x01a9u /* 0, 1, 1, 1, 0, -1, -1, -1 */
 
-/* frontier_steer_best() for a known mask and a valid walk grid: the same
- * filters in the same order, with the mover's coordinates in registers. */
+/* frontier_steer_best() for a known mask and a valid walk grid. Heading i
+ * moves by s * d_i, so its cost |q + s d_i - t|^2 is |q - t|^2 plus
+ * 2 s d_i.(q - t) + s^2 |d_i|^2. The first term is common to every
+ * heading, so the rest orders them exactly. The best heading is the
+ * cheapest open, in-world, walkable one, the lowest index on ties: take
+ * the cheapest open heading (lowest index on ties) until one passes. */
 static inline __attribute__((always_inline)) int
 frontier_steer_pick_at(int qx, int qy, int tx, int ty, int speed, int from_cell,
                        unsigned blocked)
 {
-    int best = -1, best_cost = 0x7fffffff;
-    unsigned dxs = FRONTIER_STEER_DX1, dys = FRONTIER_STEER_DY1, open = ~blocked & 0xffu;
-    for (int i = 0; open; ++i, dxs >>= 2, dys >>= 2, open >>= 1) {
-        if (!(open & 1u)) continue;
-        int x = qx + ((int)(dxs & 3u) - 1) * speed, y = qy + ((int)(dys & 3u) - 1) * speed;
-        if ((unsigned)(x | y) >= WORLD_W) continue;
-        int distance_x = x - tx, distance_y = y - ty;
-        int cost = distance_x * distance_x + distance_y * distance_y;
-        if (cost >= best_cost) continue;
-        int cell = (x >> 4) + (y >> 4) * MAP_COLS;
-        if (cell != from_cell && !SC64_GRID_GET(path_walkable, cell)) continue;
-        best = i;
-        best_cost = cost;
+    int p = 2 * speed * (qx - tx), r = 2 * speed * (qy - ty);
+    int axis = speed * speed, diagonal = axis + axis;
+    unsigned open = ~blocked & 0xffu;
+    while (open) {
+        int best = 0, low = 0x7fffffff;
+#define FRONTIER_STEER_TRY(i, cost) \
+        if ((open >> (i) & 1u) && (cost) < low) { best = (i); low = (cost); }
+        FRONTIER_STEER_TRY(0, p + axis)
+        FRONTIER_STEER_TRY(1, p + r + diagonal)
+        FRONTIER_STEER_TRY(2, r + axis)
+        FRONTIER_STEER_TRY(3, r - p + diagonal)
+        FRONTIER_STEER_TRY(4, axis - p)
+        FRONTIER_STEER_TRY(5, diagonal - p - r)
+        FRONTIER_STEER_TRY(6, axis - r)
+        FRONTIER_STEER_TRY(7, p - r + diagonal)
+#undef FRONTIER_STEER_TRY
+        int x = qx + ((int)(FRONTIER_STEER_DX1 >> 2 * best & 3u) - 1) * speed;
+        int y = qy + ((int)(FRONTIER_STEER_DY1 >> 2 * best & 3u) - 1) * speed;
+        if ((unsigned)(x | y) < WORLD_W) {
+            int cell = (x >> 4) + (y >> 4) * MAP_COLS;
+            if (cell == from_cell || SC64_GRID_GET(path_walkable, cell)) return best;
+        }
+        open &= ~(1u << best);
     }
-    return best;
+    return -1;
 }
 
 static inline int
