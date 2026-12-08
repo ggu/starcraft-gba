@@ -350,6 +350,34 @@ static void check_bounded_detours(void)
         check_route(40, 328, 232, 328, ref);
     }
 
+    /* Close queries use the short tier. Compare every goal within nine
+     * steps on dense random grids, open and blocked goals alike, with the
+     * forward search. A certified step must match it exactly. */
+    for (int map = 0; map < 24; ++map) {
+        invalidate_path_grid();
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(path_walkable, i, (random_value() >> 28) >= (unsigned)(map % 6));
+        grid_ready();
+        for (int n = 0; n < 24; ++n) {
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            for (int gy = row - 9; gy <= row + 9; ++gy) {
+                for (int gx = col - 9; gx <= col + 9; ++gx) {
+                    if (gx < 0 || gy < 0 || gx >= MAP_COLS || gy >= MAP_ROWS ||
+                        FAST_ABS(gx - col) + FAST_ABS(gy - row) > 9) continue;
+                    PointRoute ref = reference_route(col * 16 + 8, row * 16 + 8, gx * 16 + 8, gy * 16 + 8);
+                    int step = frontier_detour_step(col, row, gx, gy);
+                    if (step != -1 && (!ref.found || ref.x != (step & 255) * 16 + 8 ||
+                                       ref.y != (step >> 8) * 16 + 8)) {
+                        fprintf(stderr, "short detour %d,%d to %d,%d: step %d\n", col, row, gx, gy, step);
+                        exit(12);
+                    }
+                    frontier_route_cache_invalidate();
+                    check_route(col * 16 + 8, row * 16 + 8, gx * 16 + 8, gy * 16 + 8, ref);
+                }
+            }
+        }
+    }
+
     /* The blocked center's nearest projected tile is closed. The two
      * eligible terminals are equally close, so down wins the route tie. */
     invalidate_path_grid();

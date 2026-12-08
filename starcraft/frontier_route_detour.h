@@ -69,10 +69,13 @@ static int GBA_HOT frontier_detour_step(int col, int row, int goal_col, int goal
 {
     int left = goal_col, right = goal_col, top = goal_row, bottom = goal_row;
     int distance = FAST_ABS(col - goal_col) + FAST_ABS(row - goal_row);
-    /* Short corridors can force a small detour even when a full search
-     * would inspect hundreds of surrounding tiles. Bound the added work
-     * for close goals and leave the smallest queries to the scalar search. */
-    if (distance < 8) return -1;
+    /* Within two steps the start can itself be a terminal of a blocked
+     * goal, which the forward search reports as already there. Leave those
+     * queries to the scalar search. Every longer query starts outside the
+     * terminal square. Short corridors can still force a small detour that
+     * a forward search would answer only after visiting dozens of tiles;
+     * the short tier below bounds the added work for close goals. */
+    if (distance < 3) return -1;
     int excess = distance < 20 ? FRONTIER_NEAR_DETOUR_EXCESS : FRONTIER_DETOUR_EXCESS;
     int first_distance = distance;
     if (!SC64_GRID_GET(path_walkable, goal_col + goal_row * 64)) {
