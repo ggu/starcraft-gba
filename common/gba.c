@@ -1764,7 +1764,7 @@ void gfx_fill_rows(int y, int height, u8 color)
 #else
 #define SHAPE_HOT HOT
 #endif
-#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST) && !defined(GBA_SHAPES_ROM_ARM)
 #define SHAPE_RARE FRONTIER_ROM
 #else
 #define SHAPE_RARE SHAPE_HOT
