@@ -56,17 +56,39 @@ owner_gas(int owner)
     return owner == SIDE ? gas : bot >= 0 ? skirmish_ai[bot].gas : 0;
 }
 
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Within one planning pulse no unit spawns, dies or changes type, and a
+ * structure placed by the pulse starts under construction with an empty
+ * queue. Each owner's supply capacity is therefore fixed, and its queued
+ * supply changes only when owner_queue_unit() accepts a unit. */
+typedef struct {
+    unsigned cap_known, queued_known;
+    int cap[5], queued[5];
+} FrontierAiPulse;
+static FrontierAiPulse *frontier_ai_pulse;
+#endif
+
 static int
 owner_supply_cap(int owner)
 {
     int i, cap = 0;
     if (owner == SIDE) return sc64_supply_limit(supply_cap);
     if (skirmish_bot_index(owner) < 0) return 0;
+#ifdef SC_ORIGINAL_SKIRMISH
+    unsigned bit = (unsigned)owner < 5 ? 1u << (unsigned)owner : 0;
+    if (frontier_ai_pulse && (frontier_ai_pulse->cap_known & bit)) return frontier_ai_pulse->cap[owner];
+#endif
     for (i = 0; i < MAX_BUILDINGS; ++i) {
         if (!b[i].alive || b[i].owner != owner || b[i].under_construction) continue;
         if (b[i].type == B_COMMAND) cap += 20;
         else if (b[i].type == B_DEPOT) cap += 16;
     }
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_ai_pulse && bit) {
+        frontier_ai_pulse->cap_known |= bit;
+        frontier_ai_pulse->cap[owner] = sc64_supply_limit(cap);
+    }
+#endif
     return sc64_supply_limit(cap);
 }
 
@@ -110,6 +132,8 @@ skirmish_hostile(int a, int other)
 typedef struct {
     u8 head[5], next[MAX_UNITS];
     int army[5], x[5], y[5];
+    int supply[5];  /* unit_supply() of each owner's live units */
+    int free_slot;  /* find_unit_slot() */
 } FrontierAiUnits;
 static const FrontierAiUnits *frontier_ai_units;
 
@@ -120,12 +144,16 @@ frontier_ai_collect_units(FrontierAiUnits *units)
     memset(units->army, 0, sizeof(units->army));
     memset(units->x, 0, sizeof(units->x));
     memset(units->y, 0, sizeof(units->y));
+    memset(units->supply, 0, sizeof(units->supply));
+    units->free_slot = -1;
     for (int slot = MAX_UNITS - 1; slot >= 0; --slot) {
         const Unit *actor = &u[slot];
         unsigned owner = (unsigned)actor->owner;
+        if (sc64_unit_slot_available(slot)) units->free_slot = slot;
         if (!actor->alive || owner >= 5) continue;
         units->next[slot] = units->head[owner];
         units->head[owner] = (u8)slot;
+        units->supply[owner] += unit_supply(actor->type);
         if (actor->type != U_SCV && actor->type != U_MEDIC) {
             ++units->army[owner];
             units->x[owner] += actor->x;
@@ -157,6 +185,9 @@ static int
 skirmish_unit_supply_for_owner(int owner)
 {
     int i, result = 0;
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_ai_units && (unsigned)owner < 5) return frontier_ai_units->supply[owner];
+#endif
     for (i = 0; i < MAX_UNITS; ++i)
         if (u[i].alive && u[i].owner == owner) result += unit_supply(u[i].type);
     return result;
@@ -166,10 +197,25 @@ static int
 owner_reserved_supply(int owner)
 {
     int i, j, result = skirmish_unit_supply_for_owner(owner);
+#ifdef SC_ORIGINAL_SKIRMISH
+    unsigned bit = (unsigned)owner < 5 ? 1u << (unsigned)owner : 0;
+    if (frontier_ai_pulse && (frontier_ai_pulse->queued_known & bit))
+        return result + frontier_ai_pulse->queued[owner];
+    int queued = 0;
+    for (i = 0; i < MAX_BUILDINGS; ++i) if (b[i].alive && b[i].owner == owner)
+        for (j = 0; j < b[i].queue_count; ++j)
+            queued += unit_supply(b[i].queue[(b[i].queue_head + j) % 5]);
+    if (frontier_ai_pulse && bit) {
+        frontier_ai_pulse->queued_known |= bit;
+        frontier_ai_pulse->queued[owner] = queued;
+    }
+    return result + queued;
+#else
     for (i = 0; i < MAX_BUILDINGS; ++i) if (b[i].alive && b[i].owner == owner)
         for (j = 0; j < b[i].queue_count; ++j)
             result += unit_supply(b[i].queue[(b[i].queue_head + j) % 5]);
     return result;
+#endif
 }
 
 /* These two action wrappers only enqueue/assign work. The planner commit is
@@ -180,7 +226,12 @@ owner_queue_unit(int owner, int building, int type)
     int tail;
     if (skirmish_bot_index(owner) < 0 || !building_complete(building) ||
         b[building].owner != owner || b[building].queue_count >= 5 ||
-        find_unit_slot() < 0) return 0;
+#ifdef SC_ORIGINAL_SKIRMISH
+        (frontier_ai_units ? frontier_ai_units->free_slot : find_unit_slot())
+#else
+        find_unit_slot()
+#endif
+        < 0) return 0;
     if (type == U_SCV) {
         if (b[building].type != B_COMMAND) return 0;
     } else if (type == U_MARINE || type == U_FIREBAT) {
@@ -192,6 +243,10 @@ owner_queue_unit(int owner, int building, int type)
     tail = (b[building].queue_head + b[building].queue_count) % 5;
     b[building].queue[tail] = type;
     ++b[building].queue_count;
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_ai_pulse && (unsigned)owner < 5 && (frontier_ai_pulse->queued_known & (1u << (unsigned)owner)))
+        frontier_ai_pulse->queued[owner] += unit_supply(type);
+#endif
     return 1;
 }
 
@@ -638,6 +693,9 @@ skirmish_update(void)
     FrontierAiTargetPoints points;
     points.known = points.found = 0;
     frontier_ai_target_points = &points;
+    FrontierAiPulse pulse;
+    pulse.cap_known = pulse.queued_known = 0;
+    frontier_ai_pulse = &pulse;
 #endif
     for (i = 0; i < skirmish_bots; ++i) {
         Sc64AiWorld world;
@@ -668,6 +726,7 @@ skirmish_update(void)
 #ifdef SC_ORIGINAL_SKIRMISH
     frontier_ai_target_points = 0;
     frontier_ai_units = 0;
+    frontier_ai_pulse = 0;
 #endif
 }
 
