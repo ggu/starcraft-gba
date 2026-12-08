@@ -3911,7 +3911,13 @@ direct_path_clear_reference(int x, int y, int tx, int ty)
 /* Movement advances both axes first, then continues on the longer axis.
  * With in-bounds endpoints, every crossed cell is in the walk grid.
  * Simultaneous boundary crossings visit only the resulting diagonal cell. */
+#ifdef SC_FRONTIER_ACTOR_XY
+/* Frontier movers keep a waypoint for 24 steps, so this runs a few times
+ * per update; its fast-RAM bytes serve the actor loop instead. */
+static int __attribute__((noinline))
+#else
 static int GBA_HOT __attribute__((noinline))
+#endif
 direct_path_clear(int x, int y, int tx, int ty)
 {
     if (x == tx && y == ty) return 1;
@@ -4022,7 +4028,13 @@ unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 }
 #endif
 
+#ifdef SC_FRONTIER_STEERING
+/* Frontier movers read the steering mask instead; this general query
+ * answers about one step per update and stays in ROM. */
+static int __attribute__((noinline))
+#else
 static int GBA_HOT
+#endif
 unit_step_clear(const Unit *q, int nx, int ny)
 {
     if (nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H) return 0;
@@ -9119,6 +9131,9 @@ static inline int race_bc_order_dispatch_needed(const Unit *q,int slot,int recha
 
 #ifdef SC64_IMPORTED_MISSION
 static void SC64_ORDERS_ATTR
+#elif defined(SC_FRONTIER_ACTOR_XY)
+/* Keep the actor loop out of game_update()'s ROM Thumb body. */
+static void GBA_HOT __attribute__((noinline))
 #else
 static void GBA_HOT
 #endif
