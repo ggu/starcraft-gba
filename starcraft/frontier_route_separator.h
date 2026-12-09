@@ -140,6 +140,9 @@ static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
     return clear;
 }
 
+#ifdef FRONTIER_SEPARATOR_TEST
+static int frontier_separator_force_general;
+#endif
 static int __attribute__((noinline))
 frontier_separator_axis_step(int col, int row, int goal_col, int goal_row, int transpose)
 {
@@ -164,41 +167,72 @@ frontier_separator_axis_step(int col, int row, int goal_col, int goal_row, int t
     /* Both legs are on opposite sides of the cut. For a given crossing,
      * the best terminal and its Manhattan lower bound can be reused by
      * every first neighbor that clamps to that column. */
-    struct { int portal, cost, x, y; } terminal[FRONTIER_SEPARATOR_MAX_RUNS];
-    for (int k = 0; k < cut->count; ++k) terminal[k].portal = -1;
-    for (int dir = 0; dir < 4; ++dir) {
-        /* Enumerate the original R/L/D/U order even across the transpose. */
-        int nx = col + (transpose ? dy[dir] : dx[dir]);
-        int ny = row + (transpose ? dx[dir] : dy[dir]);
-        if ((unsigned)nx >= MAP_COLS || (unsigned)ny >= MAP_ROWS ||
-            !frontier_separator_open(nx, ny, transpose)) continue;
-        for (int k = 0; k < cut->count; ++k) {
-            int portal = limit(nx, cut->lo[k], cut->hi[k]);
-            int first_cost = FAST_ABS(nx - portal) + FAST_ABS(ny - FRONTIER_SEPARATOR_ROW);
-            if (terminal[k].portal != portal) {
-                terminal[k].portal = portal;
-                terminal[k].cost = 256;
-                for (int y = y0; y <= y1; ++y) {
-                    if ((unsigned)y >= MAP_ROWS) continue;
-                    int base = FAST_ABS(y - FRONTIER_SEPARATOR_ROW);
-                    for (int x = x0; x <= x1; ++x) {
-                        int cost = base + FAST_ABS(x - portal);
-                        if (cost >= terminal[k].cost ||
-                            !frontier_separator_open(x, y, transpose)) continue;
-                        terminal[k].cost = cost;
-                        terminal[k].x = x;
-                        terminal[k].y = y;
+#ifdef FRONTIER_SEPARATOR_TEST
+    if (goal_open && !frontier_separator_force_general) {
+#else
+    if (goal_open) {
+#endif
+        /* An open goal is its own and only terminal: its Manhattan bound to
+         * a crossing is closed-form. Same costs, order and strict ties as
+         * the general loop below. */
+        int count = cut->count, goal_base = FAST_ABS(goal_row - FRONTIER_SEPARATOR_ROW);
+        int lo[FRONTIER_SEPARATOR_MAX_RUNS], hi[FRONTIER_SEPARATOR_MAX_RUNS];
+        for (int k = 0; k < count; ++k) { lo[k] = cut->lo[k]; hi[k] = cut->hi[k]; }
+        for (int dir = 0; dir < 4; ++dir) {
+            int nx = col + (transpose ? dy[dir] : dx[dir]);
+            int ny = row + (transpose ? dx[dir] : dy[dir]);
+            if ((unsigned)nx >= MAP_COLS || (unsigned)ny >= MAP_ROWS ||
+                !frontier_separator_open(nx, ny, transpose)) continue;
+            int base = FAST_ABS(ny - FRONTIER_SEPARATOR_ROW) + goal_base;
+            for (int k = 0; k < count; ++k) {
+                int portal = nx < lo[k] ? lo[k] : nx > hi[k] ? hi[k] : nx;
+                int cost = base + FAST_ABS(nx - portal) + FAST_ABS(goal_col - portal);
+                if (cost >= best) continue;
+                best = cost;
+                first_x = nx;
+                first_y = ny;
+                crossing = portal;
+            }
+        }
+        tx = goal_col;
+        ty = goal_row;
+    } else {
+        struct { int portal, cost, x, y; } terminal[FRONTIER_SEPARATOR_MAX_RUNS];
+        for (int k = 0; k < cut->count; ++k) terminal[k].portal = -1;
+        for (int dir = 0; dir < 4; ++dir) {
+            /* Enumerate the original R/L/D/U order even across the transpose. */
+            int nx = col + (transpose ? dy[dir] : dx[dir]);
+            int ny = row + (transpose ? dx[dir] : dy[dir]);
+            if ((unsigned)nx >= MAP_COLS || (unsigned)ny >= MAP_ROWS ||
+                !frontier_separator_open(nx, ny, transpose)) continue;
+            for (int k = 0; k < cut->count; ++k) {
+                int portal = limit(nx, cut->lo[k], cut->hi[k]);
+                int first_cost = FAST_ABS(nx - portal) + FAST_ABS(ny - FRONTIER_SEPARATOR_ROW);
+                if (terminal[k].portal != portal) {
+                    terminal[k].portal = portal;
+                    terminal[k].cost = 256;
+                    for (int y = y0; y <= y1; ++y) {
+                        if ((unsigned)y >= MAP_ROWS) continue;
+                        int base = FAST_ABS(y - FRONTIER_SEPARATOR_ROW);
+                        for (int x = x0; x <= x1; ++x) {
+                            int cost = base + FAST_ABS(x - portal);
+                            if (cost >= terminal[k].cost ||
+                                !frontier_separator_open(x, y, transpose)) continue;
+                            terminal[k].cost = cost;
+                            terminal[k].x = x;
+                            terminal[k].y = y;
+                        }
                     }
                 }
+                int cost = first_cost + terminal[k].cost;
+                if (cost >= best) continue;
+                best = cost;
+                first_x = nx;
+                first_y = ny;
+                tx = terminal[k].x;
+                ty = terminal[k].y;
+                crossing = portal;
             }
-            int cost = first_cost + terminal[k].cost;
-            if (cost >= best) continue;
-            best = cost;
-            first_x = nx;
-            first_y = ny;
-            tx = terminal[k].x;
-            ty = terminal[k].y;
-            crossing = portal;
         }
     }
     if (best == 256) return -1;

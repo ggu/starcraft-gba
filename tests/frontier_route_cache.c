@@ -1,6 +1,7 @@
 /* Differential tests of Frontier point routing against a scalar BFS. */
 #include <stdio.h>
 #include <stdlib.h>
+#define FRONTIER_SEPARATOR_TEST 1
 #include "../starcraft/game.c"
 
 typedef struct { int found, x, y; } PointRoute;
@@ -471,10 +472,27 @@ static void check_separator_routes(void)
  * remembered legs the walk's answer. */
 static void check_separator_runs(void)
 {
+    int separator_answers = 0;
     for (int map = 0; map < 24; ++map) {
         invalidate_path_grid();
         for (int i = 0; i < MAP_CELLS; ++i)
             SC64_GRID_SET(path_walkable, i, (random_value() >> 29) >= (unsigned)(map % 8));
+        if (map & 1) {
+            /* Walls on both cuts with a few gaps give the separator work. */
+            for (int i = 0; i < MAP_COLS; ++i) {
+                SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
+                SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 0);
+            }
+            for (int gap = 0; gap < 1 + map % 3; ++gap) {
+                int at = (int)(random_value() % 60), width = 1 + (int)(random_value() % 4);
+                for (int i = at; i < at + width; ++i) {
+                    SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 1);
+                    SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 1);
+                }
+            }
+            for (int i = 0; i < MAP_CELLS; ++i)
+                if (random_value() % 3) SC64_GRID_SET(path_walkable, i, SC64_GRID_GET(path_walkable, i) || (i / MAP_COLS != FRONTIER_SEPARATOR_ROW && i % MAP_COLS != FRONTIER_SEPARATOR_ROW));
+        }
         grid_ready();
         for (int transpose = 0; transpose < 2; ++transpose) {
             frontier_separator_prepare(&frontier_separators[transpose], transpose);
@@ -491,6 +509,23 @@ static void check_separator_runs(void)
                     }
                 }
         }
+        /* The open-goal candidate loop answers as the general one does. */
+        for (int n = 0; n < 4000; ++n) {
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int goal_col = (int)(random_value() % MAP_COLS), goal_row = (int)(random_value() % MAP_ROWS);
+            int transpose = (int)(random_value() & 1);
+            frontier_separator_force_general = 0;
+            int fast = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 1;
+            int general = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 0;
+            if (fast != general) {
+                fprintf(stderr, "separator %d,%d to %d,%d axis %d: %d against %d\n",
+                        col, row, goal_col, goal_row, transpose, fast, general);
+                exit(17);
+            }
+            separator_answers += fast != -1;
+        }
         /* Remembered legs answer as the walk does, across both cuts. */
         for (int n = 0; n < 4000; ++n) {
             int transpose = (int)(random_value() & 1);
@@ -504,6 +539,10 @@ static void check_separator_runs(void)
                 exit(16);
             }
         }
+    }
+    if (separator_answers < 500) {
+        fprintf(stderr, "separator answered only %d probes\n", separator_answers);
+        exit(18);
     }
 }
 #endif
