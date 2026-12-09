@@ -74,7 +74,9 @@ import sys
 STACK_TOP = 0x03007E00      # common/start.s: system-mode stack pointer
 IRQ_STACK_TOP = 0x03007FA0  # common/start.s: IRQ-mode stack pointer
 IRQ_BIOS_BYTES = 24         # r0-r3, r12 and lr pushed by the BIOS dispatcher
-IRQ_HANDLERS = ("audio_irq", "present_epoch_irq")   # stored to 0x03007FFC in common/gba.c
+# Stored to 0x03007FFC in common/gba.c, and by common/frontier_window_probe.c,
+# which only the self-running window probes link (it chains to present_epoch_irq).
+IRQ_HANDLERS = ("audio_irq", "present_epoch_irq", "frontier_probe_irq")
 HELPER_BYTES = 8            # __gnu_thumb1_case_*: push {r0, r1}
 # Deepest libgcc chain: __aeabi_(u)ldivmod 16, __udivmoddi4 48, __clzdi2 8.
 LIBGCC_BYTES = 96
