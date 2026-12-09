@@ -467,7 +467,8 @@ static void check_separator_routes(void)
 #endif
 
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
-/* The counted runs give the first clear tile of the original walk. */
+/* The counted runs give the first clear tile of the original walk, and
+ * remembered legs the walk's answer. */
 static void check_separator_runs(void)
 {
     for (int map = 0; map < 24; ++map) {
@@ -489,6 +490,19 @@ static void check_separator_runs(void)
                         exit(15);
                     }
                 }
+        }
+        /* Remembered legs answer as the walk does, across both cuts. */
+        for (int n = 0; n < 4000; ++n) {
+            int transpose = (int)(random_value() & 1);
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int portal = (int)(random_value() % MAP_COLS);
+            if (row == FRONTIER_SEPARATOR_ROW) continue;
+            if (frontier_separator_leg(cut, transpose, col, row, portal) !=
+                frontier_separator_leg_walk(cut, transpose, col, row, portal)) {
+                fprintf(stderr, "separator leg %d %d %d %d differs\n", transpose, col, row, portal);
+                exit(16);
+            }
         }
     }
 }
