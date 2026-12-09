@@ -5,6 +5,8 @@
  * and the 64-bit emulated cycle clock. --physical disables guest writes and
  * exposes bounded button input and breakpoint-stepped update batches. Optional SRAM files are imported only
  * before boot and exported only to an explicitly configured new output file.
+ * The last rendered 240x160 frame is likewise written as a binary PPM only to
+ * an explicitly configured new --frame-output file, at most once per process.
  * It never modifies the ROM file or accepts SRAM bus-write commands.
  * With -DSC64_HEADLESS_PROFILE (a local benchmark build, never the shared
  * runner) P1/P0 start and stop exact per-PC cycle accounting, PS resets the
@@ -142,14 +144,31 @@ static int export_sram(struct mCore *core, const char *path) {
     free(data);
     return ok;
 }
+/* Read-only: copies the frontend's own video buffer; guest state is untouched.
+ * mGBA stores each pixel as XBGR8 (red in the low byte). */
+static int export_frame(const char *path) {
+    if (!path) return 0;
+    FILE *file = fopen(path, "wbx");
+    if (!file) return 0;
+    int ok = fprintf(file, "P6\n240 160\n255\n") > 0;
+    for (int y = 0; ok && y < 160; ++y)
+        for (int x = 0; ok && x < 240; ++x) {
+            color_t c = pixels[y * 256 + x];
+            unsigned char rgb[3] = {c & 255, (c >> 8) & 255, (c >> 16) & 255};
+            ok = fwrite(rgb, 1, 3, file) == 3;
+        }
+    if (fclose(file)) ok = 0;
+    return ok;
+}
 int main(int argc, char **argv) {
     int physical = argc >= 3 && !strcmp(argv[2], "--physical");
     int options = physical ? 3 : 12;
     if (argc < options || (argc - options) % 2) return 2;
-    const char *save_input = NULL, *save_output = NULL;
+    const char *save_input = NULL, *save_output = NULL, *frame_output = NULL;
     for (int i = options; i < argc; i += 2) {
         if (!strcmp(argv[i], "--save-input") && !save_input) save_input = argv[i+1];
         else if (!strcmp(argv[i], "--save-output") && !save_output) save_output = argv[i+1];
+        else if (!strcmp(argv[i], "--frame-output") && !frame_output) frame_output = argv[i+1];
         else return 2;
     }
     struct { uint32_t start, size; } allowed[5];
@@ -303,6 +322,10 @@ int main(int argc, char **argv) {
         } else if (!strcmp(line, "t")) printf("%" PRIu64 "\n", mTimingGlobalTime(core->timing));
         else if (!strcmp(line, "s") && save_output) {
             puts(export_sram(core, save_output) ? "OK 32768" : "ERR save");
+        }
+        else if (!strcmp(line, "f") && frame_output) {
+            puts(export_frame(frame_output) ? "OK 240 160" : "ERR frame");
+            frame_output = NULL;
         }
         else if (!strcmp(line, "q")) break;
         else puts("ERR command");
