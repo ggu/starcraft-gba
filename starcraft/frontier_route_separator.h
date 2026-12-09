@@ -28,6 +28,21 @@ static inline int frontier_separator_open(int col, int row, int transpose)
     return SC64_GRID_GET(path_walkable, cell);
 }
 
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+/* Bit i is set when map column FRONTIER_SEPARATOR_ROW - 5 + i differs from
+ * the central column in some row: the transposed band test for all the
+ * rows prepare() may probe, read from the route rows in one pass. */
+static unsigned frontier_separator_column_differs(void)
+{
+    unsigned differ = 0;
+    for (int r = 0; r < MAP_ROWS; ++r) {
+        unsigned w = (unsigned)(frontier_route_rows[r] >> (FRONTIER_SEPARATOR_ROW - 5));
+        differ |= w ^ (0u - ((w >> 5) & 1u));
+    }
+    return differ;
+}
+#endif
+
 static int frontier_separator_same_cut(int row, int transpose)
 {
     if (!transpose) {
@@ -69,10 +84,21 @@ static void frontier_separator_prepare(FrontierSeparator *cut, int transpose)
     /* Find the two lips of a short band of identical rows for the last
      * candidate turn. Longer bands can still use the central cut. */
     int above = FRONTIER_SEPARATOR_ROW - 1, below = FRONTIER_SEPARATOR_ROW + 1;
-    while (above > FRONTIER_SEPARATOR_ROW - 5 &&
-           frontier_separator_same_cut(above, transpose)) --above;
-    while (below < FRONTIER_SEPARATOR_ROW + 5 &&
-           frontier_separator_same_cut(below, transpose)) ++below;
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    if (transpose) {
+        unsigned differ = frontier_separator_column_differs();
+        while (above > FRONTIER_SEPARATOR_ROW - 5 &&
+               !((differ >> (above - (FRONTIER_SEPARATOR_ROW - 5))) & 1u)) --above;
+        while (below < FRONTIER_SEPARATOR_ROW + 5 &&
+               !((differ >> (below - (FRONTIER_SEPARATOR_ROW - 5))) & 1u)) ++below;
+    } else
+#endif
+    {
+        while (above > FRONTIER_SEPARATOR_ROW - 5 &&
+               frontier_separator_same_cut(above, transpose)) --above;
+        while (below < FRONTIER_SEPARATOR_ROW + 5 &&
+               frontier_separator_same_cut(below, transpose)) ++below;
+    }
     cut->above = (u8)above;
     cut->below = (u8)below;
 }
