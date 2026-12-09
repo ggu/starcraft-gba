@@ -178,7 +178,7 @@ static int frontier_separator_leg_exact(int transpose, int col, int row, int por
 #endif
 
 /* A leg depends only on the grid, its cut and its arguments. */
-static int GBA_HOT frontier_separator_leg(const FrontierSeparator *cut, int transpose,
+static int __attribute__((noinline)) frontier_separator_leg(const FrontierSeparator *cut, int transpose,
                                   int col, int row, int portal)
 {
     u32 key = (u32)transpose | (u32)col << 1 | (u32)row << 7 | (u32)portal << 13;
@@ -197,9 +197,11 @@ static int GBA_HOT frontier_separator_leg(const FrontierSeparator *cut, int tran
 #ifdef FRONTIER_SEPARATOR_TEST
 static int frontier_separator_force_general;
 #endif
-/* Route planning spends most of its time here and in the legs; both run
- * from IWRAM while path_next_tile() itself stays in ROM. */
-static int GBA_HOT __attribute__((noinline))
+/* Route planning spends most of its time here and in the legs. With the
+ * leg memo both run seldom enough that they stay in ROM: their IWRAM is
+ * worth more to the per-frame passes (measured on the Foundry census and
+ * benchmarks). */
+static int __attribute__((noinline))
 frontier_separator_axis_step(int col, int row, int goal_col, int goal_row, int transpose)
 {
     /* The complete set of first neighbors and terminals must stay on the

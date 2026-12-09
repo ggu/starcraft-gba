@@ -90,7 +90,7 @@ sc64_walk_track(const Unit *q)
 #define SC64_WALK_LIFT(phase) (!((phase) & 1) && (phase) ? 1 : 0)
 
 /* Two legs under an upright body whose feet sit at row y. */
-static void
+static void FRONTIER_HOT __attribute__((noinline))
 sc64_walk_legs(int x, int y, int phase, int color)
 {
     if (phase == 1) {
