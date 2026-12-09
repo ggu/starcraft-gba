@@ -41,7 +41,9 @@ frontier_minimap_mark(u8 *raster, int x, int y, u8 color)
 
 /* The buildings, then the units, of the general dot loops below, with the
  * same filters in the same order, written straight into the raster. */
-static void __attribute__((noinline))
+/* The minimap's per-frame work on the Frontier cartridges, so it runs from
+ * IWRAM; draw_minimap() itself is now only dispatch and stays in ROM. */
+static void FRONTIER_HOT __attribute__((noinline))
 frontier_minimap_dots(void)
 {
     u8 *raster = (u8 *)frontier_minimap_raster;
@@ -66,7 +68,7 @@ frontier_minimap_dots(void)
 }
 #endif
 
-static void FRONTIER_PASS
+static void
 draw_minimap(void)
 {
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)

@@ -17,8 +17,9 @@
 #define SC64_DEATH_VFX_VIEW_TOP 12
 #define SC64_DEATH_VFX_VIEW_BOTTOM 119
 
-/* Clipped run of 'rows' (1 or 2) rows starting at y. */
-static void
+/* Clipped run of 'rows' (1 or 2) rows starting at y. The Frontier
+ * cartridges run it from IWRAM (docs/audits/2026-12-08-frontier-iwram-budget.md). */
+static void FRONTIER_PASS
 sc64_death_vfx_band(int x0, int x1, int y, int rows, int color)
 {
     if (y < SC64_DEATH_VFX_VIEW_TOP) { rows -= SC64_DEATH_VFX_VIEW_TOP - y; y = SC64_DEATH_VFX_VIEW_TOP; }

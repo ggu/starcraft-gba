@@ -26,7 +26,9 @@ static inline u32 frontier_minimap_order(u32 pixels)
 static u32 frontier_minimap_raster[24 * 6];
 
 static void
-#ifdef SC_FRONTIER_FACTION
+/* With the fog change signal the gather runs only after a restart or load,
+ * so the Frontier cartridges keep it in ROM. */
+#if defined(SC_FRONTIER_FACTION) && !defined(SC_FRONTIER_FOG_SIGNAL)
 GBA_HOT
 #endif
 __attribute__((noinline)) frontier_minimap_gather(void)

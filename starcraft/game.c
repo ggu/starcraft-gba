@@ -4322,7 +4322,7 @@ move_toward(Unit * q, int tx, int ty)
 /* New automatic target selection observes the player's current fog. Keep this
  * out of the hot candidate loops; explicit orders and projectiles do not use
  * this helper, so remembered targets keep their existing behavior. */
-static int __attribute__((noinline))
+static int FRONTIER_HOT __attribute__((noinline))
 sc64_auto_target_visible(int target, int owner)
 {
     int tx, ty;
