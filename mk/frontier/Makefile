@@ -2,7 +2,7 @@
 # Independently authored battle maps and the deterministic standalone bot AI.
 FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE -DSC_FRONTIER_PACKED_BFS -DSC_FRONTIER_ROUTE_BIT_SPANS -DSC_FRONTIER_ROUTE_DETOUR -DSC_FRONTIER_ROUTE_SEPARATOR
 FRONTIER_SIGHT_MASKS := build/frontier_sight_masks.h
-ORIGINAL_SKIRMISH_FLAGS := -DSC_FRONTIER_PHASE_SIGHT -Ibuild -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE -DGBA_SCENE_CLIP -DSC_FRONTIER_TARGET_GRID -DSC_FRONTIER_STEERING -DSC_FRONTIER_PACKED_ACTORS -DSC64_PERSISTENT_COLLISION_BUCKETS $(FRONTIER_ROUTE_CACHE_FLAGS)
+ORIGINAL_SKIRMISH_FLAGS := -DSC_FRONTIER_PHASE_SIGHT -Ibuild -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE -DGBA_SCENE_CLIP -DSC_FRONTIER_TARGET_GRID -DSC_FRONTIER_STEERING -DSC_FRONTIER_PACKED_ACTORS -DSC_FRONTIER_FOG_SIGNAL -DSC64_PERSISTENT_COLLISION_BUCKETS $(FRONTIER_ROUTE_CACHE_FLAGS)
 $(FRONTIER_SIGHT_MASKS): tools/frontier_sight_masks.py | build
 	$(PYTHON) $< $@
 
@@ -43,7 +43,7 @@ $(eval $(call frontier_faction,foundry,Foundry,0,FR FOUNDRY,XFF1))
 $(eval $(call frontier_faction,rovers,Rovers,1,FR ROVERS,XFR2))
 $(eval $(call frontier_faction,bulwark,Bulwark,2,FR BULWARK,XFB1))
 
-.PHONY: frontier-factions test-frontier-factions
+.PHONY: frontier-factions test-frontier-factions test-sc64-small-div
 frontier-factions: frontier-foundry frontier-rovers frontier-bulwark
 
 # Optional self-timing cartridge. The normal faction builds never use this data.
@@ -135,3 +135,10 @@ build/test-frontier-packed-actors: tests/frontier_packed_actors.c $(STARCRAFT) $
 test-frontier-packed-actors: build/test-frontier-packed-actors
 	./$<
 test: test-frontier-packed-actors
+
+# Division-free helpers of the shared death-effect painter, checked exhaustively.
+build/test-sc64-small-div: tests/sc64_small_div.c starcraft/sc64_small_div.h Makefile mk/frontier/Makefile | build
+	$(CLANG) -std=c11 -O2 -Wall -Wextra -Werror $< -o $@
+test-sc64-small-div: build/test-sc64-small-div
+	./build/test-sc64-small-div
+test: test-sc64-small-div

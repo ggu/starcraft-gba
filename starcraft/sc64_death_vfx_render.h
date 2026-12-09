@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "../common/gba.h"
 #include "sc64_death_vfx.h"
+#include "sc64_small_div.h"
 
 /* Authored death art drawn with GBA primitives. Coordinates are screen
  * pixels (already camera adjusted). Every write is clipped to the battlefield
@@ -49,6 +50,19 @@ static const unsigned char sc64_death_vfx_circle[33] = {
     255, 255, 255, 255, 254, 253, 251, 250, 248, 246, 243, 240, 237, 234, 230, 226, 222, 217, 212, 206, 200, 193, 186, 178, 169, 160, 149, 137, 124, 108, 89, 63, 0
 };
 
+/* (32 << 16) / ry for the clamped vertical radii 1..SC64_DEATH_VFX_MAX_EXTENT. */
+#define SC64_DEATH_VFX_STEP(r) ((32u << 16) / (r))
+#define SC64_DEATH_VFX_STEP8(r) SC64_DEATH_VFX_STEP(r), SC64_DEATH_VFX_STEP(r + 1), \
+    SC64_DEATH_VFX_STEP(r + 2), SC64_DEATH_VFX_STEP(r + 3), SC64_DEATH_VFX_STEP(r + 4), \
+    SC64_DEATH_VFX_STEP(r + 5), SC64_DEATH_VFX_STEP(r + 6), SC64_DEATH_VFX_STEP(r + 7)
+_Static_assert(SC64_DEATH_VFX_MAX_EXTENT == 48, "One step per clamped radius");
+static const uint32_t sc64_death_vfx_ellipse_step[SC64_DEATH_VFX_MAX_EXTENT + 1] = {
+    0, SC64_DEATH_VFX_STEP8(1), SC64_DEATH_VFX_STEP8(9), SC64_DEATH_VFX_STEP8(17),
+    SC64_DEATH_VFX_STEP8(25), SC64_DEATH_VFX_STEP8(33), SC64_DEATH_VFX_STEP8(41)
+};
+#undef SC64_DEATH_VFX_STEP8
+#undef SC64_DEATH_VFX_STEP
+
 /* Filled ellipse; radii are clamped to the effect bound. One reciprocal per
  * ellipse maps rows to the table, and each fill call covers two rows: the
  * per-call overhead, not pixel writes, dominates these small fills. */
@@ -60,13 +74,13 @@ sc64_death_vfx_ellipse(int x, int y, int rx, int ry, int color)
     if (rx > SC64_DEATH_VFX_MAX_EXTENT) rx = SC64_DEATH_VFX_MAX_EXTENT;
     if (ry > SC64_DEATH_VFX_MAX_EXTENT) ry = SC64_DEATH_VFX_MAX_EXTENT;
     if (!ry) { sc64_death_vfx_span(x - rx, x + rx, y, color); return; }
-    step = (32u << 16) / (unsigned)ry;
+    step = sc64_death_vfx_ellipse_step[ry];
     for (int dy = -ry; dy <= ry; dy += 2) {
         int row = y + dy, rows = dy < ry ? 2 : 1;
         if (row + rows <= SC64_DEATH_VFX_VIEW_TOP || row > SC64_DEATH_VFX_VIEW_BOTTOM) continue;
         int mid = dy < 0 ? -dy - (rows - 1) : dy; /* row of the pair nearer the center */
         unsigned index = ((unsigned)(mid < 0 ? 0 : mid) * step) >> 16;
-        int hw = rx * sc64_death_vfx_circle[index > 32u ? 32u : index] / 255;
+        int hw = sc64_sdiv_small(rx * sc64_death_vfx_circle[index > 32u ? 32u : index], 255);
         sc64_death_vfx_band(x - hw, x + hw, row, rows, color);
     }
 }
@@ -107,8 +121,9 @@ sc64_death_vfx_fireball(int x, int y, int radius, int t, const u8 pal[4],
         int puffs = t < 212 ? 6 : 3;
         int pr = r / 4 < 1 ? 1 : r / 4;
         for (int i = 0; i < puffs; ++i) {
-            const signed char *d = sc64_death_vfx_dirs[i * 8 / puffs];
-            int px = x + d[0] * r / 6, py = y + d[1] * r / 8 - (t - 168) / 16;
+            const signed char *d = sc64_death_vfx_dirs[puffs == 6 ? sc64_sdiv_small(i * 8, 6) :
+                                                              sc64_sdiv_small(i * 8, 3)];
+            int px = x + sc64_sdiv_small(d[0] * r, 6), py = y + d[1] * r / 8 - (t - 168) / 16;
             sc64_death_vfx_ellipse(px, py, pr, pr * 3 / 4, i & 1 ? C_DIM : C_SHADOW);
         }
         sc64_death_vfx_dot(x - 1, y, pal[1]);
@@ -118,10 +133,30 @@ sc64_death_vfx_fireball(int x, int y, int radius, int t, const u8 pal[4],
         for (int i = 0; i < 8; i += 2 - (sparks > 1)) {
             const signed char *d = sc64_death_vfx_dirs[i];
             int k = radius * t / 512 + 2;
-            sc64_death_vfx_dot(x + d[0] * k / 3, y + d[1] * k / 4, pal[3]);
+            sc64_death_vfx_dot(x + sc64_sdiv_small(d[0] * k, 3), y + d[1] * k / 4, pal[3]);
         }
     }
 }
+
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES) && !defined(SC64_IMPORTED_MISSION)
+/* Rubble and building bursts place their pieces with a 32-bit hash modulo
+ * a small extent, every frame for as long as they last. Remember recent
+ * results: an entry holds its full numerator and divisor, so a hit returns
+ * exactly the remainder the division would. */
+typedef struct { uint32_t n; uint16_t m, r; } Sc64DeathVfxMod;
+static Sc64DeathVfxMod sc64_death_vfx_mods[256];
+static unsigned
+sc64_death_vfx_umod(uint32_t n, unsigned m)
+{
+    Sc64DeathVfxMod *slot = &sc64_death_vfx_mods[(n ^ (n >> 8) ^ m) & 255u];
+    if (slot->m == m && slot->n == n) return slot->r;
+    unsigned r = n % m;
+    if (m <= 0xffffu) *slot = (Sc64DeathVfxMod){ n, (uint16_t)m, (uint16_t)r };
+    return r;
+}
+#else
+#define sc64_death_vfx_umod(n, m) ((uint32_t)(n) % (unsigned)(m))
+#endif
 
 static const u8 sc64_death_vfx_fire[4] = { C_RED, C_ORANGE, C_GOLD, C_WHITE };
 static const u8 sc64_death_vfx_psi[4] = { C_BLUE_DARK, C_BLUE, C_CYAN, C_WHITE };
@@ -131,12 +166,12 @@ static void
 sc64_death_vfx_gibs(int x, int y, int extent, int t, int fluid, int chunk)
 {
     int land = t < 128 ? t : 128;
-    if (t < 96) sc64_death_vfx_ellipse(x, y, extent * (96 - t) / 160 + 1,
+    if (t < 96) sc64_death_vfx_ellipse(x, y, sc64_sdiv_small(extent * (96 - t), 160) + 1,
                                        extent * (96 - t) / 256 + 1, fluid);
     for (int i = 0; i < 8; i += 1 + (t >= 128)) {
         const signed char *d = sc64_death_vfx_dirs[i];
         int k = extent * land / 128;
-        int cx = x + d[0] * k / 4, cy = y + d[1] * k / 6;
+        int cx = x + d[0] * k / 4, cy = y + sc64_sdiv_small(d[1] * k, 6);
         sc64_death_vfx_band(cx, cx + (t < 176), cy, 1 + (t < 176), i & 1 ? chunk : fluid);
     }
 }
@@ -150,7 +185,8 @@ sc64_death_vfx_puddle(int x, int y, int w, int edge, int core)
 {
     if (w < 1) w = 1;
     sc64_death_vfx_band(x - w, x + w, y, 1, edge);
-    sc64_death_vfx_band(x - w * 2 / 3, x + w * 2 / 3, y - 1, 3, core);
+    int core_w = sc64_sdiv_small(w * 2, 3);
+    sc64_death_vfx_band(x - core_w, x + core_w, y - 1, 3, core);
 }
 
 /* Source remnants decay through three frames; authored remains shrink in
@@ -159,8 +195,8 @@ static int
 sc64_death_vfx_remnant_stage(uint32_t remnant_age, uint32_t remnant_total)
 {
     if (!remnant_total) return 2;
-    uint32_t s = remnant_age * 3u / remnant_total;
-    return s > 2u ? 2 : (int)s;
+    /* remnant_age * 3 / remnant_total, clamped to two, without a division. */
+    return (int)sc64_udiv_clamp2(remnant_age * 3u, remnant_total);
 }
 
 static void
@@ -172,20 +208,20 @@ sc64_death_vfx_rubble(int style, int x, int y, int extent, int stage,
     static const u8 protoss[4] = { C_STONE, C_BLUE_DARK, C_SHADOW, C_SILVER };
     const u8 *pal = style == SC64_DEATH_VFX_BUILDING_ZERG ? zerg :
                     style == SC64_DEATH_VFX_BUILDING_PROTOSS ? protoss : terran;
-    int rx = extent, ry = extent * 2 / 3;
+    int rx = extent, ry = sc64_sdiv_small(extent * 2, 3);
     int pieces = stage == 0 ? 10 : stage == 1 ? 7 : 4;
-    sc64_death_vfx_puddle(x, y + 2, rx * (4 - stage) / 5,
+    sc64_death_vfx_puddle(x, y + 2, sc64_sdiv_small(rx * (4 - stage), 5),
                           style == SC64_DEATH_VFX_BUILDING_ZERG ? C_BROWN : C_SHADOW,
                           style == SC64_DEATH_VFX_BUILDING_ZERG ? C_BLOOD : C_SHADOW);
     for (int i = 0; i < pieces; ++i) {
         uint32_t h = sc64_death_vfx_hash(seed + (uint32_t)i * 0x9e3779b9u);
-        int px = x + (int)(h % (unsigned)(2 * rx + 1)) - rx;
-        int py = y + (int)((h >> 12) % (unsigned)(2 * ry + 1)) - ry;
+        int px = x + (int)sc64_death_vfx_umod(h, (unsigned)(2 * rx + 1)) - rx;
+        int py = y + (int)sc64_death_vfx_umod(h >> 12, (unsigned)(2 * ry + 1)) - ry;
         int w = (int)((h >> 24) & 3) + 1;
         sc64_death_vfx_band(px, px + w, py, 2, pal[(h >> 20) & 3]);
     }
     if (style == SC64_DEATH_VFX_BUILDING_PROTOSS && stage < 2) {
-        sc64_death_vfx_dot(x - rx / 3, y, C_CYAN);
+        sc64_death_vfx_dot(x - sc64_sdiv_small(rx, 3), y, C_CYAN);
         sc64_death_vfx_dot(x + rx / 4, y + 1, C_CYAN);
     }
 }
@@ -209,7 +245,7 @@ sc64_death_vfx_draw_remnant(const Sc64DeathVfx *e, int x, int y, uint32_t age_su
     case SC64_DEATH_VFX_ZERG_SMALL:
     case SC64_DEATH_VFX_ZERG_LARGE:
         /* Purple ichor at the core while fresh, drying to brown. */
-        sc64_death_vfx_puddle(x, y, extent * (3 - stage) / 3 + 1,
+        sc64_death_vfx_puddle(x, y, sc64_sdiv_small(extent * (3 - stage), 3) + 1,
                               stage == 2 ? C_BROWN : C_BLOOD,
                               stage == 2 ? C_BROWN : C_PURPLE);
         break;
@@ -230,17 +266,18 @@ sc64_death_vfx_draw_burst(const Sc64DeathVfx *e, int x, int y, uint32_t age_su)
 {
     int extent = e->extent, t;
     if (!e->burst_su || age_su >= e->burst_su) return;
-    t = (int)(age_su * 256u / e->burst_su);
+    t = (int)sc64_udiv_fraction256(age_su, e->burst_su);
     switch (e->style) {
     case SC64_DEATH_VFX_INFANTRY:
         /* Collapse: the body sinks while blood spreads. */
         if (t < 160) sc64_death_vfx_ellipse(x, y - 2 + t / 64, extent / 2,
-                                            extent * (160 - t) / 400 + 1, e->color);
-        sc64_death_vfx_ellipse(x, y + 1, extent * t / 384 + 1, extent * t / 768 + 1,
+                                            sc64_sdiv_small(extent * (160 - t), 400) + 1, e->color);
+        sc64_death_vfx_ellipse(x, y + 1, sc64_sdiv_small(extent * t, 384) + 1,
+                               sc64_sdiv_small(extent * t, 768) + 1,
                                C_BLOOD);
         if (t < 128) for (int i = 0; i < 8; i += 2) {
             const signed char *d = sc64_death_vfx_dirs[i + 1];
-            sc64_death_vfx_dot(x + d[0] * t / 64, y + d[1] * t / 96, C_RED);
+            sc64_death_vfx_dot(x + d[0] * t / 64, y + sc64_sdiv_small(d[1] * t, 96), C_RED);
         }
         break;
     case SC64_DEATH_VFX_EXPLOSION_SMALL:
@@ -256,10 +293,10 @@ sc64_death_vfx_draw_burst(const Sc64DeathVfx *e, int x, int y, uint32_t age_su)
                                 sc64_death_vfx_psi, big + 1);
         if (t < 112) {
             /* Shock ring of the blue energy release. */
-            int r = (extent + 6) * (64 + t) / 176;
+            int r = sc64_sdiv_small((extent + 6) * (64 + t), 176);
             for (int i = 0; i < 8; ++i) {
                 const signed char *d = sc64_death_vfx_dirs[i];
-                sc64_death_vfx_dot(x + d[0] * r / 4, y + d[1] * r / 5, C_CYAN);
+                sc64_death_vfx_dot(x + d[0] * r / 4, y + sc64_sdiv_small(d[1] * r, 5), C_CYAN);
             }
         }
         break;
@@ -286,8 +323,8 @@ sc64_death_vfx_draw_burst(const Sc64DeathVfx *e, int x, int y, uint32_t age_su)
             int lt = (t - starts[i]) * 2;
             if (lt < 0 || lt > 255) continue;
             uint32_t h = sc64_death_vfx_hash(seed + (uint32_t)i * 0x45d9f3bu);
-            int ox = i == 3 ? 0 : (int)(h % (unsigned)(extent + 1)) - extent / 2;
-            int oy = i == 3 ? 0 : (int)((h >> 10) % (unsigned)(extent / 2 + 1)) - extent / 4;
+            int ox = i == 3 ? 0 : (int)sc64_death_vfx_umod(h, (unsigned)(extent + 1)) - extent / 2;
+            int oy = i == 3 ? 0 : (int)sc64_death_vfx_umod(h >> 10, (unsigned)(extent / 2 + 1)) - extent / 4;
             sc64_death_vfx_fireball(x + ox, y + oy, i == 3 ? extent : extent / 2 + 4,
                                     lt, pal, i == 3 ? 2 : 0);
         }

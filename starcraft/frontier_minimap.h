@@ -52,6 +52,69 @@ __attribute__((noinline)) frontier_minimap_gather(void)
     }
 }
 
+#ifdef SC_FRONTIER_FOG_SIGNAL
+/* The minimap's fog layer, kept between frames. Only sample rows whose
+ * sampled tiles changed are read again; the raster then starts from this
+ * layer and receives the dots. */
+static u32 frontier_minimap_fog[24 * 6];
+static u32 frontier_minimap_fog_epoch;
+static u8 frontier_minimap_fog_valid;
+#define FRONTIER_MINIMAP_SAMPLE_BIT(c) (1u << (c))
+/* Columns 1, 4, 6, ..., 30 of each 32-tile half row, as sampled above. */
+static const u32 frontier_minimap_sample_mask =
+    FRONTIER_MINIMAP_SAMPLE_BIT(1) | FRONTIER_MINIMAP_SAMPLE_BIT(4) | FRONTIER_MINIMAP_SAMPLE_BIT(6) |
+    FRONTIER_MINIMAP_SAMPLE_BIT(9) | FRONTIER_MINIMAP_SAMPLE_BIT(12) | FRONTIER_MINIMAP_SAMPLE_BIT(14) |
+    FRONTIER_MINIMAP_SAMPLE_BIT(17) | FRONTIER_MINIMAP_SAMPLE_BIT(20) | FRONTIER_MINIMAP_SAMPLE_BIT(22) |
+    FRONTIER_MINIMAP_SAMPLE_BIT(25) | FRONTIER_MINIMAP_SAMPLE_BIT(28) | FRONTIER_MINIMAP_SAMPLE_BIT(30);
+#undef FRONTIER_MINIMAP_SAMPLE_BIT
+
+/* One half of a sample row: the three words frontier_minimap_gather() writes. */
+static void
+frontier_minimap_fog_half(u32 *dst, int base)
+{
+    dst[0] = frontier_minimap_order(frontier_minimap_color(base + 1) |
+             frontier_minimap_color(base + 4) << 8 |
+             frontier_minimap_color(base + 6) << 16 |
+             frontier_minimap_color(base + 9) << 24);
+    dst[1] = frontier_minimap_order(frontier_minimap_color(base + 12) |
+             frontier_minimap_color(base + 14) << 8 |
+             frontier_minimap_color(base + 17) << 16 |
+             frontier_minimap_color(base + 20) << 24);
+    dst[2] = frontier_minimap_order(frontier_minimap_color(base + 22) |
+             frontier_minimap_color(base + 25) << 8 |
+             frontier_minimap_color(base + 28) << 16 |
+             frontier_minimap_color(base + 30) << 24);
+}
+
+static void __attribute__((noinline))
+frontier_minimap_fog_gather(void)
+{
+    if (!frontier_minimap_fog_valid || frontier_minimap_fog_epoch != frontier_fog_epoch) {
+        frontier_minimap_gather();
+        for (int i = 0; i < 24 * 6; ++i) frontier_minimap_fog[i] = frontier_minimap_raster[i];
+        frontier_minimap_fog_valid = 1;
+        frontier_minimap_fog_epoch = frontier_fog_epoch;
+        frontier_fog_consume(FRONTIER_FOG_MINIMAP);
+        return;
+    }
+    const u32 *rows = frontier_fog_rows[FRONTIER_FOG_MINIMAP];
+    if (rows[0] | rows[1]) {
+        const u32 *cells = frontier_fog_cells[FRONTIER_FOG_MINIMAP];
+        for (int row = 0; row < 24; ++row) {
+            unsigned sample = frontier_minimap_sample[row];
+            if (!((rows[sample >> 5] >> (sample & 31u)) & 1u)) continue;
+            for (unsigned half = 0; half < 2; ++half)
+                if (cells[2 * sample + half] & frontier_minimap_sample_mask)
+                    frontier_minimap_fog_half(frontier_minimap_fog + row * 6 + half * 3,
+                                              (int)(sample * MAP_COLS + half * 32));
+        }
+        frontier_fog_consume(FRONTIER_FOG_MINIMAP);
+    }
+    /* A word loop: the library copy moves bytes. */
+    for (int i = 0; i < 24 * 6; ++i) frontier_minimap_raster[i] = frontier_minimap_fog[i];
+}
+#endif
+
 #if defined(SC_ORIGINAL_SKIRMISH) || defined(SC_FRONTIER_FACTION)
 static inline int frontier_minimap_raster_dot(int x, int y, u8 color)
 {
