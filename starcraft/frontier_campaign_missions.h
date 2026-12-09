@@ -7,6 +7,26 @@ typedef struct {
     u8 map, opponent, fighters, guards;
 } FrontierCampaignMission;
 
+/* Mission marks drawn over the field. With the field cache they record
+ * the pixels they cover: a frame its four edges, a status panel its box
+ * (its text stays inside). */
+static void
+frontier_mission_frame(int x, int y, int w, int h, u8 color)
+{
+    FRONTIER_FIELD_MARK_RECT(x, y, w, 1);
+    FRONTIER_FIELD_MARK_RECT(x, y + h - 1, w, 1);
+    FRONTIER_FIELD_MARK_RECT(x, y, 1, h);
+    FRONTIER_FIELD_MARK_RECT(x + w - 1, y, 1, h);
+    gfx_frame(x, y, w, h, color);
+}
+
+static void
+frontier_mission_panel(int x, int y, int w, int h, u8 color)
+{
+    FRONTIER_FIELD_MARK_RECT(x, y, w, h);
+    gfx_rect(x, y, w, h, color);
+}
+
 static const FrontierCampaignMission *
 frontier_campaign_mission(unsigned mission)
 {
@@ -176,11 +196,11 @@ frontier_relay_draw(void)
 {
     int x = FRONTIER_RELAY_X - camx, y = 12 + FRONTIER_RELAY_Y - camy;
     if (!frontier_relay_started && x > -15 && x < 255 && y > -3 && y < 135)
-        gfx_frame(x - 15, y - 15, 31, 31, C_CYAN);
+        frontier_mission_frame(x - 15, y - 15, 31, 31, C_CYAN);
     int ticks = frontier_relay_started
         ? FRONTIER_RELAY_HOLD_TICKS - (frame - frontier_relay_started)
         : FRONTIER_RELAY_BUILD_LIMIT - frame;
-    gfx_rect(4, 15, 118, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 118, 12, C_PANEL);
     gfx_text(8, 17, frontier_relay_started ? "HOLD RELAY" : "DEPOT ON MARK", C_CYAN);
     gfx_num(99, 17, (limit(ticks, 0, FRONTIER_RELAY_BUILD_LIMIT) + 29) / 30, C_WHITE);
 }
@@ -252,8 +272,8 @@ frontier_expansion_draw(void)
 {
     int x = FRONTIER_EXPANSION_X - camx, y = 12 + FRONTIER_EXPANSION_Y - camy;
     if (!frontier_expansion_online && x > -19 && x < 259 && y > -7 && y < 139)
-        gfx_frame(x - 19, y - 19, 39, 39, C_CYAN);
-    gfx_rect(4, 15, 100, 12, C_PANEL);
+        frontier_mission_frame(x - 19, y - 19, 39, 39, C_CYAN);
+    frontier_mission_panel(4, 15, 100, 12, C_PANEL);
     gfx_text(8, 17, frontier_expansion_online ? "EAST ORE" : "BUILD ON MARK", C_CYAN);
     if (frontier_expansion_online) {
         gfx_num(62, 17, limit(frontier_expansion_ore, 0, FRONTIER_EXPANSION_ORE), C_WHITE);
@@ -325,10 +345,10 @@ frontier_split_draw(void)
         int x = FRONTIER_SPLIT_X - camx;
         int y = 12 + (front ? FRONTIER_SPLIT_SOUTH : FRONTIER_SPLIT_NORTH) - camy;
         if (x >= -radius && x < 240 + radius && y >= 12 - radius && y < 120 + radius)
-            gfx_frame(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1,
+            frontier_mission_frame(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1,
                       occupied ? C_GREEN : C_CYAN);
     }
-    gfx_rect(4, 15, 148, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 148, 12, C_PANEL);
     gfx_text(8, 17, "NORTH", (frontier_split_occupied & 1) ? C_GREEN : C_WHITE);
     gfx_text(45, 17, "SOUTH", (frontier_split_occupied & 2) ? C_GREEN : C_WHITE);
     gfx_text(82, 17, frontier_split_occupied == 3 ? "HOLD" : "LIMIT", C_CYAN);
@@ -396,15 +416,18 @@ frontier_evac_draw(void)
     int x = (frontier_evac_loaded ? FRONTIER_EVAC_LIFT_X : FRONTIER_EVAC_CORE_X) - camx;
     int y = 12 + (frontier_evac_loaded ? FRONTIER_EVAC_LIFT_Y : FRONTIER_EVAC_CORE_Y) - camy;
     if (x >= -radius && x < 240 + radius && y >= 12 - radius && y < 120 + radius)
-        gfx_frame(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, C_CYAN);
+        frontier_mission_frame(x - radius, y - radius, 2 * radius + 1, 2 * radius + 1, C_CYAN);
     if (frontier_evac_courier_alive()) {
         const Unit *courier = &u[frontier_evac_courier];
         int sx = courier->x - camx;
         int sy = 12 + courier->y - camy;
         if (sx >= -7 && sx < 247 && sy >= 4 && sy < 132)
+        {
+            FRONTIER_FIELD_MARK_RECT(sx - 7, sy - 7, 15, 15);
             gfx_diamond(sx, sy, 7, 7, C_GOLD);
+        }
     }
-    gfx_rect(4, 15, 142, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 142, 12, C_PANEL);
     gfx_text(8, 17, frontier_evac_loaded ? "CORE TO LIFT" : "RECOVER CORE", C_CYAN);
     int ticks = limit(FRONTIER_EVAC_DEADLINE - frame, 0, FRONTIER_EVAC_DEADLINE);
     gfx_num(105, 17, (ticks + 29) / 30, C_WHITE);
@@ -523,9 +546,9 @@ frontier_works_draw(void)
         int x = FRONTIER_WORKS_X - camx;
         int y = 12 + frontier_works_y[lane] - camy;
         if (x >= -18 && x < 258 && y >= -6 && y < 138)
-            gfx_frame(x - 18, y - 18, 37, 37, alive ? C_CYAN : C_GREEN);
+            frontier_mission_frame(x - 18, y - 18, 37, 37, alive ? C_CYAN : C_GREEN);
     }
-    gfx_rect(4, 15, 214, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 214, 12, C_PANEL);
     for (int lane = 0; lane < 2; ++lane) {
         int alive = frontier_works_alive(lane);
         const char *status = alive ? (building_complete(frontier_works[lane].building) ? "ON" : "BUILD")
@@ -633,7 +656,7 @@ frontier_relief_check(const FrontierCampaignMission *setup)
 static void
 frontier_relief_draw(void)
 {
-    gfx_rect(4, 15, 190, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 190, 12, C_PANEL);
     for (int site = 0; site < 2; ++site) {
         int hp = frontier_relief_alive(site) ? b[frontier_relief_shelter[site]].hp : 0;
         int color = hp == FRONTIER_RELIEF_HULL ? C_GREEN : hp ? C_CYAN : C_RED;
@@ -642,7 +665,7 @@ frontier_relief_draw(void)
         int x = FRONTIER_RELIEF_X - camx;
         int y = 12 + frontier_relief_y[site] - camy;
         if (x >= -16 && x < 256 && y >= -4 && y < 136)
-            gfx_frame(x - 16, y - 16, 33, 33, color);
+            frontier_mission_frame(x - 16, y - 16, 33, 33, color);
     }
     int ticks = limit(FRONTIER_RELIEF_DEADLINE - frame, 0, FRONTIER_RELIEF_DEADLINE);
     gfx_num(150, 17, (ticks + 29) / 30, C_WHITE);
@@ -713,9 +736,9 @@ frontier_signal_draw(void)
     for (int site = 0; site < 2; ++site) {
         int x = FRONTIER_SIGNAL_X - camx, y = 12 + frontier_signal_y[site] - camy;
         if (x >= -16 && x < 256 && y >= -4 && y < 136)
-            gfx_frame(x - 16, y - 16, 33, 33, frontier_signal_alive(site) ? C_CYAN : C_RED);
+            frontier_mission_frame(x - 16, y - 16, 33, 33, frontier_signal_alive(site) ? C_CYAN : C_RED);
     }
-    gfx_rect(4, 15, 170, 12, C_PANEL);
+    frontier_mission_panel(4, 15, 170, 12, C_PANEL);
     gfx_text(8, 17, "SYNC", C_CYAN);
     gfx_num(42, 17, frontier_signal_pulses, C_WHITE);
     gfx_text(58, 17, "/12", C_WHITE);
@@ -782,8 +805,8 @@ static void frontier_finale_draw(void)
 {
     int x = FRONTIER_FINALE_X - camx, y = 12 + FRONTIER_FINALE_Y - camy;
     if (x >= -36 && x < 276 && y >= -24 && y < 156)
-        gfx_frame(x - 36, y - 36, 73, 73, frontier_finale_started ? C_GREEN : C_CYAN);
-    gfx_rect(4, 15, 150, 12, C_PANEL);
+        frontier_mission_frame(x - 36, y - 36, 73, 73, frontier_finale_started ? C_GREEN : C_CYAN);
+    frontier_mission_panel(4, 15, 150, 12, C_PANEL);
     gfx_text(8, 17, frontier_finale_started ? "DEFEND RELAY" : "SECURE RELAY", C_CYAN);
     int ticks = frontier_finale_started ? FRONTIER_FINALE_HOLD - (frame - frontier_finale_started)
                                        : FRONTIER_FINALE_DEADLINE - frame;

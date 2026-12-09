@@ -236,6 +236,7 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
             prof = attribute(dump, elf)
             if by_category:
                 category_dump = profile_command(replay, "PDC")
+                (output / "profile-category-pcs.txt").write_text("\n".join(category_dump) + "\n")
         replay.export_sram()
     finally:
         proc.terminate()

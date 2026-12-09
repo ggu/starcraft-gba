@@ -86,10 +86,41 @@ static int meter_check(void)
            !frontier_draw_unit_meter(36, 16, 35, 0);
 }
 
+/* Meters the field clip cuts, against draw_actor_vitals() under the same clip. */
+static int clipped_meter_check(void)
+{
+    static const int maximums[] = {40, 85};
+    for (unsigned index = 0; index < 2; ++index)
+        for (int hp = -1; hp <= maximums[index] + 1; hp += 3)
+            for (int x = 6; x < 234; x += 7)
+                for (int top = 4; top < 126; ++top) {
+                    if (top > 12 && top < 114) top = 114;
+                    gfx_begin(C_PURPLE);
+                    gfx_set_clip_y(12, 120);
+                    draw_actor_vitals(x, top, 12, hp, maximums[index], 0, 0, 0, 0);
+                    for (int row = 0; row < 160; ++row)
+                        for (int px = 0; px < 240; ++px) expected[row * 240 + px] = gfx_test_pixel(px, row);
+                    gfx_begin(C_PURPLE);
+                    gfx_set_clip_y(12, 120);
+                    if (!frontier_draw_unit_meter(x, top, hp, maximums[index]) &&
+                        !frontier_unit_meter_rows(x, top, hp, maximums[index])) return 0;
+                    for (int row = 0; row < 160; ++row)
+                        for (int px = 0; px < 240; ++px)
+                            if (expected[row * 240 + px] != gfx_test_pixel(px, row)) {
+                                fprintf(stderr, "clipped meter x=%d top=%d hp=%d pixel %d,%d\n",
+                                        x, top, hp, px, row);
+                                return 0;
+                            }
+                    gfx_set_clip_y(0, 160);
+                    gfx_end();
+                }
+    return !frontier_unit_meter_rows(5, 116, 35, 85) && !frontier_unit_meter_rows(234, 116, 35, 85);
+}
+
 int main(void)
 {
     gba_init();
-    if (!body_check() || !vital_check() || !meter_check()) return 1;
+    if (!body_check() || !vital_check() || !meter_check() || !clipped_meter_check()) return 1;
     puts("Packed Frontier bodies and vital bars match independent primitive raster");
     return 0;
 }

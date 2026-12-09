@@ -1,6 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #ifndef SC64_UNIT_WALK_H
 #define SC64_UNIT_WALK_H
+/* Host tests include this header without common/gba.h. */
+#ifndef FRONTIER_HOT
+#define FRONTIER_HOT
+#endif
 
 /* Presentation-only walk cycle for every unit in every profile.
  *
@@ -66,7 +70,7 @@ sc64_walk_ground_phase(const Unit *q, unsigned bits, unsigned stepped)
 
 /* Called before drawing a visible unit. Returns 0 while the unit stands,
  * else stride phase 1..4: 1 and 3 plant a foot, 2 and 4 lift the body. */
-static int __attribute__((noinline))
+static int FRONTIER_HOT __attribute__((noinline))
 sc64_walk_track(const Unit *q)
 {
     int slot = (int)(q - u);
