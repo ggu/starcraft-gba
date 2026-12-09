@@ -43,6 +43,12 @@ static u16 host_palette[256];
 #else
 #define HOT __attribute__((section(".iwram"),long_call,target("arm") GBA_IWRAM_KEEP))
 #endif
+/* The same holds for the Frontier residents of this file (gba.h's
+ * FRONTIER_HOT): they stay out of line, like HOT above. */
+#if defined(GBA_IWRAM_NOINLINE) && defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#undef FRONTIER_HOT
+#define FRONTIER_HOT GBA_HOT __attribute__((noinline))
+#endif
 /* Frontier leaves these optional sprite and cache helpers unreferenced.
  * Isolate their sections so the cartridge link can discard them. */
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
@@ -1590,8 +1596,10 @@ HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
 #ifdef SC_ORIGINAL_SKIRMISH
 /* The fixed ring cut to the scene rows, from ROM: the rows the fast path
  * would refuse at the top and bottom of the field. Each row holds the same
- * pixels as in the whole ring; x must leave the ring horizontally whole. */
-void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
+ * pixels as in the whole ring; x must leave the ring horizontally whole.
+ * FRONTIER_ROM keeps link-time optimization from inlining this rare path
+ * into the IWRAM unit pass. */
+FRONTIER_ROM void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
 {
     int top = 12, bottom = 120;
 #ifdef GBA_SCENE_CLIP
