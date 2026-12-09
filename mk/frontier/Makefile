@@ -2,6 +2,13 @@
 # Independently authored battle maps and the deterministic standalone bot AI.
 FRONTIER_ROUTE_CACHE_FLAGS ?= -DSC_FRONTIER_ROUTE_CACHE -DSC_FRONTIER_PACKED_BFS -DSC_FRONTIER_ROUTE_BIT_SPANS -DSC_FRONTIER_ROUTE_DETOUR -DSC_FRONTIER_ROUTE_SEPARATOR
 FRONTIER_SIGHT_MASKS := build/frontier_sight_masks.h
+# Code generation for the Frontier cartridges only (factions, skirmish and the
+# pacing probe). Other builds keep the shared CFLAGS unchanged. Link-time
+# optimization runs as one partition so static objects keep their names for
+# the replay tools. GBA_IWRAM_NOINLINE stops ROM callers from inlining the
+# IWRAM ARM functions of common/gba.c; GBA_WORD_MEMORY selects the word-loop
+# memcpy and memcmp. See docs/audits/2026-12-09-frontier-global-levers.md.
+FRONTIER_CODEGEN_FLAGS ?= -flto -flto-partition=one -DGBA_IWRAM_NOINLINE -DGBA_WORD_MEMORY
 ORIGINAL_SKIRMISH_FLAGS := -DSC_FRONTIER_PHASE_SIGHT -Ibuild -DSC64_SKIRMISH -DSC_ORIGINAL_SKIRMISH -DSC_FRONTIER_WORLD_CLEAR -DSC_FRONTIER_TERRAIN_BANDS -DSC_FRONTIER_TOP_HUD_REUSE -DSC_FRONTIER_COMMAND_REUSE -DGBA_SCENE_CLIP -DSC_FRONTIER_TARGET_GRID -DSC_FRONTIER_STEERING -DSC_FRONTIER_PACKED_ACTORS -DSC64_PERSISTENT_COLLISION_BUCKETS $(FRONTIER_ROUTE_CACHE_FLAGS)
 $(FRONTIER_SIGHT_MASKS): tools/frontier_sight_masks.py | build
 	$(PYTHON) $< $@
@@ -10,7 +17,7 @@ $(FRONTIER_SIGHT_MASKS): tools/frontier_sight_masks.py | build
 original-skirmish: build/Frontier-Skirmish-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier
 build/frontier-skirmish.elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-skirmish.map -lgcc -o $@
+	$(CC) $(CFLAGS) $(FRONTIER_CODEGEN_FLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-skirmish.map -lgcc -o $@
 	$(SIZE) $@
 build/Frontier-Skirmish-GBA.gba: build/frontier-skirmish.elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
@@ -30,7 +37,7 @@ define frontier_faction
 frontier-$(1): build/Frontier-$(2)-GBA.gba
 	$(PYTHON) tools/verify_roms.py --frontier-$(1)
 build/frontier-$(1).elf: $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
+	$(CC) $(CFLAGS) $(FRONTIER_CODEGEN_FLAGS) $(OUTPOST_PRESENT_FLAGS) $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=$(3) $(COMMON) $(STARCRAFT) $(LDFLAGS) -Wl,-Map,build/frontier-$(1).map -lgcc -o $$@
 	$(SIZE) $$@
 build/Frontier-$(2)-GBA.gba: build/frontier-$(1).elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $$< $$@
@@ -57,7 +64,7 @@ frontier-pacing-data:
 build/frontier-pacing-data.c: frontier-pacing-data tools/frontier_pacing_fixture.py tools/frontier_win_replay.py $(FRONTIER_PACING_TAPE) | build
 	$(PYTHON) tools/frontier_pacing_fixture.py $(FRONTIER_PACING_TAPE) $(FRONTIER_PACING_SAVE_ARG) $@
 build/frontier-pacing-probe.elf: build/frontier-pacing-data.c common/frontier_pacing_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
-	$(CC) $(CFLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 -DSC_FRONTIER_PACING_PROBE $(COMMON) $(STARCRAFT) common/frontier_pacing_probe.c build/frontier-pacing-data.c $(LDFLAGS) -Wl,-Map,build/frontier-pacing-probe.map -lgcc -o $@
+	$(CC) $(CFLAGS) $(FRONTIER_CODEGEN_FLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 -DSC_FRONTIER_PACING_PROBE $(COMMON) $(STARCRAFT) common/frontier_pacing_probe.c build/frontier-pacing-data.c $(LDFLAGS) -Wl,-Map,build/frontier-pacing-probe.map -lgcc -o $@
 build/Frontier-Pacing-Probe.gba: build/frontier-pacing-probe.elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
 	$(PYTHON) tools/fix_rom.py $@ 'FR PACE' XFPM
