@@ -466,8 +466,39 @@ static void check_separator_routes(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+/* The counted runs give the first clear tile of the original walk. */
+static void check_separator_runs(void)
+{
+    for (int map = 0; map < 24; ++map) {
+        invalidate_path_grid();
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(path_walkable, i, (random_value() >> 29) >= (unsigned)(map % 8));
+        grid_ready();
+        for (int transpose = 0; transpose < 2; ++transpose) {
+            frontier_separator_prepare(&frontier_separators[transpose], transpose);
+            for (int portal = 0; portal < MAP_COLS; ++portal)
+                for (int row = 0; row < MAP_ROWS; ++row) {
+                    int step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+                    int first_clear = FRONTIER_SEPARATOR_ROW;
+                    while (first_clear != row &&
+                           frontier_separator_open(portal, first_clear - step, transpose))
+                        first_clear -= step;
+                    if (frontier_separator_first_clear(transpose, portal, row, step) != first_clear) {
+                        fprintf(stderr, "separator run %d %d %d differs\n", transpose, portal, row);
+                        exit(15);
+                    }
+                }
+        }
+    }
+}
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    check_separator_runs();
+#endif
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
     check_separator_routes();
 #endif
