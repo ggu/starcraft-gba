@@ -127,6 +127,30 @@ static int frontier_separator_leg_walk(const FrontierSeparator *cut, int transpo
     }
 }
 
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+static uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, int to_right);
+
+/* Whether a monotone path joins two open tiles: any path whose length is
+ * their Manhattan distance. Sweep the rows between them in the walk-grid
+ * frame, filling each row toward the far column from the reachable tiles
+ * of the previous one. A fill in one direction never reaches behind the
+ * cut tile, and tiles past the far column cannot lead back to it.
+ * Transposing the frame keeps a path monotone. */
+static int frontier_separator_leg_exact(int transpose, int col, int row, int portal)
+{
+    int ax = transpose ? row : col, ay = transpose ? col : row;
+    int bx = transpose ? FRONTIER_SEPARATOR_ROW : portal;
+    int by = transpose ? portal : FRONTIER_SEPARATOR_ROW;
+    int to_right = ax > bx, step = ay > by ? 1 : -1;
+    uint64_t reach = UINT64_C(1) << bx;
+    for (int y = by; ; y += step) {
+        reach = frontier_route_fill_row(reach, frontier_route_rows[y], to_right);
+        if (!reach || y == ay) break;
+    }
+    return (int)(reach >> ax) & 1;
+}
+#endif
+
 /* A leg depends only on the grid, its cut and its arguments. */
 static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
                                   int col, int row, int portal)
@@ -136,6 +160,10 @@ static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
     u32 tag = key | (u32)frontier_separator_epoch << 20;
     if ((*entry & ~(1u << 19)) == tag) return (int)(*entry >> 19) & 1;
     int clear = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    /* The walk tries a few path shapes; settle its misses exactly. */
+    if (!clear) clear = frontier_separator_leg_exact(transpose, col, row, portal);
+#endif
     *entry = tag | (u32)clear << 19;
     return clear;
 }

@@ -470,9 +470,28 @@ static void check_separator_routes(void)
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
 /* The counted runs give the first clear tile of the original walk, and
  * remembered legs the walk's answer. */
+/* A monotone path from (col, row) to the cut tile at portal, by dynamic
+ * programming over the rectangle between them in the axis's frame. */
+static int separator_monotone_reference(int transpose, int col, int row, int portal)
+{
+    static unsigned char reach[MAP_ROWS][MAP_COLS];
+    int col_step = col < portal ? 1 : -1, row_step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+    for (int r = row; ; r += row_step) {
+        for (int c = col; ; c += col_step) {
+            int from = (r == row && c == col) ||
+                       (c != col && reach[r][c - col_step]) ||
+                       (r != row && reach[r - row_step][c]);
+            reach[r][c] = (unsigned char)(from && frontier_separator_open(c, r, transpose));
+            if (c == portal) break;
+        }
+        if (r == FRONTIER_SEPARATOR_ROW) break;
+    }
+    return reach[FRONTIER_SEPARATOR_ROW][portal];
+}
+
 static void check_separator_runs(void)
 {
-    int separator_answers = 0;
+    int separator_answers = 0, leg_paths = 0, leg_walk_misses = 0;
     for (int map = 0; map < 24; ++map) {
         invalidate_path_grid();
         for (int i = 0; i < MAP_CELLS; ++i)
@@ -526,22 +545,34 @@ static void check_separator_runs(void)
             }
             separator_answers += fast != -1;
         }
-        /* Remembered legs answer as the walk does, across both cuts. */
+        /* A leg holds exactly when a monotone path joins its ends, whatever
+         * shape the walk tries; remembered legs answer the same, and the
+         * walk never claims a path that does not exist. */
         for (int n = 0; n < 4000; ++n) {
             int transpose = (int)(random_value() & 1);
             const FrontierSeparator *cut = &frontier_separators[transpose];
             int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
             int portal = (int)(random_value() % MAP_COLS);
             if (row == FRONTIER_SEPARATOR_ROW) continue;
-            if (frontier_separator_leg(cut, transpose, col, row, portal) !=
-                frontier_separator_leg_walk(cut, transpose, col, row, portal)) {
-                fprintf(stderr, "separator leg %d %d %d %d differs\n", transpose, col, row, portal);
+            if (n & 1) portal = limit(col + (int)(random_value() % 9) - 4, 0, MAP_COLS - 1);
+            /* Callers pass an open tile and an open cut tile. */
+            if (!frontier_separator_open(col, row, transpose) ||
+                !frontier_separator_open(portal, FRONTIER_SEPARATOR_ROW, transpose)) continue;
+            int reference = separator_monotone_reference(transpose, col, row, portal);
+            int walk = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+            if (frontier_separator_leg_exact(transpose, col, row, portal) != reference ||
+                (walk && !reference) ||
+                frontier_separator_leg(cut, transpose, col, row, portal) != reference) {
+                fprintf(stderr, "separator leg %d %d %d %d differs: reference %d walk %d exact %d\n", transpose, col, row, portal, reference, walk, frontier_separator_leg_exact(transpose, col, row, portal));
                 exit(16);
             }
+            leg_paths += reference;
+            leg_walk_misses += reference && !walk;
         }
     }
-    if (separator_answers < 500) {
-        fprintf(stderr, "separator answered only %d probes\n", separator_answers);
+    if (separator_answers < 500 || leg_paths < 2000 || leg_walk_misses < 100) {
+        fprintf(stderr, "separator answered %d probes, %d legs, %d past the walk\n",
+                separator_answers, leg_paths, leg_walk_misses);
         exit(18);
     }
 }
