@@ -134,7 +134,7 @@ frontier_fog_consume(unsigned consumer)
 #endif
 
 /* Publish only the groups whose four tile values changed. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 frontier_finish_visible(void)
 {
     static const u32 expand[16] = {

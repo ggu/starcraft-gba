@@ -3730,7 +3730,7 @@ can_place(int type, int x, int y)
     return can_place_except_worker(type, x, y, -1);
 }
 
-static int GBA_HOT
+static int GBA_HOT_NOT_FRONTIER
 is_traversable(int col, int row, int from_cell)
 {
     int cell;
@@ -3758,7 +3758,7 @@ _Static_assert(MAX_BUILDINGS < 0x4000, "facility slot keys must fit the tagged r
 #include "walk_search.h"
 
 /* Breadth-first on the bounded walk grid; return the first tile toward goal. */
-static int GBA_HOT
+static int PATH_TILE_HOT
 path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
 {
 #ifdef SC64_IMPORTED_MISSION
@@ -10930,7 +10930,7 @@ static inline int visible_cell(unsigned col, unsigned row)
     return SC64_GRID_GET(visible, col + row * MAP_COLS);
 }
 
-static int
+static int FRONTIER_PASS
 currently_visible(int x, int y)
 {
     if ((x | y) < 0) {

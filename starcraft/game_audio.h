@@ -251,7 +251,7 @@ static void game_audio_nuclear_warning(void)
 }
 #endif
 
-static void game_audio_emit(int kind, int raw)
+static void FRONTIER_ROM game_audio_emit(int kind, int raw)
 {
 #if defined(SC64_AUDIO_IMPORTED) && !defined(SC64_AUDIO_WARP_CUES)
     /* Older banks have no start clip; silence must not spend effect budget. */
@@ -344,7 +344,7 @@ static void game_audio_foundation(const Building *q)
 
 /* One refusal cue per observed frame; the mixer plays one advisor line at a
  * time, so presses while it speaks are dropped and the next one replays it. */
-static void game_audio_advisor(int cue)
+static void FRONTIER_ROM game_audio_advisor(int cue)
 {
     int line = cue == 1 ? 0 : cue == 12 ? 1 : 2;  /* minerals, gas, supply */
     if (cue >= TOAST_CUE_ENERGY) {
@@ -399,7 +399,7 @@ static void game_audio_music(void)
  * (a fight that goes on raises it again). The wait starts when a match
  * starts or a save loads (see game_audio_observe), so neither plays an alert
  * for the first 15 s. A discontinuity discards what was reported. */
-static void game_audio_pending(int fresh)
+static void FRONTIER_ROM game_audio_pending(int fresh)
 {
     volatile u16 *state = GAME_AUDIO_STATE;
     u32 pending = state[GAME_AUDIO_STATE_PENDING];
@@ -429,7 +429,7 @@ static void game_audio_pending(int fresh)
     state[GAME_AUDIO_STATE_PENDING] = (u16)pending;
 }
 
-static void game_audio_observe(void)
+static void FRONTIER_PASS game_audio_observe(void)
 {
     volatile u16 *snap = GAME_AUDIO_SNAPSHOT;
     int fresh, i;

@@ -155,7 +155,7 @@ static GBA_HOT __attribute__((noinline)) uint64_t frontier_route_fill_row(uint64
  * exactly as the forward BFS does. If the destination is blocked, its
  * approach rectangle has a unique closest tile to the start. Other
  * approaches and detours use the forward search. */
-static int GBA_HOT frontier_route_span_step(int col, int row, int goal_col, int goal_row)
+static int frontier_route_span_step(int col, int row, int goal_col, int goal_row)
 {
     if (!SC64_GRID_GET(path_walkable, goal_col + goal_row * MAP_COLS)) {
         goal_col = limit(col, goal_col - 1, goal_col + 1);

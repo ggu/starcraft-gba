@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* The minimap pass of the shared renderer. Included by game.c. */
-static void
+static void FRONTIER_HOT
 sc64_minimap_dot(int x, int y, u8 color)
 {
 #ifdef SC_ORIGINAL_SKIRMISH
@@ -66,7 +66,7 @@ frontier_minimap_dots(void)
 }
 #endif
 
-static void
+static void FRONTIER_PASS
 draw_minimap(void)
 {
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
