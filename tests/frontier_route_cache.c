@@ -418,7 +418,8 @@ static void check_separator_routes(void)
 #endif
 
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
-/* The counted runs give the first clear tile of the original walk. */
+/* The counted runs give the first clear tile of the original walk, and
+ * remembered legs the walk's answer. */
 static void check_separator_runs(void)
 {
     for (int map = 0; map < 24; ++map) {
@@ -441,6 +442,56 @@ static void check_separator_runs(void)
                     }
                 }
         }
+        /* Remembered legs answer as the walk does, across both cuts. */
+        for (int n = 0; n < 4000; ++n) {
+            int transpose = n & 1;
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            int col = (int)(random_value() >> 26), row = (int)(random_value() >> 26);
+            int portal = (int)(random_value() >> 26);
+            if (row == FRONTIER_SEPARATOR_ROW) continue;
+            int expected = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+            int first = frontier_separator_leg(cut, transpose, col, row, portal);
+            int repeat = frontier_separator_leg(cut, transpose, col, row, portal);
+            if (first != expected || repeat != expected) {
+                fprintf(stderr, "separator leg %d %d %d %d differs\n", transpose, col, row, portal);
+                exit(16);
+            }
+        }
+    }
+}
+
+static void check_separator_leg_reuse(void)
+{
+    /* At portal 3 these two starts hash to slot 48 with opposite answers. */
+    static const u8 cells[][2] = {{3, 30}, {3, 31}, {3, 32}, {10, 24}};
+    FrontierSeparator *cut = &frontier_separators[0];
+    set_grid(cells, sizeof cells / sizeof *cells);
+    frontier_separator_epoch = 4095;
+    frontier_separator_prepare(cut, 0);
+    if (!frontier_separator_leg(cut, 0, 3, 30, 3) ||
+         frontier_separator_leg(cut, 0, 10, 24, 3) ||
+        !frontier_separator_leg(cut, 0, 3, 30, 3)) {
+        fputs("colliding separator legs reused a different key\n", stderr);
+        exit(17);
+    }
+
+    /* Wrap back to epoch 1 with the same key but a shorter portal run. */
+    invalidate_path_grid();
+    SC64_GRID_SET(path_walkable, 3 + 31 * MAP_COLS, 0);
+    path_grid_valid = 1;
+    frontier_separator_epoch = 4095;
+    frontier_separator_prepare(cut, 0);
+    if (frontier_separator_epoch != 1 || frontier_separator_leg(cut, 0, 3, 30, 3)) {
+        fputs("stale separator leg after epoch wrap\n", stderr);
+        exit(18);
+    }
+
+    /* Ordinary invalidation must also discard the cached negative answer. */
+    set_grid(cells, sizeof cells / sizeof *cells);
+    frontier_separator_prepare(cut, 0);
+    if (!frontier_separator_leg(cut, 0, 3, 30, 3)) {
+        fputs("stale separator leg after reopening the path\n", stderr);
+        exit(19);
     }
 }
 #endif
@@ -490,6 +541,7 @@ int main(void)
     for (unsigned i = 0; i < 64; ++i) if (frontier_route_cache[i].generation) return 4;
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
     check_separator_runs();
+    check_separator_leg_reuse();
 #endif
     puts("Frontier point and depot routes match independent BFS on authored, random, blocked, edge and pixel cases");
     return 0;
