@@ -36,7 +36,14 @@ typedef int32_t s32;
 enum { KEY_A=1,KEY_B=2,KEY_SELECT=4,KEY_START=8,KEY_RIGHT=16,KEY_LEFT=32,KEY_UP=64,KEY_DOWN=128,KEY_R=256,KEY_L=512 };
 enum { C_BLACK=0,C_WHITE,C_DIM,C_PANEL,C_EDGE,C_RED,C_RED_DARK,C_GREEN,C_GREEN_DARK,C_BLUE,C_BLUE_DARK,C_GOLD,C_GOLD_DARK,C_CYAN,C_PURPLE,C_ORANGE,C_BROWN,C_DIRT,C_STONE,C_GRASS,C_SAND,C_SILVER,C_SKIN,C_SHADOW,C_TERRAN,C_ZERG,C_PROTOSS,C_LAVA,C_BLOOD,C_FOG,C_UI,C_HIGHLIGHT };
 void gba_init(void);
-u16 gba_keys(void);
+/* Frame entry points stay whole functions even under link-time
+ * optimization, so the frame accounting can find them by name. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define GBA_FRAME_ENTRY __attribute__((noinline, noclone))
+#else
+#define GBA_FRAME_ENTRY __attribute__((noinline))
+#endif
+GBA_FRAME_ENTRY u16 gba_keys(void);
 u32 gba_clock(void);
 #if defined(SC64_NATIVE_MELEE_STARTS) && defined(SC64_IMPORTED_SKIRMISH)
 void gba_elapsed_clock_sample(u32 cycles);
@@ -45,7 +52,7 @@ u32 gba_elapsed_milliseconds(void);
 void gba_test_set_elapsed_milliseconds(u32 milliseconds);
 #endif
 #endif
-void gfx_begin(u8 background);
+GBA_FRAME_ENTRY void gfx_begin(u8 background);
 #ifdef GBA_SCENE_CLIP
 /* Restrict drawing primitives to [top,bottom). Invalid ranges are ignored.
  * Explicit band/window copy helpers keep their validated spans and do
@@ -59,9 +66,9 @@ u16 gfx_get_clip_y(void);
 u8 gfx_backbuffer_index(void);
 u32 gfx_clear_generation(u8 buffer_index);
 #if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
-void gfx_begin_preserve(void);
+GBA_FRAME_ENTRY void gfx_begin_preserve(void);
 #endif
-void gfx_end(void);
+GBA_FRAME_ENTRY void gfx_end(void);
 int gfx_read_band(int y,int height,u8 *aligned_pixels);
 int gfx_blit_band(int y,int height,const u8 *aligned_pixels);
 /* Copy a full-width band from the page being displayed into the backbuffer.
@@ -241,7 +248,7 @@ int save_write_parts_first(const void *data,u32 length,const void *tail,u32 tail
 #endif
 void audio_tone(int frequency,int frames,int volume);
 void audio_noise(int frames,int volume);
-void audio_update(void);
+GBA_FRAME_ENTRY void audio_update(void);
 /* Optional sampled audio from a private imported bank (SC64_AUDIO_IMPORTED).
  * Presentation only: these never read or write game state. Without a bank
  * they do nothing and audio_sampled_available() returns 0. */
@@ -273,8 +280,8 @@ int audio_music_track(void);
 void gfx_fog_palette_prepare(volatile u16 *destination128);
 #endif
 void game_init(void);
-void game_update(u16 held,u16 pressed);
-void game_render(void);
+GBA_FRAME_ENTRY void game_update(u16 held,u16 pressed);
+GBA_FRAME_ENTRY void game_render(void);
 int game_self_test(void);
 #ifdef SC64_TILE_RENDERER
 /* Experimental mode-0 presentation. Software primitives keep drawing into a
