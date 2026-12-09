@@ -9,7 +9,7 @@ loads a save made through the ordinary pause menu shortly before the window;
 the save is embedded in the ROM and loaded from EWRAM, so only the ROM is
 needed on a flashcart.
 
-  data   write the C inputs of one probe (used by mk/frontier/probes.mk)
+  data   write the C inputs of one probe (used by mk/frontier-probes/Makefile)
   save   make a window's warm save headlessly on the normal Foundry cartridge
   run    run one probe ROM headlessly to its result screen and read the result
   pack   build the probe set for this tree and, optionally, a second tree or
@@ -58,7 +58,7 @@ WORLD_SYMBOLS = ("frame", "u", "b", "m", "tracers", "explored", "minerals", "gas
                  "weapons_level", "armor_level", "weapons_research", "armor_research")
 # Files a probe build needs beyond the game sources; copied into a second tree.
 OVERLAY = ("common/frontier_window_probe.c", "common/frontier_pacing_probe.h",
-           "mk/frontier/probes.mk", "tools/frontier_window_probe.py",
+           "mk/frontier-probes/Makefile", "tools/frontier_window_probe.py",
            "tests/frontier_window_probes.json", "tests/frontier_dense_benchmarks.json")
 
 
@@ -416,8 +416,8 @@ def overlay(src, windows):
 
 def make(src, *targets, variables=(), jobs=2):
     extra = []
-    if "include mk/frontier/probes.mk" not in (src / "mk/frontier/Makefile").read_text():
-        extra = ["-f", "Makefile", "-f", "mk/frontier/probes.mk"]
+    if "include mk/frontier-probes/Makefile" not in (src / "mk/frontier/Makefile").read_text():
+        extra = ["-f", "Makefile", "-f", "mk/frontier-probes/Makefile"]
     subprocess.run(["make", "-C", str(src), *extra, f"-j{jobs}", *targets, *variables],
                    check=True, stdout=subprocess.DEVNULL)
 
@@ -457,6 +457,7 @@ def build_set(src, kind, sha, windows, runner, work, out):
 
 def pack(args):
     probes, windows = load_spec()
+    every = windows  # the second tree's generator reads every listed tape
     if args.windows:
         windows = {k: windows[k] for k in args.windows}
     out = args.output.resolve()
@@ -479,7 +480,7 @@ def pack(args):
                     (src / rel).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(args.compare_tree / rel, src / rel)
             other = git("rev-parse", "--short=7", "HEAD", cwd=args.compare_tree)
-        trees.append((src, args.compare_kind, other, overlay(src, windows)))
+        trees.append((src, args.compare_kind, other, overlay(src, every)))
     rows = []
     for src, kind, tree_sha, copied in trees:
         started = time.time()
@@ -540,11 +541,18 @@ def verify(rows, trees, windows, runner, work, out, bench=True):
         ref = benches.get((row["build"], row["window"]))
         if ref is not None:
             row["bench"] = ref
-            for key in ("intervals", "vblanks", "at2", "at3", "at4", "longest", "first_tick", "last_tick"):
+            timing = [f"{key} {result[key]} != {ref[key]}" for key in
+                      ("intervals", "vblanks", "at2", "at3", "at4", "longest") if result[key] != ref[key]]
+            for key in ("first_tick", "last_tick"):
                 if result[key] != ref[key]:
                     checks.append(f"{key} {result[key]} != benchmark {ref[key]}")
             if result["samples"] != ref["updates"]:
                 checks.append(f"updates {result['samples']} != benchmark {ref['updates']}")
+            if timing and row["mode"] == "warm":
+                # The save does not keep death effects already on the field.
+                row["notes"] = ["warm timing differs from the cold benchmark: " + ", ".join(timing)]
+            else:
+                checks += [f"{t} (benchmark)" for t in timing]
         worlds[(row["build"], row["window"], row["mode"])] = samples
         row["checks"] = checks or ["ok"]
     for row in rows:
@@ -579,6 +587,8 @@ def manifest_table(rows):
     for r in rows:
         e = r.get("expected")
         wc = r.get("warm_vs_cold")
+        if r.get("notes"):
+            r = dict(r, checks=r["checks"] + r["notes"])
         if wc:
             r = dict(r, checks=r["checks"] + [f"world = cold {wc['identical_world_samples']}/{wc['samples']}"
                                               + (f", pages = cold {wc['identical_pages']}/{wc['samples']}"
@@ -611,6 +621,8 @@ def main():
     s.add_argument("--build", type=Path, default=ROOT / "build", help="folder with the Foundry ROM and ELF")
     s.add_argument("--save-update", type=int, help="save after this many inputs (default: the last quiet "
                    "input at least the window's lead before it)")
+    t = sub.add_parser("table", help="rewrite a pack's MANIFEST.md from its manifest.json")
+    t.add_argument("pack", type=Path)
     r = sub.add_parser("run", help="run one probe ROM headlessly to its result")
     r.add_argument("runner", type=Path)
     r.add_argument("rom", type=Path)
@@ -647,6 +659,9 @@ def main():
                                            args.save_update)))
             finally:
                 shutil.rmtree(work)
+        elif args.command == "table":
+            rows = json.loads((args.pack / "manifest.json").read_text())["roms"]
+            (args.pack / "MANIFEST.md").write_text(manifest_table(rows))
         elif args.command == "run":
             args.output.mkdir(parents=True)
             result, samples = run_probe(args.runner, args.rom, args.elf, args.output,

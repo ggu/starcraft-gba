@@ -2,7 +2,7 @@
 /* Self-running Frontier window probe for handheld pacing measurements.
  *
  * It replaces the Stone Gardens probe's observer in builds made by
- * mk/frontier/probes.mk and implements the same three main-loop hooks. The
+ * mk/frontier-probes/Makefile and implements the same three main-loop hooks. The
  * normal cartridges and the existing pacing probe never link this file.
  *
  * Each measured update is one presented page. Intervals are counted between

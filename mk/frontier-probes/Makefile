@@ -28,7 +28,7 @@ build/probes:
 	mkdir -p $@
 $(FRONTIER_PROBE_STEM)-data.c: frontier-window-probe-data tools/frontier_window_probe.py tools/frontier_win_replay.py tests/frontier_window_probes.json tests/frontier_dense_benchmarks.json | build/probes
 	$(PYTHON) tools/frontier_window_probe.py data $(FRONTIER_PROBE_WINDOW) --tag "$(FRONTIER_PROBE_TAG)" $(if $(FRONTIER_PROBE_SAVE),--resume-save "$(FRONTIER_PROBE_SAVE)") $@
-$(FRONTIER_PROBE_STEM).elf: $(FRONTIER_PROBE_STEM)-data.c common/frontier_window_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile mk/frontier/probes.mk $(FRONTIER_SIGHT_MASKS) | build/probes
+$(FRONTIER_PROBE_STEM).elf: $(FRONTIER_PROBE_STEM)-data.c common/frontier_window_probe.c $(COMMON) $(COMMON_HEADERS) $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.ld Makefile mk/frontier/Makefile mk/frontier-probes/Makefile $(FRONTIER_SIGHT_MASKS) | build/probes
 	$(CC) $(CFLAGS) -DGBA_PRESENT_VBLANK_EPOCH $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=0 -DSC_FRONTIER_PACING_PROBE -DSC_FRONTIER_WINDOW_PROBE $(COMMON) $(STARCRAFT) common/frontier_window_probe.c $< $(LDFLAGS) $(FRONTIER_PROBE_WRAPS) -Wl,-Map,$(FRONTIER_PROBE_STEM).map -lgcc -o $@
 $(FRONTIER_PROBE_ROM): $(FRONTIER_PROBE_STEM).elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
