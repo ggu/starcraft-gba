@@ -22,6 +22,20 @@ sc64_z7_unit_has_weapon(int type)
 #include "frontier_target_query.h"
 #endif
 
+#if !defined(SC64_RACES) && defined(SC_FRONTIER_TARGET_GRID) && !defined(SC_FRONTIER_TARGET_VERIFY)
+/* Frontier scans the lists only while the target grid is unusable, so the
+ * scan stays in ROM and leaves fast RAM to the grid query. Other profiles
+ * keep the scan inside nearest_enemy_typed(). */
+#define SC64_NEAREST_ENEMY_LISTS 1
+static int __attribute__((noinline))
+nearest_enemy_lists(int x, int y, int owner, int max_distance)
+{
+    int i, best = -1, best_distance = max_distance * max_distance, d;
+#include "sc64_nearest_enemy_scan.h"
+    return best;
+}
+#endif
+
 static int GBA_HOT
 nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
                     SC64_P7_SOURCE_OWNER_PARAM)
@@ -58,7 +72,9 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
         result = nearest_enemy_scan(x, y, owner, max_distance, attacker
                                     SC64_P7_SOURCE_OWNER_ARG(SC64_P7_SOURCE_OWNER_VALUE));
 #else
+#ifndef SC64_NEAREST_ENEMY_LISTS
     int i, best = -1, best_distance = max_distance * max_distance, d;
+#endif
     (void)attacker;
 #ifdef SC_FRONTIER_TARGET_GRID
     int indexed = -2;
@@ -72,55 +88,11 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
 #endif
     }
 #endif
-    /* Only consult fog for candidates that could replace the current best. */
-    if (target_lists_valid) {
-        int p;
-        for (p = 0; p < 5; ++p) {
-            if (!owners_hostile(owner, p)) continue;
-            for (i = target_unit_head[p]; i >= 0; i = target_unit_next[i]) {
-                if (!u[i].alive || FAST_ABS(x - u[i].x) >= max_distance ||
-                    FAST_ABS(y - u[i].y) >= max_distance) continue;
-                d = dist2(x, y, u[i].x, u[i].y);
-                if ((d < best_distance || (best >= 0 && d == best_distance && i < best)) &&
-                    sc64_auto_target_visible(i, owner)) {
-                    best_distance = d; best = i;
-                }
-            }
-        }
-        for (p = 0; p < 5; ++p) {
-            if (!owners_hostile(owner, p)) continue;
-            for (i = target_building_head[p]; i >= 0; i = target_building_next[i]) {
-                int candidate = MAX_UNITS + i;
-                if (!b[i].alive || FAST_ABS(x - b[i].x) >= max_distance ||
-                    FAST_ABS(y - b[i].y) >= max_distance) continue;
-                d = dist2(x, y, b[i].x, b[i].y);
-                if ((d < best_distance || (best >= 0 && d == best_distance && candidate < best)) &&
-                    sc64_auto_target_visible(candidate, owner)) {
-                    best_distance = d; best = candidate;
-                }
-            }
-        }
-    } else {
-        for (i = 0; i < MAX_UNITS; i++) {
-            if (!u[i].alive || FAST_ABS(x - u[i].x) >= max_distance ||
-                FAST_ABS(y - u[i].y) >= max_distance || !owners_hostile(owner, u[i].owner)) continue;
-            d = dist2(x, y, u[i].x, u[i].y);
-            if (d < best_distance && sc64_auto_target_visible(i, owner)) {
-                best_distance = d;
-                best = i;
-            }
-        }
-        for (i = 0; i < MAX_BUILDINGS; i++) {
-            if (!b[i].alive || FAST_ABS(x - b[i].x) >= max_distance ||
-                FAST_ABS(y - b[i].y) >= max_distance || !owners_hostile(owner, b[i].owner)) continue;
-            int candidate = MAX_UNITS + i;
-            d = dist2(x, y, b[i].x, b[i].y);
-            if (d < best_distance && sc64_auto_target_visible(candidate, owner)) {
-                best_distance = d;
-                best = candidate;
-            }
-        }
-    }
+#ifdef SC64_NEAREST_ENEMY_LISTS
+    int best = nearest_enemy_lists(x, y, owner, max_distance);
+#else
+#include "sc64_nearest_enemy_scan.h"
+#endif
 #if defined(SC_FRONTIER_TARGET_GRID) && defined(SC_FRONTIER_TARGET_VERIFY)
     if (indexed != -2 && indexed != best) __builtin_trap();
 #endif
@@ -138,3 +110,12 @@ sc64_query_done:
 static int nearest_enemy(int x,int y,int owner,int distance) {
     return nearest_enemy_typed(x,y,owner,distance,-1 SC64_P7_SOURCE_OWNER_ARG(-1));
 }
+#if defined(SC_FRONTIER_TARGET_GRID) && !defined(SC64_RACES)
+#include "frontier_combat_hold.h"
+#else
+#define FRONTIER_HOLD(q, radius) ((void)0)
+#define FRONTIER_HOLD_NOTE(q, target) ((void)0)
+#endif
+#ifndef SC_FRONTIER_ACTOR_XY
+#define FRONTIER_ACTOR_XY_KILL(slot) ((void)0)
+#endif

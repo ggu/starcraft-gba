@@ -1,9 +1,25 @@
 /* Differential tests of Frontier point routing against a scalar BFS. */
 #include <stdio.h>
 #include <stdlib.h>
+#define FRONTIER_SEPARATOR_TEST 1
 #include "../starcraft/game.c"
 
 typedef struct { int found, x, y; } PointRoute;
+
+/* Fixtures write path_walkable directly. Pack the rows the way the
+ * Frontier grid writers keep them before declaring the grid valid. */
+static void grid_ready(void)
+{
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+    for (int row = 0; row < MAP_ROWS; ++row) {
+        uint64_t open = 0;
+        for (int col = 0; col < MAP_COLS; ++col)
+            if (SC64_GRID_GET(path_walkable, col + row * MAP_COLS)) open |= UINT64_C(1) << col;
+        frontier_route_rows[row] = open;
+    }
+#endif
+    path_grid_valid = 1;
+}
 
 static PointRoute reference_route(int x, int y, int tx, int ty)
 {
@@ -74,7 +90,7 @@ static void set_grid(const u8 (*cells)[2], size_t count)
     memset(path_walkable, 0, sizeof path_walkable);
     for (size_t i = 0; i < count; ++i)
         SC64_GRID_SET(path_walkable, cells[i][0] + cells[i][1] * MAP_COLS, 1);
-    path_grid_valid = 1;
+    grid_ready();
 }
 
 static void check_directed_routes(void)
@@ -101,7 +117,7 @@ static void check_directed_routes(void)
     /* An isolated open center falls back to the first reachable diagonal. */
     invalidate_path_grid();
     SC64_GRID_SET(path_walkable, 4 + 5 * MAP_COLS, 0);
-    path_grid_valid = 1;
+    grid_ready();
     check_route(40, 40, 72, 72, (PointRoute){1, 56, 40});
 
     set_grid(blocked_projection, sizeof blocked_projection / sizeof *blocked_projection);
@@ -212,29 +228,35 @@ static uint64_t random_row(void)
     return (high << 32) | random_value();
 }
 
-static void check_open_rows(void)
+/* Built grids and in-place building additions keep every packed row equal
+ * to the byte grid, on both authored maps and for random structures. */
+static void check_kept_rows(void)
 {
-    invalidate_path_grid();
-    memset(path_walkable, 0, sizeof path_walkable);
-    for (int row = 0; row < 64; ++row) {
-        SC64_GRID_SET(path_walkable, row * 64 + row, 1);
-        if (frontier_route_open_row((unsigned)row) != (UINT64_C(1) << row)) exit(12);
-    }
-
-    /* Test all byte patterns through cold packing and through warm reuse. */
-#if !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
-    invalidate_path_grid();
-    for (int row = 0; row < 64; ++row) {
-        uint64_t expected = 0;
-        for (unsigned col = 0; col < 64; ++col) {
-            u8 tile = (u8)((unsigned)row * 64 + col);
-            path_walkable[(unsigned)row * 64 + col] = tile;
-            if (tile != 0) expected |= UINT64_C(1) << col;
+    game_init();
+    for (int map = 0; map < ORIGINAL_MAP_COUNT; ++map) {
+        original_skirmish_map = map;
+        memset(b, 0, sizeof b);
+        invalidate_path_grid();
+        build_path_grid();
+        for (int n = 0; n < 40; ++n) {
+            int slot = n % MAX_BUILDINGS;
+            b[slot].alive = 1;
+            b[slot].x = (int)(random_value() % 1040) - 8;
+            b[slot].y = (int)(random_value() % 1040) - 8;
+            if (n % 7 == 6) {
+                invalidate_path_grid();
+                build_path_grid();
+            } else {
+                frontier_path_grid_building_added(slot);
+            }
+            for (int row = 0; row < 64; ++row) {
+                uint64_t expected = 0;
+                for (int col = 0; col < 64; ++col)
+                    if (SC64_GRID_GET(path_walkable, col + row * 64)) expected |= UINT64_C(1) << col;
+                if (!path_grid_valid || frontier_route_open_row((unsigned)row) != expected) exit(12);
+            }
         }
-        if (frontier_route_open_row((unsigned)row) != expected ||
-            frontier_route_open_row((unsigned)row) != expected) exit(13);
     }
-#endif
 }
 
 static void check_row_closure(void)
@@ -266,7 +288,7 @@ static void check_small_grids(void)
             memset(path_walkable, 0, sizeof path_walkable);
             for (int at = 0; at < 9; ++at)
                 SC64_GRID_SET(path_walkable, ox + at % 3 + (oy + at / 3) * MAP_COLS, (bits >> at) & 1);
-            path_grid_valid = 1;
+            grid_ready();
             for (int start = 0; start < 9; ++start) {
                 for (int goal = 0; goal < 9; ++goal) {
                     int x = (ox + start % 3) * 16 + 1, y = (oy + start / 3) * 16 + 15;
@@ -298,7 +320,7 @@ static void check_bounded_detours(void)
             SC64_GRID_SET(path_walkable, x + (20 + depth) * MAP_COLS, 1);
         }
         SC64_GRID_SET(path_walkable, 2 + 20 * MAP_COLS, 0);
-        path_grid_valid = 1;
+        grid_ready();
         PointRoute ref = reference_route(40, 328, 904, 328);
         int expected_step = 2 * depth <= FRONTIER_DETOUR_EXCESS ? 2 + 21 * 256 : -1;
         if (!ref.found || ref.x != 40 || ref.y != 344 ||
@@ -321,12 +343,40 @@ static void check_bounded_detours(void)
             SC64_GRID_SET(path_walkable, x + (20 - depth) * MAP_COLS, 1);
             SC64_GRID_SET(path_walkable, x + (20 + depth) * MAP_COLS, 1);
         }
-        path_grid_valid = 1;
+        grid_ready();
         PointRoute ref = reference_route(40, 328, 232, 328);
         int expected = depth <= 2 ? 2 + 21 * 256 : -1;
         if (frontier_detour_step(2, 20, 14, 20) != expected ||
             !ref.found || ref.x != 40 || ref.y != 344) exit(9);
         check_route(40, 328, 232, 328, ref);
+    }
+
+    /* Close queries use the short tier. Compare every goal within nine
+     * steps on dense random grids, open and blocked goals alike, with the
+     * forward search. A certified step must match it exactly. */
+    for (int map = 0; map < 24; ++map) {
+        invalidate_path_grid();
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(path_walkable, i, (random_value() >> 28) >= (unsigned)(map % 6));
+        grid_ready();
+        for (int n = 0; n < 24; ++n) {
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            for (int gy = row - 9; gy <= row + 9; ++gy) {
+                for (int gx = col - 9; gx <= col + 9; ++gx) {
+                    if (gx < 0 || gy < 0 || gx >= MAP_COLS || gy >= MAP_ROWS ||
+                        FAST_ABS(gx - col) + FAST_ABS(gy - row) > 9) continue;
+                    PointRoute ref = reference_route(col * 16 + 8, row * 16 + 8, gx * 16 + 8, gy * 16 + 8);
+                    int step = frontier_detour_step(col, row, gx, gy);
+                    if (step != -1 && (!ref.found || ref.x != (step & 255) * 16 + 8 ||
+                                       ref.y != (step >> 8) * 16 + 8)) {
+                        fprintf(stderr, "short detour %d,%d to %d,%d: step %d\n", col, row, gx, gy, step);
+                        exit(12);
+                    }
+                    frontier_route_cache_invalidate();
+                    check_route(col * 16 + 8, row * 16 + 8, gx * 16 + 8, gy * 16 + 8, ref);
+                }
+            }
+        }
     }
 
     /* The blocked center's nearest projected tile is closed. The two
@@ -337,7 +387,7 @@ static void check_bounded_detours(void)
         SC64_GRID_SET(path_walkable, x + 19 * MAP_COLS, 1);
         SC64_GRID_SET(path_walkable, x + 21 * MAP_COLS, 1);
     }
-    path_grid_valid = 1;
+    grid_ready();
     PointRoute ref = reference_route(40, 328, 616, 328);
     if (!ref.found || ref.x != 40 || ref.y != 344 ||
         frontier_detour_step(2, 20, 38, 20) != 2 + 21 * 256) {
@@ -374,7 +424,7 @@ static void check_separator_routes(void)
         }
     }
     SC64_GRID_SET(path_walkable, 7 + 14 * MAP_COLS, 0);
-    path_grid_valid = 1;
+    grid_ready();
 
     /* Equal-cost openings preserve right-before-left, including a blocked
      * start. In reverse the blocked center admits its nearest approach. */
@@ -384,13 +434,13 @@ static void check_separator_routes(void)
     /* Changing the cut must discard both the point memo and opening list. */
     invalidate_path_grid();
     SC64_GRID_SET(path_walkable, 11 + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
-    path_grid_valid = 1;
+    grid_ready();
     check_separator_route(14, 49, 6 + 14 * 256);
     check_separator_route(49, 14, 6 + 49 * 256);
 
     invalidate_path_grid();
     SC64_GRID_SET(path_walkable, 3 + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
-    path_grid_valid = 1;
+    grid_ready();
     check_separator_route(14, 49, -1);
 
     /* A vertical cut must preserve native R/L/D/U ties after transpose. */
@@ -401,7 +451,7 @@ static void check_separator_routes(void)
             SC64_GRID_SET(path_walkable, x + y * MAP_COLS, !band || y == 3 || y == 11);
         }
     }
-    path_grid_valid = 1;
+    grid_ready();
     PointRoute ref = reference_route(232, 120, 792, 120);
     if (frontier_separator_step(14, 7, 49, 7) != 15 + 7 * 256 ||
         !ref.found || ref.x != 248 || ref.y != 120) exit(11);
@@ -409,7 +459,7 @@ static void check_separator_routes(void)
 
     invalidate_path_grid();
     SC64_GRID_SET(path_walkable, 15 + 7 * MAP_COLS, 0);
-    path_grid_valid = 1;
+    grid_ready();
     ref = reference_route(232, 120, 792, 120);
     if (frontier_separator_step(14, 7, 49, 7) != 14 + 8 * 256 ||
         !ref.found || ref.x != 232 || ref.y != 136) exit(11);
@@ -417,8 +467,149 @@ static void check_separator_routes(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+/* The counted runs give the first clear tile of the original walk, and
+ * remembered legs the walk's answer. */
+/* A monotone path from (col, row) to the cut tile at portal, by dynamic
+ * programming over the rectangle between them in the axis's frame. */
+static int separator_monotone_reference(int transpose, int col, int row, int portal)
+{
+    static unsigned char reach[MAP_ROWS][MAP_COLS];
+    int col_step = col < portal ? 1 : -1, row_step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+    for (int r = row; ; r += row_step) {
+        for (int c = col; ; c += col_step) {
+            int from = (r == row && c == col) ||
+                       (c != col && reach[r][c - col_step]) ||
+                       (r != row && reach[r - row_step][c]);
+            reach[r][c] = (unsigned char)(from && frontier_separator_open(c, r, transpose));
+            if (c == portal) break;
+        }
+        if (r == FRONTIER_SEPARATOR_ROW) break;
+    }
+    return reach[FRONTIER_SEPARATOR_ROW][portal];
+}
+
+static void check_separator_runs(void)
+{
+    int separator_answers = 0, leg_paths = 0, leg_walk_misses = 0, lipped = 0;
+    for (int map = 0; map < 24; ++map) {
+        invalidate_path_grid();
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(path_walkable, i, (random_value() >> 29) >= (unsigned)(map % 8));
+        if (map & 1) {
+            /* Walls on both cuts with a few gaps give the separator work. */
+            for (int i = 0; i < MAP_COLS; ++i) {
+                SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
+                SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 0);
+            }
+            for (int gap = 0; gap < 1 + map % 3; ++gap) {
+                int at = (int)(random_value() % 60), width = 1 + (int)(random_value() % 4);
+                for (int i = at; i < at + width; ++i) {
+                    SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 1);
+                    SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 1);
+                }
+            }
+            for (int i = 0; i < MAP_CELLS; ++i)
+                if (random_value() % 3) SC64_GRID_SET(path_walkable, i, SC64_GRID_GET(path_walkable, i) || (i / MAP_COLS != FRONTIER_SEPARATOR_ROW && i % MAP_COLS != FRONTIER_SEPARATOR_ROW));
+            /* Copy the cuts to a few neighbors, as a thick wall would. */
+            for (int band = 1; band <= map % 5; ++band)
+                for (int i = 0; i < MAP_COLS; ++i) {
+                    int side = band & 1 ? band : -band;
+                    SC64_GRID_SET(path_walkable, i + (FRONTIER_SEPARATOR_ROW + side) * MAP_COLS,
+                                  SC64_GRID_GET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS));
+                    SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + side + i * MAP_COLS,
+                                  SC64_GRID_GET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS));
+                }
+        }
+        grid_ready();
+        /* The one-pass band test agrees with the column comparison. */
+        unsigned differ = frontier_separator_column_differs();
+        for (int row = FRONTIER_SEPARATOR_ROW - 5; row <= FRONTIER_SEPARATOR_ROW + 5; ++row)
+            if ((int)((differ >> (row - (FRONTIER_SEPARATOR_ROW - 5))) & 1u) ==
+                frontier_separator_same_cut(row, 1)) {
+                fprintf(stderr, "separator band column %d differs\n", row);
+                exit(19);
+            }
+        for (int transpose = 0; transpose < 2; ++transpose) {
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            frontier_separator_prepare(&frontier_separators[transpose], transpose);
+            int above = FRONTIER_SEPARATOR_ROW - 1, below = FRONTIER_SEPARATOR_ROW + 1;
+            while (above > FRONTIER_SEPARATOR_ROW - 5 && frontier_separator_same_cut(above, transpose)) --above;
+            while (below < FRONTIER_SEPARATOR_ROW + 5 && frontier_separator_same_cut(below, transpose)) ++below;
+            if (cut->count && (cut->above != above || cut->below != below)) {
+                fprintf(stderr, "separator %d band %d-%d, expected %d-%d\n",
+                        transpose, cut->above, cut->below, above, below);
+                exit(19);
+            }
+            lipped += cut->count && (above != FRONTIER_SEPARATOR_ROW - 1 || below != FRONTIER_SEPARATOR_ROW + 1);
+            for (int portal = 0; portal < MAP_COLS; ++portal)
+                for (int row = 0; row < MAP_ROWS; ++row) {
+                    int step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+                    int first_clear = FRONTIER_SEPARATOR_ROW;
+                    while (first_clear != row &&
+                           frontier_separator_open(portal, first_clear - step, transpose))
+                        first_clear -= step;
+                    if (frontier_separator_first_clear(transpose, portal, row, step) != first_clear) {
+                        fprintf(stderr, "separator run %d %d %d differs\n", transpose, portal, row);
+                        exit(15);
+                    }
+                }
+        }
+        /* The open-goal candidate loop answers as the general one does. */
+        for (int n = 0; n < 4000; ++n) {
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int goal_col = (int)(random_value() % MAP_COLS), goal_row = (int)(random_value() % MAP_ROWS);
+            int transpose = (int)(random_value() & 1);
+            frontier_separator_force_general = 0;
+            int fast = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 1;
+            int general = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 0;
+            if (fast != general) {
+                fprintf(stderr, "separator %d,%d to %d,%d axis %d: %d against %d\n",
+                        col, row, goal_col, goal_row, transpose, fast, general);
+                exit(17);
+            }
+            separator_answers += fast != -1;
+        }
+        /* A leg holds exactly when a monotone path joins its ends, whatever
+         * shape the walk tries; remembered legs answer the same, and the
+         * walk never claims a path that does not exist. */
+        for (int n = 0; n < 4000; ++n) {
+            int transpose = (int)(random_value() & 1);
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int portal = (int)(random_value() % MAP_COLS);
+            if (row == FRONTIER_SEPARATOR_ROW) continue;
+            if (n & 1) portal = limit(col + (int)(random_value() % 9) - 4, 0, MAP_COLS - 1);
+            /* Callers pass an open tile and an open cut tile. */
+            if (!frontier_separator_open(col, row, transpose) ||
+                !frontier_separator_open(portal, FRONTIER_SEPARATOR_ROW, transpose)) continue;
+            int reference = separator_monotone_reference(transpose, col, row, portal);
+            int walk = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+            if (frontier_separator_leg_exact(transpose, col, row, portal) != reference ||
+                (walk && !reference) ||
+                frontier_separator_leg(cut, transpose, col, row, portal) != reference) {
+                fprintf(stderr, "separator leg %d %d %d %d differs: reference %d walk %d exact %d\n", transpose, col, row, portal, reference, walk, frontier_separator_leg_exact(transpose, col, row, portal));
+                exit(16);
+            }
+            leg_paths += reference;
+            leg_walk_misses += reference && !walk;
+        }
+    }
+    if (separator_answers < 500 || leg_paths < 2000 || leg_walk_misses < 100 || lipped < 4) {
+        fprintf(stderr, "separator answered %d probes, %d legs, %d past the walk, %d bands\n",
+                separator_answers, leg_paths, leg_walk_misses, lipped);
+        exit(18);
+    }
+}
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    check_separator_runs();
+#endif
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
     check_separator_routes();
 #endif
@@ -426,7 +617,7 @@ int main(void)
     check_bounded_detours();
 #endif
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
-    check_open_rows();
+    check_kept_rows();
     check_row_closure();
     check_small_grids();
 #endif
@@ -437,7 +628,7 @@ int main(void)
         invalidate_path_grid();
         for (int i = 0; i < MAP_CELLS; ++i)
             SC64_GRID_SET(path_walkable, i, map == 0 || (map != 1 && (random_value() >> 29) != 0));
-        path_grid_valid = 1;
+        grid_ready();
         for (int n = 0; n < 240; ++n) {
             int x = (int)(random_value() % 1100) - 38;
             int y = (int)(random_value() % 1100) - 38;
@@ -453,7 +644,7 @@ int main(void)
       (void)path_next_tile(8, 8, 1000, 1000, &x, &y);
       invalidate_path_grid();
       for (int i = 0; i < MAP_CELLS; ++i) SC64_GRID_SET(path_walkable, i, 1);
-      path_grid_valid = 1; x = -1; y = -1;
+      grid_ready(); x = -1; y = -1;
       if (!path_next_tile(8, 8, 1000, 1000, &x, &y) || x == -1) return 2;
     }
     frontier_route_cache_generation = 65535;

@@ -291,8 +291,12 @@ frontier_path_grid_stamp_building(int i)
     int r0 = limit(r - 1, 0, MAP_ROWS - 1), r1 = limit(r + 1, 0, MAP_ROWS - 1);
     for (int row = r0; row <= r1; ++row)
         for (int col = c0; col <= c1; ++col)
-            if (dist2(col * 16 + 8, row * 16 + 8, x, y) < 18 * 18)
+            if (dist2(col * 16 + 8, row * 16 + 8, x, y) < 18 * 18) {
                 SC64_GRID_SET(path_walkable, col + row * MAP_COLS, 0);
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+                frontier_route_rows_block((unsigned)row, (unsigned)col, (unsigned)col);
+#endif
+            }
 }
 
 static void
@@ -325,12 +329,19 @@ path_grid_build_full(void)
     const OriginalSkirmishMap *layout = (unsigned)original_skirmish_map < ORIGINAL_MAP_COUNT
         ? &original_skirmish_maps[original_skirmish_map] : 0;
     memset(path_walkable, layout != 0, sizeof path_walkable);
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+    frontier_route_rows_seed(layout != 0);
+#endif
     if (layout) {
         for (i = 0; i < layout->obstacle_count; ++i) {
             const OriginalMapObstacle *obstacle = &layout->obstacles[i];
             int width = obstacle->right - obstacle->left + 1;
-            for (row = obstacle->top; row <= obstacle->bottom; ++row)
+            for (row = obstacle->top; row <= obstacle->bottom; ++row) {
                 memset(path_walkable + row * MAP_COLS + obstacle->left, 0, (size_t)width);
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+                frontier_route_rows_block((unsigned)row, (unsigned)obstacle->left, (unsigned)obstacle->right);
+#endif
+            }
         }
     }
 #else

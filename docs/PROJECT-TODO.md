@@ -213,6 +213,16 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   87–88 units through 600 game frames on Transit Yard. Foundry plays
   against allied Rovers, Foundry and Bulwark. Keep both dense tapes in
   the replay matrix as changes land.
+
+- **Frontier dense-battle benchmarks.** `tools/frontier_dense_bench.py`
+  times every update of three asset-free windows. They cover crowded
+  movement, a 96-unit free-for-all and a worker economy. It also
+  compares each update's RAM digest between builds. Moving units were
+  the largest cost. One neighbor scan per step now serves both the
+  intended step and the detour. The free-for-all p95 drops 16.1%, and
+  state is identical on every update. The 20% goal remains open. Most
+  of the remaining cost is EWRAM reads of unit records.
+  [Benchmarks, profile and paired results](audits/2026-12-07-frontier-dense-benchmarks.md)
   [Transit Yard replay](audits/2026-12-04-frontier-transit-yard-battle.md)
 
 - **Frontier crowded battles.** Share one collision scan across eight

@@ -204,7 +204,9 @@ sc64_weapon_vfx_moving(int style, int color, int x0, int y0, int x1, int y1,
 }
 
 #ifdef SC_FRONTIER_PACKED_ACTORS
-static void GBA_HOT __attribute__((noinline)) frontier_muzzle_pixel(int x, int y, u8 color)
+/* Inlined into the ROM dispatcher: the visibility lookup also runs from
+ * ROM, so each pixel no longer crosses into fast RAM and back for it. */
+static inline __attribute__((always_inline)) void frontier_muzzle_pixel(int x, int y, u8 color)
 {
     if ((unsigned)x < 240u && (unsigned)y - 12u < 108u &&
         SC64_WEAPON_VFX_VISIBLE(x, y))
@@ -213,7 +215,7 @@ static void GBA_HOT __attribute__((noinline)) frontier_muzzle_pixel(int x, int y
 
 /* Muzzle strokes are four axis-aligned or diagonal pixels. Impact strokes
  * are a cross. The anchor guards leave room for offsets without overflow. */
-static void GBA_HOT __attribute__((noinline))
+static void __attribute__((noinline))
 frontier_muzzle_draw(int x0, int y0, int x1, int y1, int life, u8 color)
 {
     if ((unsigned)x0 + 4u < 248u && (unsigned)y0 - 8u < 116u) {

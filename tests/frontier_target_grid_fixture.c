@@ -3,6 +3,8 @@
 #include <stdio.h>
 
 #define SC_FRONTIER_TARGET_VERIFY
+/* Trap on any mirror read that differs from the actor record. */
+#define SC_FRONTIER_ACTOR_XY_VERIFY
 #include "../starcraft/game.c"
 
 static unsigned random_state = 17;
@@ -29,6 +31,8 @@ static void prepare_lists(void)
         building_next[i] = building_head[b[i].owner];
         building_head[b[i].owner] = i;
     }
+    /* update_orders() refreshes the position mirror before the grid. */
+    sc64_unit_buckets_begin();
     frontier_target_grid_begin();
     assert(target_lists_valid);
     assert(memcmp(unit_head, target_unit_head, sizeof unit_head) == 0);
@@ -63,7 +67,9 @@ static void check_ties_and_edges(void)
     u[0].x = 127;
     u[0].y = 127;
     assert(nearest_enemy(64,64,SIDE,2) == 1);
+    /* A death inside update_orders() comes from hit_target(). */
     u[1].alive = 0;
+    FRONTIER_ACTOR_XY_KILL(1);
     assert(nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
     frontier_target_cross(&u[0], 1024, 127);
     assert(!frontier_target_grid_active);
@@ -71,6 +77,7 @@ static void check_ties_and_edges(void)
     prepare_lists();
     assert(!frontier_target_grid_active && nearest_enemy(64,64,SIDE,2) == MAX_UNITS);
     u[0].owner = 5;
+    sc64_unit_buckets_begin();
     frontier_target_grid_begin();
     assert(!target_lists_valid && !frontier_target_grid_active);
     assert(nearest_enemy(64,64,SIDE,2) == MAX_UNITS);

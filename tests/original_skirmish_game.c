@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include <stdio.h>
 #include <stdlib.h>
+/* Trap on any mirror read that differs from the actor record. */
+#define SC_FRONTIER_ACTOR_XY_VERIFY
 #include "../starcraft/game.c"
 
 static void check(int condition, const char *message)
@@ -35,11 +37,27 @@ static void check_walkability_grid(void)
         }
 }
 
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+/* The route sweeps read packed rows that the grid writers keep in step. */
+static void check_route_rows(void)
+{
+    check(path_grid_valid, "route rows are read only from a valid grid");
+    for (int row = 0; row < MAP_ROWS; ++row)
+        for (int col = 0; col < MAP_COLS; ++col)
+            check((int)((frontier_route_rows[row] >> col) & 1) ==
+                      (SC64_GRID_GET(path_walkable, col + row * MAP_COLS) != 0),
+                  "packed route rows match the walkability grid");
+}
+#endif
+
 static void rebuild_and_check_walkability(void)
 {
     invalidate_path_grid();
     build_path_grid();
     check_walkability_grid();
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+    check_route_rows();
+#endif
 }
 
 static void check_walkability_additions(void)
@@ -58,9 +76,6 @@ static void check_walkability_additions(void)
 #ifdef SC_FRONTIER_ROUTE_CACHE
         u16 old_generation = frontier_route_cache_generation;
 #endif
-#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
-        frontier_route_rows_valid = 1;
-#endif
 #if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
         frontier_separators[0].valid = frontier_separators[1].valid = 1;
 #endif
@@ -70,8 +85,8 @@ static void check_walkability_additions(void)
 #ifdef SC_FRONTIER_ROUTE_CACHE
         check(frontier_route_cache_generation != old_generation, "an addition invalidates route memo");
 #endif
-#if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
-        check(!frontier_route_rows_valid, "an addition invalidates route rows");
+#ifdef FRONTIER_ROUTE_ROWS_KEPT
+        check_route_rows();
 #endif
 #if defined(SC_FRONTIER_ROUTE_CACHE) && defined(SC_FRONTIER_ROUTE_SEPARATOR)
         check(!frontier_separators[0].valid && !frontier_separators[1].valid,

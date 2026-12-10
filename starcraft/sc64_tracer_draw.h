@@ -3,6 +3,9 @@
 #define SC64_WEAPON_VFX_VISIBLE(x,y) currently_visible((x)+camx,(y)+camy-12)
 #include "sc64_weapon_vfx_render.h"
 #undef SC64_WEAPON_VFX_VISIBLE
+#ifdef FRONTIER_FIELD_MARKING
+#include "frontier_field_effect_marks.h"
+#endif
 #ifdef SC64_TANK_SOURCE_VFX
 #include "sc64_tank_source_vfx_render.h"
 #endif
@@ -342,6 +345,9 @@ draw_tracers_pass(int after_world)
             if (parts) draw_tracer(i, parts);
             continue;
         }
+#endif
+#ifdef FRONTIER_FIELD_MARKING
+        frontier_field_mark_tracer(i);
 #endif
         draw_tracer(i, SC64_TRACE_ALL);
     }

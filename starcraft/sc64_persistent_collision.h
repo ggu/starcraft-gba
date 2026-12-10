@@ -30,7 +30,7 @@ sc64_unit_bucket_insert(int slot, int cell)
     sc64_unit_bucket_cell[slot] = (u16)cell;
 }
 
-#ifdef SC64_T5_RUNTIME
+#if defined(SC64_T5_RUNTIME) || defined(SC_FRONTIER_ACTOR_XY)
 /* Removal is needed on cell transitions and lifecycle changes, rather than
  * every collision query. Keep it out of the late profile's fast-code budget. */
 static void __attribute__((noinline))
@@ -75,6 +75,41 @@ sc64_unit_buckets_begin(void)
         sc64_unit_bucket_initialized = 1;
     }
     sc64_unit_bucket_active = 0;
+#ifdef SC_FRONTIER_ACTOR_XY
+    /* The same refresh. While each record is at hand, it also rewrites the
+     * unit's mirror entry and compares the unit's target-grid key, which
+     * frontier_target_membership_same() would otherwise read again. Keys
+     * use the same membership test: Frontier has no transports or Scarabs. */
+    _Static_assert(WORLD_W == WORLD_H, "one bounds test covers both axes");
+    unsigned keys_same = 1;
+    frontier_unit_keys_same = 0;
+    for (i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        u16 old_cell = sc64_unit_bucket_cell[i];
+        if (!q->alive || SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_NONCOLLIDING(q)) {
+            if (frontier_target_keys[i]) keys_same = 0;
+            if (old_cell != 0xffffu)
+                sc64_unit_bucket_remove(i);
+            continue;
+        }
+        int x = q->x, y = q->y;
+        if ((unsigned)(x | y) >= WORLD_W) {
+            sc64_unit_bucket_remove(i);
+            return;
+        }
+        unsigned owner = (unsigned)q->owner;
+        if (owner >= 5 || frontier_target_key((int)owner, (unsigned)x, (unsigned)y) !=
+                          frontier_target_keys[i])
+            keys_same = 0;
+        int new_cell = sc64_unit_bucket_cell_at(x, y);
+        frontier_actor_xy[i] = FRONTIER_ACTOR_XY(x, y);
+        if (old_cell != (u16)new_cell) {
+            sc64_unit_bucket_remove(i);
+            sc64_unit_bucket_insert(i, new_cell);
+        }
+    }
+    frontier_unit_keys_same = (int)keys_same;
+#else
     for (i = 0; i < MAX_UNITS; ++i) {
         int x = u[i].x, y = u[i].y;
         u16 old_cell = sc64_unit_bucket_cell[i];
@@ -93,10 +128,17 @@ sc64_unit_buckets_begin(void)
             sc64_unit_bucket_insert(i, new_cell);
         }
     }
+#endif
     sc64_unit_bucket_active = 1;
 }
 
+#ifdef SC_FRONTIER_ACTOR_XY
+/* Frontier movers that stay in their cell rewrite only the mirror entry
+ * (frontier_move_step()), so this runs on cell changes and spawns. */
+static void __attribute__((noinline))
+#else
 static void GBA_HOT
+#endif
 #if defined(SC64_T5_RUNTIME) && !defined(GBA_HOST)
 __attribute__((optimize("Os")))
 #endif
@@ -107,6 +149,10 @@ sc64_unit_bucket_move(Unit *q)
 #endif
 
     int slot = (int)(q - u), old_cell, new_cell;
+#ifdef SC_FRONTIER_ACTOR_XY
+    /* Every in-update coordinate change reaches here, active or not. */
+    if ((unsigned)slot < MAX_UNITS) frontier_actor_xy[slot] = FRONTIER_ACTOR_XY(q->x, q->y);
+#endif
     if (!sc64_unit_bucket_active || slot < 0 || slot >= MAX_UNITS) return;
     if (!q->alive || SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_NONCOLLIDING(q)) {
 #if defined(SC64_CONTACT_MEMO_ENABLED) && defined(SC64_CONTACT_LOCAL_MEMO_PROBE)

@@ -1555,6 +1555,12 @@ static Building sc64_pr_stage_fault_building;
 static Sc64PrPaidReceipt sc64_pr_stage_fault_receipt;
 #endif
 #endif
+#ifdef SC_FRONTIER_STEERING
+#include "frontier_actor_xy.h"
+#else
+#define SC_FRONTIER_COLD GBA_HOT
+#define SC_FRONTIER_LOOP GBA_HOT
+#endif
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
 #include "sc64_collision.h"
 #endif
@@ -1874,7 +1880,9 @@ _Alignas(u32) static u8 visible[SC64_GRID_STORAGE_BYTES];
 #include "frontier_exploration.h"
 #else
 static u8 visible[SC64_GRID_STORAGE_BYTES];
+#define SIGHT_BEGIN SC64_GRID_CLEAR(visible)
 #endif
+#include "frontier_field_marks.h"
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
 _Alignas(4)
 #endif
@@ -3722,7 +3730,7 @@ can_place(int type, int x, int y)
     return can_place_except_worker(type, x, y, -1);
 }
 
-static int GBA_HOT
+static int GBA_HOT_NOT_FRONTIER
 is_traversable(int col, int row, int from_cell)
 {
     int cell;
@@ -3750,7 +3758,7 @@ _Static_assert(MAX_BUILDINGS < 0x4000, "facility slot keys must fit the tagged r
 #include "walk_search.h"
 
 /* Breadth-first on the bounded walk grid; return the first tile toward goal. */
-static int GBA_HOT
+static int PATH_TILE_HOT
 path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
 {
 #ifdef SC64_IMPORTED_MISSION
@@ -3904,7 +3912,7 @@ direct_path_clear_reference(int x, int y, int tx, int ty)
 /* Movement advances both axes first, then continues on the longer axis.
  * With in-bounds endpoints, every crossed cell is in the walk grid.
  * Simultaneous boundary crossings visit only the resulting diagonal cell. */
-static int GBA_HOT __attribute__((noinline))
+static int SC_FRONTIER_COLD __attribute__((noinline))
 direct_path_clear(int x, int y, int tx, int ty)
 {
     if (x == tx && y == ty) return 1;
@@ -4015,7 +4023,7 @@ unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 }
 #endif
 
-static int GBA_HOT
+static int SC_FRONTIER_COLD
 unit_step_clear(const Unit *q, int nx, int ny)
 {
     if (nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H) return 0;
@@ -4185,6 +4193,13 @@ move_toward(Unit * q, int tx, int ty)
 	q->path_timer = 24;
     }
     q->path_timer--;
+#ifdef SC_FRONTIER_STEERING
+    frontier_move_step(q, speed);
+#ifdef SC64_DIAGNOSTIC_ORDERS
+    SC64_ORDER_DIAG_ACCUM(sc64_order_move_cycles, sc64_move_start);
+#endif
+    return;
+#endif
 #ifdef SC64_RACES
     speed=sc64_unit_stock_step(q,q->path_x,q->path_y);
     nx=sc64_stock_motion_axis(q->x,q->path_x,(unsigned)speed);
@@ -4209,7 +4224,7 @@ move_toward(Unit * q, int tx, int ty)
 	static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
 	static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
 	int best = -1;
-#if !defined(SC_FRONTIER_STEERING) && (!defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST))
+#if !defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST)
 	int i, best_cost = 0x7fffffff;
 #endif
 	int from_cell = q->x / 16 + (q->y / 16) * MAP_COLS;
@@ -4236,8 +4251,6 @@ move_toward(Unit * q, int tx, int ty)
 	    }
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
-#elif defined(SC_FRONTIER_STEERING)
-	best = frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,
@@ -4272,9 +4285,6 @@ move_toward(Unit * q, int tx, int ty)
 	}
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
     }
-#ifdef SC_FRONTIER_TARGET_GRID
-    if (((q->x ^ nx) | (q->y ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
-#endif
     q->x = nx;
     q->y = ny;
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
@@ -4312,7 +4322,7 @@ move_toward(Unit * q, int tx, int ty)
 /* New automatic target selection observes the player's current fog. Keep this
  * out of the hot candidate loops; explicit orders and projectiles do not use
  * this helper, so remembered targets keep their existing behavior. */
-static int __attribute__((noinline))
+static int FRONTIER_HOT __attribute__((noinline))
 sc64_auto_target_visible(int target, int owner)
 {
     int tx, ty;
@@ -5351,6 +5361,7 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
 	    if (u[target].owner == SIDE)
 		supply_used -= unit_slot_supply(&u[target]);
 	    u[target].alive = 0;
+            FRONTIER_ACTOR_XY_KILL(target);
 #ifdef SC_FRONTIER_FACTION
             if (target == frontier_evac_courier) frontier_evac_courier = -1;
 #endif
@@ -7899,7 +7910,7 @@ owner_command_center(int owner)
 
 /* Reuse the serialized waypoint fields; a depot circle is re-queried when
  * the waypoint expires, never replaced by the depot center on long trips. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 worker_return_to_depot(Unit *worker, int home)
 {
     if (worker->path_retry == 0 && worker->path_timer == 0) {
@@ -8778,6 +8789,7 @@ tick_combat_from(Unit * q, int target, int validated)
 #endif
     if (target < 0 || !target_alive(target))
 	return;
+    FRONTIER_HOLD_NOTE(q, target);
 #ifdef SC64_P6_COMBAT_ENABLED
     if (race_p6_combat_infested_attack(q, target)) return;
 #endif
@@ -9105,7 +9117,7 @@ static inline int race_bc_order_dispatch_needed(const Unit *q,int slot,int recha
 #ifdef SC64_IMPORTED_MISSION
 static void SC64_ORDERS_ATTR
 #else
-static void GBA_HOT
+static void SC_FRONTIER_LOOP
 #endif
 update_orders(void)
 {
@@ -9349,6 +9361,7 @@ target_lists_unavailable:
             && q->owner == SIDE
 #endif
             ) {
+            FRONTIER_HOLD(q, SC64_PR_ACQUIRE_RANGE(q) + 1);
             target = nearest_enemy_typed(q->x,q->y,q->owner,SC64_PR_ACQUIRE_RANGE(q)+1
 #ifdef SC64_RACES
                 +18
@@ -9523,6 +9536,7 @@ target_lists_unavailable:
 
 	if (q->order == ORDER_ATTACK_MOVE) {
 #if defined(SC64_SKIRMISH) || defined(SC64_RACES)
+            FRONTIER_HOLD(q, 64);
             target = nearest_enemy_typed(q->x,q->y,q->owner,
 #ifdef SC64_RACES
                 SC64_PR_FAR_RANGE(q),
@@ -9735,7 +9749,7 @@ death_vfx_now(void)
  * step. This reads actor rows only; scripted removals keep their HP, and
  * units that die loaded in a transport or hidden in a hangar were not on the
  * battlefield, so none of them plays a death. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 death_vfx_scan(void)
 {
     int primed = death_vfx_primed_get();
@@ -9869,6 +9883,10 @@ mark_explored_circle(int c, int r, int radius, const u8 *span)
 {
 #ifdef SC_ORIGINAL_SKIRMISH
     if (frontier_explored_before(c, r, radius)) return;
+#ifdef SC_FRONTIER_FOG_SIGNAL
+    frontier_explored_stamp(c, r, radius, span);
+    return;
+#endif
 #endif
     int top = r - radius < 0 ? 0 : r - radius;
     int bottom = r + radius < MAP_ROWS ? r + radius : MAP_ROWS - 1;
@@ -9931,9 +9949,7 @@ update_exploration(void)
 #ifdef SC64_IMPORTED_MISSION
     sc64_update_exploration();
 #else
-#ifndef SC_ORIGINAL_SKIRMISH
-    SC64_GRID_CLEAR(visible);
-#endif
+    SIGHT_BEGIN;
     for (int i = 0; i < MAX_UNITS; i++) {
         Unit *q = &u[i];
         if (!q->alive || SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_HIDDEN(q) || q->owner != SIDE)
@@ -10914,7 +10930,7 @@ static inline int visible_cell(unsigned col, unsigned row)
     return SC64_GRID_GET(visible, col + row * MAP_COLS);
 }
 
-static int
+static int FRONTIER_PASS
 currently_visible(int x, int y)
 {
     if ((x | y) < 0) {
@@ -11752,7 +11768,7 @@ death_vfx_in_view(const Sc64DeathVfx *row, int x, int y)
 
 /* under=1 draws remnants and collapse frames beneath units; under=0 draws
  * explosions above them. Effects in unseen cells stay hidden, as units do. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 draw_death_vfx(int under)
 {
     u32 now = death_vfx_now();
@@ -11779,6 +11795,9 @@ draw_death_vfx(int under)
         if (under ? !row->source && age < row->remnant_start : age >= row->burst_su) continue;
         int x = row->x - camx, y = row->y - camy + 12;
         if (!death_vfx_in_view(row, x, y)) continue;
+#ifdef FRONTIER_FIELD_MARKING
+        frontier_field_mark_death(row, x, y, under);
+#endif
 #ifdef SC64_DEATH_SOURCE_ART
         if (row->source && death_vfx_draw_source(row, x, y, age, under)) continue;
 #endif
@@ -11800,232 +11819,7 @@ static void sc64_hud_bottom_band_invalidate(void);
 #include "frontier_minimap.h"
 #endif
 
-static void
-sc64_minimap_dot(int x, int y, u8 color)
-{
-#ifdef SC_ORIGINAL_SKIRMISH
-    if (frontier_minimap_raster_dot(x, y, color)) return;
-#endif
-    gfx_pixel(x, y, color);
-#ifdef SC_FRONTIER_COMMAND_REUSE
-    frontier_minimap_panel_note(x, y);
-#endif
-#ifdef SC64_MINIMAP_RASTER_ACTIVE
-    /* A mark outside the 24x24 map lands on the cached panel, which only a
-     * band restore clears; the per-frame panel fill used to do that. */
-    if ((unsigned)(x - 197) >= 24u || (unsigned)(y - 129) >= 24u)
-        sc64_hud_bottom_band_invalidate();
-#endif
-}
-
-static void
-draw_minimap(void)
-{
-#if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
-    int x, y, i;
-    enum { map_size = 24 };
-    const int map_x = 197, map_y = 129;
-#else
-    int row, col, x, y, i;
-#endif
-#ifndef SC64_MINIMAP_RASTER_ACTIVE
-#ifdef SC_FRONTIER_COMMAND_REUSE
-    frontier_minimap_panel_draw();
-#else
-    gfx_rect(181, 124, 56, 34, C_BLACK);
-    gfx_frame(181, 124, 56, 34, C_EDGE);
-#endif
-#endif
-#ifdef SC64_IMPORTED_MISSION
-#ifdef SC64_MINIMAP_RASTER_ACTIVE
-    /* Every map pixel is replaced, including marks left on this page. */
-    gfx_blit_opaque(map_x, map_y, 24, 24, sc64_minimap_raster);
-#else
-#ifdef SC64_TILE_RENDERER
-    if (gfx_tile_active()) {
-        /* The panel fill above already marked these tiles; store the same
-         * colors straight into the linear software layer. */
-        u8 *panel = gfx_tile_buffer_pixels() + map_y * 240 + map_x;
-        for (int row = 0; row < 24; row++, panel += 240)
-            for (int col = 0; col < 24; col++) {
-                int cell = row * 24 + col;
-                if (sc64_minimap_visible[cell]) panel[col] = C_GRASS;
-                else if (sc64_minimap_explored[cell]) panel[col] = C_FOG;
-            }
-    } else
-#endif
-    sc64_minimap_draw_terrain(map_x, map_y,
-                              sc64_minimap_visible, sc64_minimap_explored);
-#endif
-#elif defined(SC_ORIGINAL_SKIRMISH)
-    frontier_minimap_gather();
-#else
-    /* Neighboring tiles of the same shade can be painted together.
-     * Unexplored tiles leave the panel's background and frame intact. */
-    for (row = 0; row < MAP_ROWS; row++) {
-        int start = 0, shade = -1;
-        for (col = 0; col <= MAP_COLS; col++) {
-            int next = -1;
-            if (col < MAP_COLS && cell_explored(col, row))
-                next = SC64_GRID_GET(visible, col + row * MAP_COLS) ? C_GRASS : C_FOG;
-            if (next == shade)
-                continue;
-            if (shade >= 0)
-                gfx_rect(185 + start * 2, 126 + row * 2, (col - start) * 2, 2, (u8)shade);
-            start = col;
-            shade = next;
-        }
-    }
-#endif
-    /* The minimap rejects off-map enemies before reading the visibility grid. */
-    for (i = 0; i < MAX_BUILDINGS; i++) {
-	if (!b[i].alive) continue;
-	if (b[i].owner != SIDE &&
-	    (b[i].x < 0 || b[i].y < 0 || b[i].x >= WORLD_W || b[i].y >= WORLD_H ||
-	     !visible_cell((unsigned)b[i].x >> 4, (unsigned)b[i].y >> 4))) continue;
-#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-        if (sc64_game_building_actor_flags(b[i].type) &&
-            !(sc64_game_building_actor_flags(b[i].type) & SC64_GAME_ACTOR_DRAWABLE)) continue;
-#endif
-#if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
-	    x = map_x +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(b[i].x,MAP_COLS)
-#else
-        b[i].x * map_size / WORLD_W
-#endif
-        ;
-	    y = map_y +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(b[i].y,MAP_ROWS)
-#else
-        b[i].y * map_size / WORLD_H
-#endif
-        ;
-#else
-	    x = 185 + b[i].x / 8;
-	    y = 126 + b[i].y / 8;
-#endif
-	    sc64_minimap_dot(x, y,
-#if defined(SC64_SKIRMISH) || defined(SC64_RACES)
-                owner_color(b[i].owner)
-#else
-                b[i].owner == SIDE ? C_TERRAN : C_RED
-#endif
-                );
-	}
-    for (i = 0; i < MAX_UNITS; i++)
-	{
-	if (!u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) || SC64_SCARAB_HIDDEN(&u[i])) continue;
-	if (u[i].owner != SIDE &&
-	    (u[i].x < 0 || u[i].y < 0 || u[i].x >= WORLD_W || u[i].y >= WORLD_H ||
-	     !visible_cell((unsigned)u[i].x >> 4, (unsigned)u[i].y >> 4))) continue;
-#ifdef SC64_P7_OBSERVER_ENABLED
-#ifdef SC64_P7_ARBITER_CLOAK_CACHE_ENABLED
-        if (u[i].owner != SIDE &&
-            !sc64_p7_observer_target_revealed_to(i,7,SIDE)) continue;
-#else
-        if (race_p7_active() && u[i].owner != SIDE && u[i].raw_type == 84 &&
-            !sc64_p7_observer_detector_sees(i,7,SIDE)) continue;
-#endif
-#endif
-#ifdef SC64_Z8_RUNTIME
-        if (u[i].owner != SIDE && race_z8_unit_hidden_from_side(i)) continue;
-#endif
-        /* Ungated calls (sc64_custom_game_gates.h): an inline race_mode test
-         * in this per-unit loop slows the frame in campaign missions. */
-#ifdef SC64_T6_RUNTIME
-        if ((race_t6_unit_burrowed)(i)) continue;
-#endif
-#ifdef SC64_P6_COMBAT_ENABLED
-        if ((race_p6_combat_unit_burrowed)(i)) continue;
-#endif
-#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-        if (sc64_game_unit_has_flag(u[i].type, SC64_GAME_ACTOR_HIDDEN) ||
-            SC64_CARRIER_STATE_HIDDEN(&u[i]) ||
-            (sc64_game_unit_actor_flags(u[i].type) &&
-             !(sc64_game_unit_actor_flags(u[i].type) & SC64_GAME_ACTOR_DRAWABLE))) continue;
-#endif
-#if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
-	    x = map_x +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(u[i].x,MAP_COLS)
-#else
-        u[i].x * map_size / WORLD_W
-#endif
-        ;
-	    y = map_y +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(u[i].y,MAP_ROWS)
-#else
-        u[i].y * map_size / WORLD_H
-#endif
-        ;
-#else
-	    x = 185 + u[i].x / 8;
-	    y = 126 + u[i].y / 8;
-#endif
-	    sc64_minimap_dot(x, y,
-#if defined(SC64_SKIRMISH) || defined(SC64_RACES)
-                owner_color(u[i].owner)
-#else
-                u[i].owner == SIDE ? C_WHITE : C_RED
-#endif
-                );
-	}
-#if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
-	{
-#ifdef SC_ORIGINAL_SKIRMISH
-            frontier_minimap_transfer(map_x, map_y);
-#endif
-	    int vx = map_x +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(camx,MAP_COLS)
-#else
-        camx * map_size / WORLD_W
-#endif
-        ;
-	    int vy = map_y +
-#ifdef SC64_RACES
-        sc64_minimap_pixel(camy,MAP_ROWS)
-#else
-        camy * map_size / WORLD_H
-#endif
-        ;
-	    int vw = (240 * map_size + WORLD_W - 1) / WORLD_W;
-	    int vh = (108 * map_size + WORLD_H - 1) / WORLD_H;
-	    gfx_frame(vx, vy, vw, vh, C_HIGHLIGHT);
-#ifdef SC64_MINIMAP_RASTER_ACTIVE
-	    if (vx < map_x || vy < map_y || vx + vw > map_x + map_size ||
-	        vy + vh > map_y + map_size)
-	        sc64_hud_bottom_band_invalidate();
-#endif
-	}
-#else
-	gfx_frame(185 + camx / 8, 126 + camy / 8, 30, 14, C_HIGHLIGHT);
-#endif
-#ifdef SC64_T4_SCENARIO_RUNTIME
-    if (race_t4_active() && screen == SCREEN_PLAY && !won && !lost &&
-        race_t4.ping_ticks) {
-        int px = sc64_minimap_pixel(race_t4.ping_x, MAP_COLS);
-        int py = sc64_minimap_pixel(race_t4.ping_y, MAP_ROWS);
-        unsigned radius = (race_t4.ping_ticks & 8u) ? 1u : 2u;
-        if (px >= 0 && px < map_size && py >= 0 && py < map_size) {
-            /* The cross pulses between two radii. Clip to the 24x24 map, not
-             * merely the containing panel, so edge pings cannot paint its
-             * frame or neighboring HUD. */
-            for (int offset = -(int)radius; offset <= (int)radius; ++offset) {
-                int ax = px + offset, ay = py + offset;
-                if (ax >= 0 && ax < map_size)
-                    gfx_pixel(map_x + ax, map_y + py, C_GOLD);
-                if (ay >= 0 && ay < map_size)
-                    gfx_pixel(map_x + px, map_y + ay, C_GOLD);
-            }
-            gfx_pixel(map_x + px, map_y + py, C_WHITE);
-        }
-    }
-#endif
-}
+#include "sc64_minimap_draw.h"
 
 #if defined(SC64_T4_SCENARIO_RUNTIME) && defined(SC64_HAS_SPRITES)
 #include "sc64_t4_prop_art.h"
@@ -13262,6 +13056,7 @@ draw_hud(void)
     if (menu_open) field_controls_draw_command_menu();
 #endif
     if (toast_timer && toast_id >= 0 && (unsigned)toast_id < sizeof(toast_text) / sizeof(toast_text[0])) {
+        FRONTIER_FIELD_MARK_RECT(54, 105, 132, 12);
 	gfx_rect(54, 105, 132, 12, C_PANEL);
 	gfx_frame(54, 105, 132, 12, C_EDGE);
 	gfx_text(59, 108, toast_text[toast_id], C_GOLD);
@@ -13426,6 +13221,10 @@ game_render(void)
         if (sc64_text_box_count()) race_text_box_draw();
 #endif
     }
+#ifdef FRONTIER_FIELD_MARKING
+    /* Pause and result panels, and full-screen pages, are not recorded. */
+    frontier_field_frame_end(screen == SCREEN_PLAY);
+#endif
     gfx_end();
 }
 

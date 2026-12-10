@@ -13,10 +13,37 @@ typedef int32_t s32;
 #else
 #define GBA_HOT __attribute__((section(".iwram"),long_call,target("arm")))
 #endif
+/* Code the Frontier cartridges run from IWRAM as ARM. Every other profile
+ * keeps its own placement, so these expand to nothing there. FRONTIER_PASS
+ * also keeps a draw pass out of its caller, so the pass alone is resident.
+ * docs/audits/2026-12-08-frontier-iwram-budget.md ranks what is placed. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define FRONTIER_HOT GBA_HOT
+#define FRONTIER_PASS GBA_HOT __attribute__((noinline))
+#define FRONTIER_ROM __attribute__((noinline))
+#else
+#define FRONTIER_HOT
+#define FRONTIER_PASS
+#define FRONTIER_ROM
+#endif
+/* Code other profiles run from IWRAM that the Frontier cartridges keep in
+ * ROM, where it costs less than the passes it makes room for. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define GBA_HOT_NOT_FRONTIER FRONTIER_ROM
+#else
+#define GBA_HOT_NOT_FRONTIER GBA_HOT
+#endif
 enum { KEY_A=1,KEY_B=2,KEY_SELECT=4,KEY_START=8,KEY_RIGHT=16,KEY_LEFT=32,KEY_UP=64,KEY_DOWN=128,KEY_R=256,KEY_L=512 };
 enum { C_BLACK=0,C_WHITE,C_DIM,C_PANEL,C_EDGE,C_RED,C_RED_DARK,C_GREEN,C_GREEN_DARK,C_BLUE,C_BLUE_DARK,C_GOLD,C_GOLD_DARK,C_CYAN,C_PURPLE,C_ORANGE,C_BROWN,C_DIRT,C_STONE,C_GRASS,C_SAND,C_SILVER,C_SKIN,C_SHADOW,C_TERRAN,C_ZERG,C_PROTOSS,C_LAVA,C_BLOOD,C_FOG,C_UI,C_HIGHLIGHT };
 void gba_init(void);
-u16 gba_keys(void);
+/* Frame entry points stay whole functions even under link-time
+ * optimization, so the frame accounting can find them by name. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define GBA_FRAME_ENTRY __attribute__((noinline, noclone))
+#else
+#define GBA_FRAME_ENTRY __attribute__((noinline))
+#endif
+GBA_FRAME_ENTRY u16 gba_keys(void);
 u32 gba_clock(void);
 #if defined(SC64_NATIVE_MELEE_STARTS) && defined(SC64_IMPORTED_SKIRMISH)
 void gba_elapsed_clock_sample(u32 cycles);
@@ -25,7 +52,7 @@ u32 gba_elapsed_milliseconds(void);
 void gba_test_set_elapsed_milliseconds(u32 milliseconds);
 #endif
 #endif
-void gfx_begin(u8 background);
+GBA_FRAME_ENTRY void gfx_begin(u8 background);
 #ifdef GBA_SCENE_CLIP
 /* Restrict drawing primitives to [top,bottom). Invalid ranges are ignored.
  * Explicit band/window copy helpers keep their validated spans and do
@@ -39,15 +66,24 @@ u16 gfx_get_clip_y(void);
 u8 gfx_backbuffer_index(void);
 u32 gfx_clear_generation(u8 buffer_index);
 #if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
-void gfx_begin_preserve(void);
+GBA_FRAME_ENTRY void gfx_begin_preserve(void);
 #endif
-void gfx_end(void);
+GBA_FRAME_ENTRY void gfx_end(void);
 int gfx_read_band(int y,int height,u8 *aligned_pixels);
 int gfx_blit_band(int y,int height,const u8 *aligned_pixels);
 /* Copy a full-width band from the page being displayed into the backbuffer.
  * The displayed page is never written while it is shown, so its bands can
  * stand in for an EWRAM copy of pixels that both pages must share. */
 int gfx_copy_band_from_front(int y,int height);
+#ifdef GBA_HOST
+/* Host checks only: draw into another 240x160 page; returns the old one. */
+volatile u16 *gfx_host_redirect(volatile u16 *target);
+#endif
+#ifdef SC_ORIGINAL_SKIRMISH
+/* Even-x, even-width rectangles to and from linear halfword storage. */
+int gfx_read_rect16(int x,int y,int width,int height,u16 *dst);
+int gfx_blit_rect16(int x,int y,int width,int height,const u16 *src);
+#endif
 /* Opaque indexed rows at any screen position; every source pixel is stored,
  * including color 0. Uses the current scene clip. */
 void gfx_blit_opaque(int x,int y,int width,int height,const u8 *indexed_pixels);
@@ -110,7 +146,11 @@ void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bott
 void gfx_frontier_unit_ring(int x, int y, u8 color);
 #ifdef SC_FRONTIER_PACKED_ACTORS
 void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill);
+/* The packed meter cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_vitals_rows(int x, int y, unsigned band, unsigned fill);
 #endif
+/* The fixed ring cut to the scene rows, drawn from ROM. */
+void gfx_frontier_unit_ring_rows(int x, int y, u8 color);
 #endif
 
 /* Opaque meter row with a black divider at the first pixel of each cell. */
@@ -208,7 +248,7 @@ int save_write_parts_first(const void *data,u32 length,const void *tail,u32 tail
 #endif
 void audio_tone(int frequency,int frames,int volume);
 void audio_noise(int frames,int volume);
-void audio_update(void);
+GBA_FRAME_ENTRY void audio_update(void);
 /* Optional sampled audio from a private imported bank (SC64_AUDIO_IMPORTED).
  * Presentation only: these never read or write game state. Without a bank
  * they do nothing and audio_sampled_available() returns 0. */
@@ -240,8 +280,8 @@ int audio_music_track(void);
 void gfx_fog_palette_prepare(volatile u16 *destination128);
 #endif
 void game_init(void);
-void game_update(u16 held,u16 pressed);
-void game_render(void);
+GBA_FRAME_ENTRY void game_update(u16 held,u16 pressed);
+GBA_FRAME_ENTRY void game_render(void);
 int game_self_test(void);
 #ifdef SC64_TILE_RENDERER
 /* Experimental mode-0 presentation. Software primitives keep drawing into a

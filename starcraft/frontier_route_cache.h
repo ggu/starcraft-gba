@@ -12,8 +12,22 @@ static FrontierRouteCacheEntry frontier_route_cache[64];
 static u16 frontier_route_cache_generation = 1;
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
 _Static_assert(MAP_COLS == 64 && MAP_ROWS == 64, "route spans require a 64 by 64 grid");
+/* Bit col of row r is path_walkable at (col, r) whenever path_grid_valid.
+ * The Frontier grid writers in path_grid_build.h keep both in step, so
+ * route sweeps read rows directly instead of packing bytes on demand. */
 static uint64_t frontier_route_rows[64];
-static uint64_t frontier_route_rows_valid;
+#define FRONTIER_ROUTE_ROWS_KEPT 1
+
+static void frontier_route_rows_seed(int open)
+{
+    for (unsigned row = 0; row < 64; ++row) frontier_route_rows[row] = open ? UINT64_MAX : 0;
+}
+
+/* Mark the inclusive columns left..right of a row as blocked. */
+static void frontier_route_rows_block(unsigned row, unsigned left, unsigned right)
+{
+    frontier_route_rows[row] &= ~((UINT64_MAX << left) & (UINT64_MAX >> (63u - right)));
+}
 #endif
 
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
@@ -22,9 +36,6 @@ static uint64_t frontier_route_rows_valid;
 
 static void frontier_route_cache_invalidate(void)
 {
-#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
-    frontier_route_rows_valid = 0;
-#endif
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
     frontier_separators[0].valid = frontier_separators[1].valid = 0;
 #endif
@@ -97,40 +108,8 @@ static void frontier_route_cache_put(int start, int goal, int result)
     entry->generation = frontier_route_cache_generation;
 }
 #ifdef SC_FRONTIER_ROUTE_BIT_SPANS
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
-/* Gather the four nonzero bytes of a little-endian word into four bits,
- * with the leftmost tile in the low bit. Byte additions here cannot carry
- * between lanes because bit seven was removed before adding 127. */
-static inline u32 frontier_route_gather_tiles(const u8 *cells)
+static inline uint64_t frontier_route_open_row(unsigned row)
 {
-    u32 tiles;
-    __builtin_memcpy(&tiles, __builtin_assume_aligned(cells, 4), sizeof tiles);
-    u32 highest = (((tiles & 0x7f7f7f7fu) + 0x7f7f7f7fu) | tiles) & 0x80808080u;
-    return (((highest >> 7) * 0x01020408u) >> 24) & 15u;
-}
-#endif
-
-static uint64_t frontier_route_open_row(unsigned row)
-{
-    uint64_t bit = UINT64_C(1) << row;
-    if (!(frontier_route_rows_valid & bit)) {
-        uint64_t open = 0;
-#if __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && !defined(SC64_ROUTE_GRID_CELLS_PER_BYTE)
-        const u8 *tiles = path_walkable + row * 64;
-        u32 low = 0, high = 0;
-        for (unsigned offset = 32; offset > 0;) {
-            offset -= 4;
-            low = (low << 4) | frontier_route_gather_tiles(tiles + offset);
-            high = (high << 4) | frontier_route_gather_tiles(tiles + 32 + offset);
-        }
-        open = ((uint64_t)high << 32) | low;
-#else
-        for (unsigned col = 64; col-- > 0;)
-            open = (open << 1) | SC64_GRID_GET(path_walkable, row * 64 + col);
-#endif
-        frontier_route_rows[row] = open;
-        frontier_route_rows_valid |= bit;
-    }
     return frontier_route_rows[row];
 }
 
@@ -141,7 +120,7 @@ static uint64_t frontier_route_open_row(unsigned row)
     reachable |= (reachable shift amount) & open; \
     open &= open shift amount
 
-static inline uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, int to_right)
+static GBA_HOT __attribute__((noinline)) uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, int to_right)
 {
     uint64_t reachable = seeds & open;
     if (!reachable) return 0;
@@ -176,7 +155,7 @@ static inline uint64_t frontier_route_fill_row(uint64_t seeds, uint64_t open, in
  * exactly as the forward BFS does. If the destination is blocked, its
  * approach rectangle has a unique closest tile to the start. Other
  * approaches and detours use the forward search. */
-static int GBA_HOT frontier_route_span_step(int col, int row, int goal_col, int goal_row)
+static int frontier_route_span_step(int col, int row, int goal_col, int goal_row)
 {
     if (!SC64_GRID_GET(path_walkable, goal_col + goal_row * MAP_COLS)) {
         goal_col = limit(col, goal_col - 1, goal_col + 1);
