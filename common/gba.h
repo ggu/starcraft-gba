@@ -35,6 +35,15 @@ typedef int32_t s32;
 #endif
 enum { KEY_A=1,KEY_B=2,KEY_SELECT=4,KEY_START=8,KEY_RIGHT=16,KEY_LEFT=32,KEY_UP=64,KEY_DOWN=128,KEY_R=256,KEY_L=512 };
 enum { C_BLACK=0,C_WHITE,C_DIM,C_PANEL,C_EDGE,C_RED,C_RED_DARK,C_GREEN,C_GREEN_DARK,C_BLUE,C_BLUE_DARK,C_GOLD,C_GOLD_DARK,C_CYAN,C_PURPLE,C_ORANGE,C_BROWN,C_DIRT,C_STONE,C_GRASS,C_SAND,C_SILVER,C_SKIN,C_SHADOW,C_TERRAN,C_ZERG,C_PROTOSS,C_LAVA,C_BLOOD,C_FOG,C_UI,C_HIGHLIGHT };
+/* Frontier window probes (mk/frontier-probes/Makefile) observe these two
+ * calls. Link-time optimization ignores the linker's --wrap, so with
+ * GBA_PROBE_HOOKS every caller is routed to the probe's __wrap_ functions
+ * here instead; common/gba.c and the probe see the original names. No other
+ * build defines GBA_PROBE_HOOKS. */
+#if defined(GBA_PROBE_HOOKS) && !defined(GBA_PROBE_HOOK_DEFINER)
+#define gba_init __wrap_gba_init
+#define gfx_end __wrap_gfx_end
+#endif
 void gba_init(void);
 /* Frame entry points stay whole functions even under link-time
  * optimization, so the frame accounting can find them by name. */

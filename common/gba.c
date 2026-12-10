@@ -1,3 +1,4 @@
+#define GBA_PROBE_HOOK_DEFINER
 #include "gba.h"
 #ifdef SC64_SOFT_FOG
 #include "gba_fog_palette.h"

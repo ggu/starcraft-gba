@@ -11,13 +11,18 @@ measured on a physical GBA.
 ## What to flash
 
 The probe pack folder holds `MANIFEST.md`, a picture of each emulator
-result screen, and ROMs named `<commit>-<OPT|REL>-<window>-<cold|warm>.gba`.
+result screen, and ROMs named `<commit>-<OPT|REL|EW1>-<window>-<cold|warm>.gba`.
 `OPT` is the optimised build under test. `REL` is the release build
-`7b7bdb0`, run through the same windows for comparison. Copy the ROMs
-to the flashcart. No save file is needed: a warm probe carries its save
-inside the ROM.
+`7b7bdb0`, run through the same windows for comparison. `EW1` is the
+`OPT` build with one EWRAM wait state; see "EW1 probes" below before
+running one. Copy the ROMs to the flashcart. No save file is needed: a
+warm probe carries its save inside the ROM.
 
-Times are from power-on to the result screen:
+`MANIFEST.md` begins with a short owner procedure: which ROMs to run
+first, how long each takes and the values mGBA showed for each.
+
+Times are from power-on to the result screen (mGBA, `OPT` build of the
+pack at `1f76225`; `MANIFEST.md` lists the times of the current pack):
 
 | Window | What it loads | Warm | Cold |
 | --- | --- | --- | --- |
@@ -42,12 +47,13 @@ battlefield. A warm probe draws fewer of them for the first part of the
 window, so it has more slack than the cold probe. The release build's
 late updates in these two windows appear only in the cold probes.
 
-Suggested order (about 1 hour 40 minutes in all):
+Suggested order (about 1 hour in all, then the optional EW1 probes):
 
-1. The four `OPT` warm probes and `OPT worker-economy cold` (3 minutes).
-2. `OPT full-melee cold` and `REL full-melee cold` (14 minutes each).
-3. `OPT combat-effects cold` and `REL combat-effects cold` (14 minutes each).
+1. `OPT full-melee cold` and `REL full-melee cold` (about 14 minutes each).
+2. `OPT combat-effects cold` and `REL combat-effects cold` (about 14 minutes each).
+3. The four `OPT` warm probes and `OPT worker-economy cold` (3 minutes).
 4. Optionally `OPT mass-move cold` (24 minutes) to confirm its warm result.
+5. Optionally, on a GBA or GBA SP only, the `EW1` probes (below).
 
 ## What to press
 
@@ -69,6 +75,9 @@ appears. The probe ignores the buttons. Reset to run it again.
 | `SLACK MIN` | The least spare time of any update, in scanlines. A frame is 228 lines, so 456 lines is two VBlanks. Negative means the page was finished after the two-VBlank point; down to −66 it is still shown on time in the same VBlank, below that it is late. |
 | `SLACK MEAN` | The average spare time, in scanlines. |
 | `TICKS` | The game ticks of the first and last measured update. |
+| `STATE` | Eight hex digits: a checksum of the world at the end of the window (units, buildings, minerals, tracers, explored map, resources, supply, camera, random seed, AI, upgrades). It must equal the value in `MANIFEST.md`. Every cold and warm probe of the same window and commit, and its `EW1` probe, ends on the same world, so they show the same value. A different value means the match played out differently, for example after a memory fault. |
+| `LOOPS / SAME` | Soak probe only: loops completed, and loops whose `STATE` equalled the first loop's; `OK` in green when all match, `DIFF` in red otherwise. |
+| `ALL: LATE/MIN` | Soak probe only: late updates summed over all loops, and the smallest `SLACK MIN` of any loop. `CHECK` on a soak probe combines the faults of every loop. |
 
 Slack is read from the display's line counter when the finished page asks
 to be shown, counted from the VBlank in which the previous page was
@@ -81,9 +90,10 @@ came to three VBlanks.
 Compare each line with the expected mGBA values in `MANIFEST.md`.
 
 * **Holds 30 on hardware:** every `OPT` probe shows `PASS`, `0` after
-  both slashes in `AT 2/3/4+`, `LONGEST 2` and `PER SECOND 29.86`. The
-  smallest margin in mGBA is `mass-move` (minimum slack 42 lines cold), then
-  `full-melee` (50) and `combat-effects` (52).
+  both slashes in `AT 2/3/4+`, `LONGEST 2`, `PER SECOND 29.86` and the
+  `STATE` in `MANIFEST.md`. The minimum slack mGBA showed for each window is
+  in `MANIFEST.md`; the smallest margins are in `full-melee`,
+  `combat-effects` and `mass-move`.
 * **Slower than the emulator:** an `OPT` probe shows a smaller
   `SLACK MIN` or `SLACK MEAN` than the manifest, or late updates where
   the manifest has none. A difference of a line or two is reading
@@ -99,12 +109,36 @@ Compare each line with the expected mGBA values in `MANIFEST.md`.
 * `FAULT` means the run did not replay the recording; the timing lines
   then do not describe the window. Report it with a photo.
 
+## EW1 probes (GBA and GBA SP only)
+
+The `EW1` ROMs are the `OPT` build with `GBA_EWRAM_ONE_WAIT`: at start-up
+they set the undocumented memory control register `0x04000800` so that
+the 256 KiB work RAM uses one wait state instead of two. In mGBA that
+makes updates 3 to 4 per cent faster with identical world state and
+pages. GBATEK documents the setting as working on the GBA and GBA SP
+only. **Do not run an `EW1` ROM on a Game Boy Micro (it locks up), on any
+DS-family console in GBA mode, or on a Game Boy Player.** No product
+build uses this setting, and none will unless these probes pass on real
+hardware. The title line of an `EW1` result screen shows `EW1` in orange.
+
+* `EW1 full-melee cold` and `EW1 combat-effects cold` play the same
+  cold windows as the `OPT` probes. `STATE` must equal the `OPT` value
+  for that window; `SLACK MIN` and `SLACK MEAN` show the gain.
+* `EW1 full-melee warm soak` plays the warm `full-melee` window many
+  times in a row (about 10 minutes), restarting the cartridge between
+  loops, and then shows one result screen. `LOOPS / SAME` must show all
+  loops completed and all equal, with `OK` in green, and `STATE` must
+  equal the `OPT full-melee` value. A lock-up, a blank screen, `DIFF` or
+  a different `STATE` means the faster setting is not safe on that
+  console. The loop count lives in work RAM: power off before running it
+  again, and note that a reset by hand starts a new count.
+
 ## Expected mGBA results
 
 `MANIFEST.md` in the probe pack lists, for every ROM, the values mGBA
-showed on its result screen, the check against
-`tools/frontier_dense_bench.py`, the warm-to-cold comparison and the file's
-SHA-256. A picture of each result screen sits next to it. A warm row
+showed on its result screen (including `STATE`), the check against
+`tools/frontier_dense_bench.py`, the warm-to-cold comparison, the
+`EW1`-to-`OPT` comparison and the file's SHA-256. A picture of each result screen sits next to it. A warm row
 whose timing differs from the cold benchmark is marked "warm timing
 differs from the cold benchmark"; that is the effect described under
 "What to flash", not a fault.
@@ -114,17 +148,21 @@ differs from the cold benchmark"; that is the effect described under
 Write down the lines for each ROM you run. A photo of the screen is just
 as good.
 
-| ROM | CHECK | UPDATES | VBLANKS | PER SECOND | AT 2/3/4+ | LONGEST | SLACK MIN | SLACK MEAN |
-| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: |
-| OPT full-melee warm | | | | | | | | |
-| OPT combat-effects warm | | | | | | | | |
-| OPT mass-move warm | | | | | | | | |
-| OPT crowded-routes warm | | | | | | | | |
-| OPT worker-economy cold | | | | | | | | |
-| OPT full-melee cold | | | | | | | | |
-| REL full-melee cold | | | | | | | | |
-| OPT combat-effects cold | | | | | | | | |
-| REL combat-effects cold | | | | | | | | |
+| ROM | CHECK | UPDATES | VBLANKS | PER SECOND | AT 2/3/4+ | LONGEST | SLACK MIN | SLACK MEAN | STATE |
+| --- | --- | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- |
+| OPT full-melee cold | | | | | | | | | |
+| REL full-melee cold | | | | | | | | | |
+| OPT combat-effects cold | | | | | | | | | |
+| REL combat-effects cold | | | | | | | | | |
+| OPT full-melee warm | | | | | | | | | |
+| OPT combat-effects warm | | | | | | | | | |
+| OPT mass-move warm | | | | | | | | | |
+| OPT crowded-routes warm | | | | | | | | | |
+| OPT worker-economy cold | | | | | | | | | |
+| EW1 full-melee cold (GBA/SP only) | | | | | | | | | |
+| EW1 combat-effects cold (GBA/SP only) | | | | | | | | | |
+
+EW1 soak (GBA/SP only): LOOPS / SAME ______ · ALL: LATE/MIN ______ · STATE ______
 
 Console model and flashcart: ________________
 
@@ -152,17 +190,40 @@ checks that each warm probe's world state matches its cold probe at
 every measured update, and writes the manifest and result pictures.
 Without `--runner` it only builds the cold probes.
 
+For this tree it also builds the `EW1` cold probes of `full-melee` and
+`combat-effects` and the `EW1` warm `full-melee` soak (30 loops), unless
+`--no-ew1` is given. Each `EW1` cold probe must match the `OPT` cold probe
+of its window in world state at every measured update, in every drawn
+page and in `STATE`. The soak is run through all its loops; each loop's
+`STATE` must equal the value computed from memory and the `OPT` cold
+value. Every probe's `STATE` is checked against the same hash computed
+from memory by the tool.
+
 One probe can be built directly:
 
 ```sh
-make frontier-window-probe FRONTIER_PROBE_WINDOW=full-melee [FRONTIER_PROBE_SAVE=warm.sav]
+make frontier-window-probe FRONTIER_PROBE_WINDOW=full-melee [FRONTIER_PROBE_SAVE=warm.sav] \
+     [FRONTIER_PROBE_EWRAM_ONE_WAIT=1] [FRONTIER_PROBE_LOOPS=30]
 ```
 
 The probe code is `common/frontier_window_probe.c`, compiled only by
-`mk/frontier-probes/Makefile`. Two linker wraps watch the page flip: a counter
-runs in front of the existing VBlank handler and the flip request reads
-it and the line counter. They add a few dozen cycles per VBlank and per
-page. The normal cartridges are unchanged.
+`mk/frontier-probes/Makefile`, with the same code generation flags and
+link script as the Frontier cartridges of the same tree. Two hooks watch
+the page flip: a counter runs in front of the existing VBlank handler and
+the flip request reads it and the line counter. They add a few dozen
+cycles per VBlank and per page. Link-time optimization ignores the
+linker's `--wrap`, so in a tree that uses it the probe build defines
+`GBA_PROBE_HOOKS` and `common/gba.h` routes the `gba_init` and `gfx_end`
+calls to the hooks; an older tree such as the release uses `--wrap`.
+
+`STATE` hashes objects that are static in `starcraft/game.c`, without any
+game-code change: the probe links twice. The first link, with a zero
+table, gives the objects' addresses; the tool writes them into a volatile
+table and the second link compiles the same code, which the tool checks
+by comparing every symbol address of the two links. The soak record lives
+at `0x0203ff00`, above the work-RAM limit of `common/gba.ld`, which no
+build places data in and start-up neither copies nor clears. The normal
+cartridges are byte for byte unchanged.
 
 ## The Stone Gardens pacing probe
 

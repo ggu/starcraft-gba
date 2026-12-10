@@ -108,10 +108,39 @@ class WindowProbeTest(unittest.TestCase):
         cold = probe.generate(w, "abc1234 OPT")
         self.assertIn("u8 frontier_pacing_save[32768];", cold)
         self.assertIn("frontier_pacing_end = 520;", cold)
+        self.assertIn("frontier_probe_loops = 1;", cold)
+        self.assertIn("frontier_probe_loops = 30;", probe.generate(w, "abc1234 EW1", loops=30))
+        with self.assertRaises(ValueError):
+            probe.generate(w, "abc1234 EW1", loops=0)
+
+    def test_world_table_and_hash(self):
+        zero = probe.world_source()
+        self.assertEqual(zero.count("{0x00000000u, 0u}"), len(probe.WORLD_SYMBOLS))
+        filled = probe.world_source([(0x02000000 + 16 * i, 4) for i in range(len(probe.WORLD_SYMBOLS))])
+        self.assertIn("{0x02000010u, 4u}, /* u */", filled)
+        with self.assertRaises(ValueError):
+            probe.world_source([(0, 0)])
+        # FNV-1a reference values.
+        self.assertEqual(probe.world_hash([b""]), "811C9DC5")
+        self.assertEqual(probe.world_hash([b"a"]), "E40C292C")
+        self.assertEqual(probe.world_hash([b"fo", b"obar"]), "BF9CF968")
+
+    def test_decode_soak(self):
+        words = [probe.SOAK_MAGIC, 30, 30, 0x184CC828, 0x184CC828, 0, 0, 2, (1 << 32) - 5, 7, 0]
+        h = 2166136261
+        for w in words:
+            h = ((h ^ w) * 16777619) & 0xffffffff
+        raw = b"".join(w.to_bytes(4, "little") for w in words + [h])
+        s = probe.decode_soak(raw)
+        self.assertTrue(s["valid"])
+        self.assertEqual((s["loops"], s["same"], s["slack_min"], s["first_state"]), (30, 30, -5, "184CC828"))
+        self.assertFalse(probe.decode_soak(raw[:-4] + b"\0\0\0\0")["valid"])
 
     def test_decode_result(self):
-        words = [1, 201, 200, 404, 196, 4, 0, 3, (1 << 32) - 40, 200 * 400, 0, 23794, 23994]
+        words = [1, 201, 200, 404, 196, 4, 0, 3, (1 << 32) - 40, 200 * 400, 0, 23794, 23994, 0x184CC828, 1]
         r = probe.decode_result(words)
+        self.assertEqual(r["state"], "184CC828")
+        self.assertIsNone(probe.decode_result(words[:14] + [0])["state"])
         self.assertEqual(r["slack_min"], -40)
         self.assertEqual(r["updates_per_second"], 29.57)
         self.assertEqual(r["slack_mean"], 56.0)
