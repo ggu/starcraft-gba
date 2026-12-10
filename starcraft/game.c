@@ -7910,7 +7910,7 @@ owner_command_center(int owner)
 
 /* Reuse the serialized waypoint fields; a depot circle is re-queried when
  * the waypoint expires, never replaced by the depot center on long trips. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 worker_return_to_depot(Unit *worker, int home)
 {
     if (worker->path_retry == 0 && worker->path_timer == 0) {
@@ -9749,7 +9749,7 @@ death_vfx_now(void)
  * step. This reads actor rows only; scripted removals keep their HP, and
  * units that die loaded in a transport or hidden in a hangar were not on the
  * battlefield, so none of them plays a death. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 death_vfx_scan(void)
 {
     int primed = death_vfx_primed_get();
@@ -11768,7 +11768,7 @@ death_vfx_in_view(const Sc64DeathVfx *row, int x, int y)
 
 /* under=1 draws remnants and collapse frames beneath units; under=0 draws
  * explosions above them. Effects in unseen cells stay hidden, as units do. */
-static void __attribute__((noinline))
+static void FRONTIER_HOT __attribute__((noinline))
 draw_death_vfx(int under)
 {
     u32 now = death_vfx_now();
