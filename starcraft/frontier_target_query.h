@@ -111,6 +111,135 @@ frontier_target_grid_rebuild(void)
     frontier_target_grid_active = 1;
 }
 
+#ifndef FRONTIER_TARGET_PATCHED
+#define FRONTIER_TARGET_PATCHED() ((void)0) /* a test hook */
+#endif
+/* Owner lists hold their slots in ascending order, as the rebuild links
+ * them. Removal returns 0 if the slot is missing. */
+static int
+frontier_target_list_remove(int *head, s16 *next, int slot)
+{
+    if (*head == slot) {
+        *head = next[slot];
+        return 1;
+    }
+    for (int i = *head; i >= 0; i = next[i]) {
+        if (next[i] == slot) {
+            next[i] = next[slot];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void
+frontier_target_list_insert(int *head, s16 *next, int slot)
+{
+    int i = *head;
+    if (i < 0 || i > slot) {
+        next[slot] = (s16)i;
+        *head = slot;
+        return;
+    }
+    while (next[i] >= 0 && next[i] < slot) i = next[i];
+    next[slot] = next[i];
+    next[i] = (s16)slot;
+}
+
+/* Rare (deaths, spawns, captures, construction): bring an active grid up
+ * to date by moving only the slots whose key changed, instead of the
+ * rebuild. The rebuild's result is a function of the listed actors'
+ * owners and sectors, which the keys hold. A slot whose key is unchanged
+ * keeps its bits and list links; a changed slot leaves its old sector,
+ * owner bits and list (keys record what the grid holds: the rebuild, the
+ * sector crossings and this patch write them with the bits) and joins
+ * its new ones, in slot order. The hostile masks are recomputed as the
+ * rebuild does, and the snapshot generation advances once, as there.
+ * So every index array, list, key and the generation end equal to the
+ * rebuild's. Cases the rebuild would end in an unusable grid, changed
+ * match rules and more than FRONTIER_TARGET_PATCH_UNITS changed units
+ * return 0 before writing anything, and the caller rebuilds. It compares
+ * every unit's key itself, so it does not depend on the bucket refresh. */
+enum { FRONTIER_TARGET_PATCH_UNITS = 16 };
+static int __attribute__((noinline))
+frontier_target_grid_patch(void)
+{
+    if (frontier_target_side_rule() != frontier_target_side_rules) return 0;
+    for (int i = 0; i < 3; ++i)
+        if (frontier_target_ai_rule(i) != frontier_target_ai_rules[i]) return 0;
+    u8 slots[FRONTIER_TARGET_PATCH_UNITS + MAX_BUILDINGS];
+    u16 keys[FRONTIER_TARGET_PATCH_UNITS + MAX_BUILDINGS];
+    int count = 0;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *q = &u[i];
+        unsigned key = 0;
+        if (q->alive && !SC64_TRANSPORT_LOADED(q) && !SC64_SCARAB_HIDDEN(q)) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key == frontier_target_keys[i]) continue;
+        /* Many changes at once: the rebuild is cheaper. */
+        if (count == FRONTIER_TARGET_PATCH_UNITS) return 0;
+        slots[count] = (u8)i;
+        keys[count++] = (u16)key;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        unsigned key = 0;
+        if (q->alive) {
+            unsigned owner = (unsigned)q->owner, x = (unsigned)q->x, y = (unsigned)q->y;
+            if (owner >= 5 || (x | y) >= WORLD_W) return 0;
+            key = frontier_target_key((int)owner, x, y);
+        }
+        if (key != frontier_target_keys[MAX_UNITS + i]) {
+            slots[count] = (u8)(MAX_UNITS + i);
+            keys[count++] = (u16)key;
+        }
+    }
+    for (int c = 0; c < count; ++c) {
+        unsigned slot = slots[c], old = frontier_target_keys[slot], key = keys[c];
+        unsigned word = slot >> 5;
+        u32 bit = 1u << (slot & 31);
+        int *head = slot < MAX_UNITS ? target_unit_head : target_building_head;
+        s16 *next = slot < MAX_UNITS ? target_unit_next : target_building_next;
+        int index = slot < MAX_UNITS ? (int)slot : (int)slot - MAX_UNITS;
+        int moved_owner = ((old ^ key) >> 10) != 0;
+        if (old) {
+            frontier_target_cols[old & 31u][word] &= ~bit;
+            frontier_target_rows[(old >> 5) & 31u][word] &= ~bit;
+            frontier_target_owners[(old >> 10) & 7u][word] &= ~bit;
+            if (moved_owner && !frontier_target_list_remove(&head[(old >> 10) & 7u], next, index)) {
+                /* Not listed after all: rebuild from scratch. */
+                frontier_target_grid_active = 0;
+                return 0;
+            }
+        }
+        if (key) {
+            frontier_target_cols[key & 31u][word] |= bit;
+            frontier_target_rows[(key >> 5) & 31u][word] |= bit;
+            frontier_target_owners[(key >> 10) & 7u][word] |= bit;
+            if (moved_owner) frontier_target_list_insert(&head[(key >> 10) & 7u], next, index);
+        }
+        frontier_target_keys[slot] = (u16)key;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        frontier_actor_xy[MAX_UNITS + i] = FRONTIER_ACTOR_XY(b[i].x, b[i].y);
+    frontier_target_invalidate_rects();
+    for (int p = 0; p < 5; ++p) {
+        for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word)
+            frontier_target_hostile[p][word] = 0;
+        for (int other = 0; other < 5; ++other) {
+            if (!owners_hostile(p, other)) continue;
+            for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word)
+                frontier_target_hostile[p][word] |= frontier_target_owners[other][word];
+        }
+    }
+    target_lists_valid = 1;
+    FRONTIER_TARGET_PATCHED();
+    return 1;
+}
+
 static void __attribute__((noinline))
 frontier_target_grid_begin(void)
 {
@@ -121,6 +250,7 @@ frontier_target_grid_begin(void)
         target_lists_valid = 1;
         return;
     }
+    if (frontier_target_grid_active && frontier_target_grid_patch()) return;
     frontier_target_grid_rebuild();
     if (!frontier_target_grid_active) return;
     frontier_target_remember_rules();
@@ -153,16 +283,13 @@ static inline unsigned frontier_target_bit_index(u32 bit)
     return frontier_target_bit_shift[(bit * 0x077cb531u) >> 27];
 }
 
+/* A first-cache miss: fill the entry the lookup below found stale. */
 static const u32 *GBA_HOT __attribute__((noinline))
-frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
+frontier_target_rect_fill(u32 key, struct FrontierTargetRect *rect)
 {
-    /* Each of the four sector indices occupies five bits. */
-    u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
-              (u32)max_y << 15 | (u32)owner << 20;
+    int owner = (int)(key >> 20), min_x = (int)(key & 31u), max_x = (int)(key >> 5 & 31u);
+    int min_y = (int)(key >> 10 & 31u), max_y = (int)(key >> 15 & 31u);
     u32 generation = frontier_target_generation;
-    struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
-    if (rect->generation == generation && rect->key == key)
-        return rect->words;
     rect->generation = generation;
     rect->key = key;
     struct FrontierTargetRect *spare = &frontier_target_spare_rects[(key * 0x85ebca6bu) >> 25];
@@ -198,6 +325,20 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
     spare->generation = generation;
     spare->key = key;
     return rect->words;
+}
+
+/* The candidate words of a rectangle of sectors for an owner. Both queries
+ * inline the first-cache hit; a miss fills the entry as before. */
+static inline __attribute__((always_inline)) const u32 *
+frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
+{
+    /* Each of the four sector indices occupies five bits. */
+    u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
+              (u32)max_y << 15 | (u32)owner << 20;
+    struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
+    if (rect->generation == frontier_target_generation && rect->key == key)
+        return rect->words;
+    return frontier_target_rect_fill(key, rect);
 }
 
 /* Inlined into its only caller, nearest_enemy_typed(). */

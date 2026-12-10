@@ -139,7 +139,12 @@ typedef struct {
     u8 head[5], next[MAX_UNITS];
     int army[5], x[5], y[5];
     int supply[5];  /* unit_supply() of each owner's live units */
+    int workers[5], gas_workers[5];
     int free_slot;  /* find_unit_slot() */
+    /* Each owner's live buildings, as skirmish_sync_ai() counts them. */
+    u8 buildings[5], townhall[5], barracks[5];
+    int cap[5], queued_buildings[5], queued_workers[5], queued_army[5];
+    int queued_supply[5];  /* owner_reserved_supply()'s queue part */
 } FrontierAiUnits;
 static const FrontierAiUnits *frontier_ai_units;
 
@@ -151,6 +156,8 @@ frontier_ai_collect_units(FrontierAiUnits *units)
     memset(units->x, 0, sizeof(units->x));
     memset(units->y, 0, sizeof(units->y));
     memset(units->supply, 0, sizeof(units->supply));
+    memset(units->workers, 0, sizeof(units->workers));
+    memset(units->gas_workers, 0, sizeof(units->gas_workers));
     units->free_slot = -1;
     for (int slot = MAX_UNITS - 1; slot >= 0; --slot) {
         const Unit *actor = &u[slot];
@@ -160,10 +167,43 @@ frontier_ai_collect_units(FrontierAiUnits *units)
         units->next[slot] = units->head[owner];
         units->head[owner] = (u8)slot;
         units->supply[owner] += unit_supply(actor->type);
-        if (actor->type != U_SCV && actor->type != U_MEDIC) {
+        if (actor->type == U_SCV) {
+            ++units->workers[owner];
+            if (actor->order == ORDER_GAS) ++units->gas_workers[owner];
+        } else if (actor->type != U_MEDIC) {
             ++units->army[owner];
             units->x[owner] += actor->x;
             units->y[owner] += actor->y;
+        }
+    }
+    memset(units->buildings, 0, sizeof(units->buildings));
+    memset(units->townhall, 0, sizeof(units->townhall));
+    memset(units->barracks, 0, sizeof(units->barracks));
+    memset(units->cap, 0, sizeof(units->cap));
+    memset(units->queued_buildings, 0, sizeof(units->queued_buildings));
+    memset(units->queued_workers, 0, sizeof(units->queued_workers));
+    memset(units->queued_army, 0, sizeof(units->queued_army));
+    memset(units->queued_supply, 0, sizeof(units->queued_supply));
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        const Building *q = &b[i];
+        unsigned owner = (unsigned)q->owner;
+        if (!q->alive || owner >= 5) continue;
+        units->buildings[owner] = 1;
+        if (!q->under_construction) {
+            if (q->type == B_COMMAND) {
+                units->townhall[owner] = 1;
+                units->cap[owner] += 20;
+            } else if (q->type == B_DEPOT) units->cap[owner] += 16;
+        }
+        if (q->type == B_BARRACKS) {
+            if (!q->under_construction) units->barracks[owner] = 1;
+            else ++units->queued_buildings[owner];
+        }
+        for (int k = 0; k < q->queue_count; ++k) {
+            int type = q->queue[(q->queue_head + k) % 5];
+            if (type == U_SCV) ++units->queued_workers[owner];
+            else ++units->queued_army[owner];
+            units->queued_supply[owner] += unit_supply(type);
         }
     }
 }
@@ -405,6 +445,27 @@ skirmish_sync_ai(int index)
     ai->has_townhall = 0;
     ai->barracks = 0;
     ai->queued_buildings = 0;
+#ifdef SC_ORIGINAL_SKIRMISH
+    /* Within the pulse an owner's units and buildings change only through
+     * its own intents (frontier_ai_collect_units()), which run after its
+     * sync, and no worker joins or leaves gas, so the counts of the pulse's
+     * start are this owner's counts now. */
+    if (frontier_ai_units && (unsigned)owner < 5) {
+        const FrontierAiUnits *units = frontier_ai_units;
+        ai->active = units->head[owner] < MAX_UNITS || units->buildings[owner];
+        used = units->supply[owner];
+        workers = units->workers[owner];
+        gas_workers = units->gas_workers[owner];
+        army = units->army[owner];
+        ai->has_townhall = units->townhall[owner];
+        cap = units->cap[owner];
+        ai->barracks = units->barracks[owner];
+        ai->queued_buildings = (unsigned short)units->queued_buildings[owner];
+        queued_workers = units->queued_workers[owner];
+        queued_army = units->queued_army[owner];
+        goto counted;
+    }
+#endif
     SKIRMISH_PLANNER_SLOTS(i, owner) if (u[i].alive && u[i].owner == owner) {
         ai->active = 1;
         used += unit_supply(u[i].type);
@@ -431,6 +492,9 @@ skirmish_sync_ai(int index)
             else ++queued_army;
         }
     }
+#ifdef SC_ORIGINAL_SKIRMISH
+counted:
+#endif
     ai->workers = workers;
     ai->army = army;
     ai->supply_used = used;
@@ -649,15 +713,31 @@ skirmish_init(void)
 }
 
 #ifdef SC_ORIGINAL_SKIRMISH
+/* The live, in-world patches within the search radius of a depot, in
+ * patch order. */
 static int
-skirmish_find_home_patch(const Unit *worker, int depot)
+skirmish_home_patches(int depot, u8 *patches)
 {
-    int best = -1, best_distance = 0x7fffffff;
+    _Static_assert(MAX_MINERALS <= 256, "patch numbers fit a byte");
+    int count = 0;
     for (int patch = 0; patch < MAX_MINERALS; ++patch) {
         int x = m[patch].x, y = m[patch].y;
         if (m[patch].amount <= 0 || x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H ||
             dist2(b[depot].x, b[depot].y, x, y) >
                 SC64_MINERAL_SEARCH_RADIUS * SC64_MINERAL_SEARCH_RADIUS) continue;
+        patches[count++] = (u8)patch;
+    }
+    return count;
+}
+
+/* The nearest of those patches with a route from the worker; the lowest
+ * patch on ties. */
+static int
+skirmish_find_home_patch(const Unit *worker, const u8 *patches, int count)
+{
+    int best = -1, best_distance = 0x7fffffff;
+    for (int k = 0; k < count; ++k) {
+        int patch = patches[k], x = m[patch].x, y = m[patch].y;
         int distance = dist2(worker->x, worker->y, x, y), next_x, next_y;
         if (distance >= best_distance ||
             !path_next_tile(worker->x, worker->y, x, y, &next_x, &next_y)) continue;
@@ -667,17 +747,22 @@ skirmish_find_home_patch(const Unit *worker, int depot)
     return best;
 }
 
+/* The patch filter does not depend on the worker, and within the pulse no
+ * mineral or depot changes (assigning a worker writes only the worker),
+ * so the first idle worker's filter serves the rest. */
 static void
 skirmish_recover_idle_miners(int owner)
 {
     int depot = owner_command_center(owner);
     if (depot < 0) return;
-    int slot;
+    u8 patches[MAX_MINERALS];
+    int count = -1, slot;
     SKIRMISH_PLANNER_SLOTS(slot, owner) {
         Unit *worker = &u[slot];
         if (!worker->alive || worker->owner != owner || worker->type != U_SCV ||
             worker->order != ORDER_IDLE) continue;
-        int patch = skirmish_find_home_patch(worker, depot);
+        if (count < 0) count = skirmish_home_patches(depot, patches);
+        int patch = skirmish_find_home_patch(worker, patches, count);
         if (patch < 0) continue;
         worker->order = ORDER_MINE;
         worker->target = patch;
@@ -699,8 +784,16 @@ skirmish_update(void)
     FrontierAiTargetPoints points;
     points.known = points.found = 0;
     frontier_ai_target_points = &points;
+    /* The collection's building pass gives each owner's supply capacity
+     * and queued supply as owner_supply_cap() and owner_reserved_supply()
+     * would count them; both stay fixed through the pulse apart from the
+     * queue additions owner_queue_unit() records. */
     FrontierAiPulse pulse;
-    pulse.cap_known = pulse.queued_known = 0;
+    pulse.cap_known = pulse.queued_known = 0x1fu;
+    for (i = 0; i < 5; ++i) {
+        pulse.cap[i] = sc64_supply_limit(units.cap[i]);
+        pulse.queued[i] = units.queued_supply[i];
+    }
     frontier_ai_pulse = &pulse;
 #endif
     for (i = 0; i < skirmish_bots; ++i) {
