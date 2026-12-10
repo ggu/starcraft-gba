@@ -283,16 +283,13 @@ static inline unsigned frontier_target_bit_index(u32 bit)
     return frontier_target_bit_shift[(bit * 0x077cb531u) >> 27];
 }
 
+/* A first-cache miss: fill the entry the lookup below found stale. */
 static const u32 *GBA_HOT __attribute__((noinline))
-frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
+frontier_target_rect_fill(u32 key, struct FrontierTargetRect *rect)
 {
-    /* Each of the four sector indices occupies five bits. */
-    u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
-              (u32)max_y << 15 | (u32)owner << 20;
+    int owner = (int)(key >> 20), min_x = (int)(key & 31u), max_x = (int)(key >> 5 & 31u);
+    int min_y = (int)(key >> 10 & 31u), max_y = (int)(key >> 15 & 31u);
     u32 generation = frontier_target_generation;
-    struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
-    if (rect->generation == generation && rect->key == key)
-        return rect->words;
     rect->generation = generation;
     rect->key = key;
     struct FrontierTargetRect *spare = &frontier_target_spare_rects[(key * 0x85ebca6bu) >> 25];
@@ -330,15 +327,21 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
     return rect->words;
 }
 
-/* Inlined into its only caller, nearest_enemy_typed().
- *
- * Two passes over the rectangle's candidates, both in slot order. The
- * first keeps the slots whose mirror entry lies in the query's square,
- * with nothing else live, so its loop stays in registers; in the dense
- * battles most candidates fail there. The second applies the remaining
- * tests of the single-pass scan, in the same order, to those slots. Each
- * test is pure, so the answer, the fog reads that decide it and the
- * distance tie rule (the lowest slot wins) are those of one pass. */
+/* The candidate words of a rectangle of sectors for an owner. Both queries
+ * inline the first-cache hit; a miss fills the entry as before. */
+static inline __attribute__((always_inline)) const u32 *
+frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
+{
+    /* Each of the four sector indices occupies five bits. */
+    u32 key = (u32)min_x | (u32)max_x << 5 | (u32)min_y << 10 |
+              (u32)max_y << 15 | (u32)owner << 20;
+    struct FrontierTargetRect *rect = &frontier_target_rects[(key * 0x9e3779b9u) >> 27];
+    if (rect->generation == frontier_target_generation && rect->key == key)
+        return rect->words;
+    return frontier_target_rect_fill(key, rect);
+}
+
+/* Inlined into its only caller, nearest_enemy_typed(). */
 static inline __attribute__((always_inline)) int
 frontier_target_grid_find(int x, int y, int owner, int radius)
 {
