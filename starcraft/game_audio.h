@@ -473,10 +473,11 @@ static void FRONTIER_PASS game_audio_observe(void)
     game_audio_pending(fresh);
     for (i = 0; i < MAX_UNITS; i++) {
         const Unit *q = &u[i];
+        const int alive = q->alive;
         u32 prev = snap[i];
-        if (!q->alive && !prev) continue;
+        if (!alive && !prev) continue;
         u32 cd = q->cd > 255 ? 255u : (u32)q->cd;
-        u32 now = q->alive ? GAME_AUDIO_SNAPSHOT_ALIVE | cd : 0;
+        u32 now = alive ? GAME_AUDIO_SNAPSHOT_ALIVE | cd : 0;
         if (q->alive && SC64_TRANSPORT_LOADED(q)) now |= GAME_AUDIO_SNAPSHOT_LOADED;
         if (!fresh) {
             if ((prev & GAME_AUDIO_SNAPSHOT_ALIVE) && !q->alive) {
@@ -494,13 +495,15 @@ static void FRONTIER_PASS game_audio_observe(void)
                     game_audio_emit(GAME_AUDIO_ATTACK, game_audio_unit_raw(q));
             }
         }
-        snap[i] = (u16)now;
-        if (q->alive && q->selected && q->owner == SIDE) {
+        if (alive && q->selected && q->owner == SIDE) {
             if (first_selected < 0) first_selected = i;
             selection = selection * 31u + (u32)i + 1u;
             orders = orders * 131u + (u32)q->order * 7u + (u32)q->tx * 3u + (u32)q->ty +
                      (u32)(q->target + 1) * 5u;
         }
+        /* Stored last: a volatile store before the test above made the
+         * compiler read q->alive from EWRAM twice. */
+        snap[i] = (u16)now;
     }
     for (i = 0; i < MAX_BUILDINGS; i++) {
         const Building *q = &b[i];
