@@ -622,6 +622,58 @@ Playing is optional and requires mGBA:
 
 The wrapper launches the built ROM and keeps local emulator state in `.local/play/starcraft/`. The game code is in `starcraft/`, including `starcraft/game.c`; GBA display and input support is in `common/`. Host-side behavioral tests are in `tests/`, and build, conversion, validation, and emulator helper scripts are in `tools/`.
 
+### Headless Frontier smoke test
+
+One command checks that the asset-free Frontier cartridge boots and can be
+won with ordinary button input:
+
+```sh
+./dev smoke frontier          # or: make frontier-smoke
+```
+
+It builds `build/Frontier-Foundry-GBA.gba`, boots it in the headless mGBA
+runner in its read-only `--physical` mode, starts a match from the title
+screen and issues orders from a checked-in button tape
+(`stone-gardens-bulwark` in `tests/frontier_win_inputs.json`). It then asserts
+from guest memory that the game is on the result screen with `won` set,
+`lost` clear and the recorded game tick. The replay is deterministic and
+bounded by the tape length (at most 40,000 updates) and a 600-second
+wall-clock limit (`--timeout`). A passing run takes about 90 seconds on a
+4-core Linux machine. It is an emulator result, not a hardware one.
+
+On failure it exits 1 and writes `state.txt` (stage, reason, update count,
+game tick, screen, won and lost flags, live units and buildings by owner,
+held buttons and the last button inputs) and `last-frame.png` (the last
+rendered frame) to the output folder it prints, `build/frontier-smoke/<time>`
+by default or `--output DIR`. To see the failure path, assert the wrong
+outcome:
+
+```sh
+./dev smoke frontier --expect loss    # exits 1 and writes the artefacts
+```
+
+Other options: `--case NAME`, `--cartridge foundry|rovers|bulwark`,
+`--runner PATH`, `--no-build`; see `./dev smoke frontier --help`.
+
+The runner is found in this order: `--runner PATH`, the
+`SC64_HEADLESS_RUNNER` environment variable, `build/sc64-headless-replay`,
+then `$XDG_DATA_HOME/starcraft-playtest/sc64-headless-replay` (default
+`~/.local/share/...`). Without one the command prints `SKIP` with the reason
+and exits 0; add `--require-runner` to exit 2 instead. It is not part of
+`./dev test`. Build the runner from `tools/sc64_headless_replay.c` against
+a static mGBA 0.10.5 build configured as described in the
+[runner notes](research/sc64-headless-skirmish-replay.md):
+
+```sh
+make headless-runner MGBA_SRC=/path/to/mgba-0.10.5 MGBA_BUILD=/path/to/mgba-build
+```
+
+The screenshot uses the runner's `--frame-output PATH` option and `f`
+command, which write the frontend's last rendered frame once to a new PPM
+file without touching guest state. A runner built before that command still
+runs the test, but a failure then reports that the runner is too old for a
+screenshot and to rebuild it.
+
 ## Optional unified profile
 
 The unified campaign/custom-game profile requires a user-supplied StarCraft 64 USA ROM that you are entitled to use. The supported input is a `.z64`, `.v64`, or `.n64` file, or a ZIP containing exactly one 32 MiB N64 image. Preparation normalizes byte order and verifies SHA-1 `a36d91b5aac7bb95df0d7de5f9814f5270e25c2b`. It does not download a ROM. The pinned `sc64-maps` extractor is GPL-3.0-or-later and is not vendored; the first preparation clones it from its public upstream into ignored `references/`, which requires Git and network access.

@@ -136,6 +136,21 @@ test-frontier-packed-actors: build/test-frontier-packed-actors
 	./$<
 test: test-frontier-packed-actors
 
+# Optional headless smoke: build Foundry, start a match from the title with
+# buttons, issue orders and assert the win from guest state. It needs a runner
+# built from tools/sc64_headless_replay.c and prints SKIP without one, so it
+# is not part of `make test`. See docs/DEVELOPMENT.md.
+MGBA_SRC ?=
+MGBA_BUILD ?=
+HEADLESS_RUNNER_LIBS ?= $(if $(filter Darwin,$(shell uname -s)),-framework CoreFoundation,-lm -lpthread)
+FRONTIER_SMOKE_ARGS ?=
+.PHONY: headless-runner frontier-smoke
+headless-runner: | build
+	@test -n "$(MGBA_SRC)" -a -n "$(MGBA_BUILD)" || { echo "set MGBA_SRC and MGBA_BUILD to the mGBA 0.10.5 source and its static USE_DEBUGGERS build" >&2; exit 2; }
+	$(CLANG) -std=gnu11 -O2 -Wall -Wextra -DM_CORE_GBA -DUSE_DEBUGGERS -DBUILD_STATIC -I"$(MGBA_SRC)/include" -I"$(MGBA_BUILD)/include" tools/sc64_headless_replay.c "$(MGBA_BUILD)/libmgba.a" $(HEADLESS_RUNNER_LIBS) -o build/sc64-headless-replay
+frontier-smoke:
+	$(PYTHON) tools/frontier_smoke.py $(FRONTIER_SMOKE_ARGS)
+
 # Full-population skirmish save resumed in a fresh process; see the fixture.
 .PHONY: test-frontier-dense-save
 build/test-frontier-dense-save: tests/frontier_dense_save.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build

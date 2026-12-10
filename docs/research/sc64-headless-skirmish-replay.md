@@ -40,6 +40,11 @@ live actors. The output must be a new file; `HeadlessReplay.export_sram()`
 clones the current SRAM through mGBA without advancing the guest. An existing
 output is never overwritten. The underlying optional backend arguments are
 `--save-input PATH` and `--save-output PATH`, and the export command is `s`.
+The optional `--frame-output PATH` argument enables the `f` command, which
+writes the frontend's last rendered 240x160 frame once as a binary PPM to that
+new file and replies `OK 240 160`. It reads only the emulator's video buffer.
+`HeadlessReplay.export_frame()` sends it; `tools/frontier_smoke.py` uses it
+for failure screenshots.
 With neither argument, the previous protocol and scheduler allowlist remain
 unchanged. These options are transport APIs for qualification harnesses, not
 options of the skirmish trace CLI above. Check the engine's record tag, payload

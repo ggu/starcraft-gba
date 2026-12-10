@@ -53,6 +53,11 @@ class HeadlessReplay:
     def clock(self) -> int:
         return int(self.cmd("t"))
 
+    def export_frame(self) -> None:
+        """Ask the runner to write its last rendered frame to its --frame-output PPM."""
+        if self.cmd("f") != "OK 240 160":
+            raise RuntimeError("headless backend did not write a 240x160 frame")
+
     def export_sram(self) -> None:
         if self.cmd("s") != "OK 32768":
             raise RuntimeError("headless backend did not export a complete SRAM image")
