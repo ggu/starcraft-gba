@@ -78,9 +78,11 @@ nearest_enemy_typed(int x, int y, int owner, int max_distance, int attacker
     (void)attacker;
 #ifdef SC_FRONTIER_TARGET_GRID
     int indexed = -2;
+    /* One unsigned test per range: owner in [0, 5), max_distance in
+     * [1, 128] and both coordinates in [0, 1024) (frontier_target_grid.h). */
     if (target_lists_valid && frontier_target_grid_active &&
-        (unsigned)owner < 5u && max_distance > 0 && max_distance <= 128 &&
-        (unsigned)x < WORLD_W && (unsigned)y < WORLD_H) {
+        (unsigned)owner < 5u && (unsigned)max_distance - 1u < 128u &&
+        (unsigned)(x | y) < WORLD_W) {
         indexed = frontier_target_grid_find(x, y, owner, max_distance);
 #ifndef SC_FRONTIER_TARGET_VERIFY
         result = indexed;

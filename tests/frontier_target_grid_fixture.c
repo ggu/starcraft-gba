@@ -131,11 +131,76 @@ static void check_snapshot_reuse(void)
     assert(nearest_enemy(65, 48, ENEMY, 16) == MAX_UNITS);
 }
 
+/* Adversarial layouts for the two-pass query: actors packed around the
+ * query point on a lattice (many equal distances, units and buildings
+ * tied), at the map's edges and corners, exactly on and just past the
+ * square's sides, and killed inside the update (the dead mirror entry). */
+static void check_dense_ties(void)
+{
+    static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
+    static const int corners[][2] = {{0, 0}, {WORLD_W - 1, 0}, {0, WORLD_H - 1},
+                                     {WORLD_W - 1, WORLD_H - 1}, {512, 0}, {0, 512},
+                                     {WORLD_W - 1, 300}, {300, WORLD_H - 1}};
+    unsigned queries = 0;
+    for (unsigned fixture = 0; fixture < 512; ++fixture) {
+        frontier_cpu_team = fixture & 1u;
+        int cx, cy;
+        if (fixture & 2u) {
+            cx = corners[(fixture >> 2) % 8][0];
+            cy = corners[(fixture >> 2) % 8][1];
+        } else {
+            cx = random_value() % WORLD_W;
+            cy = random_value() % WORLD_H;
+        }
+        int pitch = 1 + random_value() % 24;
+        for (int i = 0; i < MAX_UNITS + MAX_BUILDINGS; ++i) {
+            int x = cx + pitch * ((int)(random_value() % 17) - 8);
+            int y = cy + pitch * ((int)(random_value() % 17) - 8);
+            if (random_value() % 4 == 0) {
+                /* Exactly on, or one past, a side of a radius-r square. */
+                int r = 1 + random_value() % 128, side = random_value() % 4;
+                int off = (int)(random_value() % 2);
+                x = cx + (side == 0 ? r - 1 + off : side == 1 ? -(r - 1 + off) : (int)(random_value() % 64) - 32);
+                y = cy + (side == 2 ? r - 1 + off : side == 3 ? -(r - 1 + off) : (int)(random_value() % 64) - 32);
+            }
+            x = limit(x, 0, WORLD_W - 1);
+            y = limit(y, 0, WORLD_H - 1);
+            int alive = random_value() % 5 != 0, owner = players[random_value() % 4];
+            if (i < MAX_UNITS) {
+                u[i].alive = alive; u[i].owner = owner; u[i].x = x; u[i].y = y;
+            } else {
+                b[i - MAX_UNITS].alive = alive; b[i - MAX_UNITS].owner = owner;
+                b[i - MAX_UNITS].x = x; b[i - MAX_UNITS].y = y;
+            }
+        }
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(visible, i, random_value() % 4 != 0);
+        prepare_lists();
+        assert(frontier_target_grid_active);
+        for (int i = 0; i < 32; ++i) {
+            int x = limit(cx + (int)(random_value() % 33) - 16, 0, WORLD_W - 1);
+            int y = limit(cy + (int)(random_value() % 33) - 16, 0, WORLD_H - 1);
+            int owner = players[random_value() % 4];
+            int radius = (i & 3) == 0 ? 128 : 1 + random_value() % 128;
+            (void)nearest_enemy(x, y, owner, radius);
+            ++queries;
+            int slot = random_value() % MAX_UNITS;
+            if (u[slot].alive && random_value() % 3 == 0) {
+                /* A death inside update_orders(): the unit stays listed. */
+                u[slot].alive = 0;
+                FRONTIER_ACTOR_XY_KILL(slot);
+            }
+        }
+    }
+    printf("Frontier target grid matches legacy scans across %u dense and edge queries\n", queries);
+}
+
 int main(void)
 {
     static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
     check_ties_and_edges();
     check_snapshot_reuse();
+    check_dense_ties();
     for (unsigned fixture = 0; fixture < 256; ++fixture) {
         frontier_cpu_team = fixture & 1u;
         for (int i = 0; i < MAX_UNITS; ++i) {
