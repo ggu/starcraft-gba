@@ -1203,12 +1203,19 @@ void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *src,
 #if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
 /* Phase-aligned four-pixel raster for prepacked unit frames.
  * Transparent lanes are zero-padded at frame edges. */
+#ifdef SC_FRONTIER_PACKED_ACTORS
+/* The raster of a frame whose fields gfx_blit_sprite_words() accepts. */
+static inline __attribute__((always_inline)) void
+gfx_blit_sprite_words_valid(int x,int y,const GbaSpriteWordFrame *frame) {
+ if(x>=240||x<=-(int)frame->width||y>=160||y<=-(int)frame->height)return;
+#else
 HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  if(!frame||!frame->width||!frame->height||frame->width>256||
     frame->height>256||x>=240||x<=-(int)frame->width||
     y>=160||y<=-(int)frame->height)return;
  if(!frame->phase_words[0]||!frame->phase_words[1]||
     !frame->phase_words[2]||!frame->phase_words[3])return;
+#endif
 #ifdef SC64_UNIT_WORD_SPRITE_DIAGNOSTICS
  ++gfx_sprite_words_calls;
 #endif
@@ -1238,35 +1245,39 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  /* Branch into the suffix that draws the visible groups. The last group
   * is one word before end, including when the sprite was clipped. */
  if(count <= 4) {
-  for(int dy=top;dy<bottom;dy++) {
-   volatile word *dst=(volatile word *)dst_row;
-   const u32 *src=(const u32 *)src_row;
-   volatile word *end = dst + count;
-   __asm__ volatile(
-    "cmp %[count], #3\n\t"
-    "bhi 1f\n\t"
-    "beq 2f\n\t"
-    "cmp %[count], #2\n\t"
-    "beq 3f\n\t"
-    "b 4f\n\t"
-    ".irp group,1,2,3,4\n\t"
-    "\\group:\n\t"
-    "ldmia %[src]!, {r2, r3}\n\t"
-    "cmp r3, #0\n\t"
-    "beq 9f\n\t"
-    "cmn r3, #1\n\t"
-    "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
-    "bicne ip, ip, r3\n\t"
-    "orrne r2, r2, ip\n\t"
-    "str r2, [%[end], #-(20 - 4 * \\group)]\n"
-    "9:\n\t"
-    ".endr\n"
-    : [src] "+&r"(src)
-    : [end] "r"(end), [count] "r"(count)
-    : "r2", "r3", "ip", "cc", "memory");
-   src_row+=groups*2*sizeof(u32);
-   dst_row+=240;
-  }
+  /* Every row enters the same suffix, so its address is taken once: each
+   * group is eight instructions, and the row loop jumps back to it. The
+   * last group is one word before end. A clipped sprite skips the source
+   * groups its rows leave out. */
+  const u32 *src=(const u32 *)src_row;
+  volatile word *end=(volatile word *)dst_row + count;
+  unsigned rows=(unsigned)(bottom-top);
+  unsigned skip=(unsigned)(groups-(int)count)*2u*sizeof(u32);
+  unsigned entry=4u-count;
+  __asm__ volatile(
+   /* lr holds the entry group's address; no stack or call is involved. */
+   "adr lr, 1f\n\t"
+   "add lr, lr, %[entry], lsl #5\n\t"
+   "bx lr\n"
+   "1:\n\t"
+   ".irp group,1,2,3,4\n\t"
+   "ldmia %[src]!, {r2, r3}\n\t"
+   "cmp r3, #0\n\t"
+   "beq 9f\n\t"
+   "cmn r3, #1\n\t"
+   "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
+   "bicne ip, ip, r3\n\t"
+   "orrne r2, r2, ip\n\t"
+   "str r2, [%[end], #-(20 - 4 * \\group)]\n"
+   "9:\n\t"
+   ".endr\n\t"
+   "add %[end], %[end], #240\n\t"
+   "add %[src], %[src], %[skip]\n\t"
+   "subs %[rows], %[rows], #1\n\t"
+   "bxne lr"
+   : [src] "+&r"(src), [end] "+&r"(end), [rows] "+&r"(rows)
+   : [skip] "r"(skip), [entry] "r"(entry)
+   : "r2", "r3", "ip", "lr", "cc", "memory");
   return;
  }
 #endif
@@ -1305,6 +1316,19 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
   dst_row+=240;
  }
 }
+#ifdef SC_FRONTIER_PACKED_ACTORS
+HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
+ if(!frame||!frame->width||!frame->height||frame->width>256||frame->height>256)return;
+ if(!frame->phase_words[0]||!frame->phase_words[1]||
+    !frame->phase_words[2]||!frame->phase_words[3])return;
+ gfx_blit_sprite_words_valid(x,y,frame);
+}
+/* The Frontier bodies are constant frames that meet those checks
+ * (frontier_body_words.h asserts their sizes), so they skip the reads. */
+HOT void gfx_blit_body_words(int x,int y,const GbaSpriteWordFrame *frame) {
+ gfx_blit_sprite_words_valid(x,y,frame);
+}
+#endif
 #endif
 #if defined(D2_DEN_OF_EVIL) || defined(GBA_HOST)
 /* Transparent nearest-neighbour 2x sprite expansion for the Den scene. */
