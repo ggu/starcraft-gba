@@ -186,38 +186,115 @@ field_ui_site(int type, int *x, int *y)
     *y = limit((*y + 4) & ~7, 8, WORLD_H - 8);
 }
 
+static inline int
+ui_hostile_unit(int i, int x, int y)
+{
+    return u[i].alive &&
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        field_cursor_near(x, y, u[i].x, u[i].y, 9) &&
+#endif
+        u[i].owner == ENEMY &&
+#ifdef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        dist2(x, y, u[i].x, u[i].y) < 9 * 9 &&
+#endif
+        currently_visible(u[i].x, u[i].y);
+}
+
+static inline int
+ui_hostile_building(int i, int x, int y)
+{
+    return b[i].alive &&
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        field_cursor_near(x, y, b[i].x, b[i].y, 16) &&
+#endif
+        b[i].owner == ENEMY &&
+#ifdef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        dist2(x, y, b[i].x, b[i].y) < 16 * 16 &&
+#endif
+        currently_visible(b[i].x, b[i].y);
+}
+
 static int
 ui_hostile_at(int x, int y, int *tx, int *ty)
 {
     int i;
     for (i = 0; i < MAX_UNITS; i++)
-        if (u[i].alive &&
-#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
-            field_cursor_near(x, y, u[i].x, u[i].y, 9) &&
-#endif
-            u[i].owner == ENEMY &&
-#ifdef SC64_FIELD_CURSOR_QUERY_REFERENCE
-            dist2(x, y, u[i].x, u[i].y) < 9 * 9 &&
-#endif
-            currently_visible(u[i].x, u[i].y)) {
+        if (ui_hostile_unit(i, x, y)) {
             *tx = u[i].x; *ty = u[i].y;
             return 1;
         }
     for (i = 0; i < MAX_BUILDINGS; i++)
-        if (b[i].alive &&
-#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
-            field_cursor_near(x, y, b[i].x, b[i].y, 16) &&
-#endif
-            b[i].owner == ENEMY &&
-#ifdef SC64_FIELD_CURSOR_QUERY_REFERENCE
-            dist2(x, y, b[i].x, b[i].y) < 16 * 16 &&
-#endif
-            currently_visible(b[i].x, b[i].y)) {
+        if (ui_hostile_building(i, x, y)) {
             *tx = b[i].x; *ty = b[i].y;
             return 1;
         }
     return 0;
 }
+
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+#ifdef SC64_FOREGROUND_PICK_ENABLED
+#error "the cursor walk below answers selection_target() by proximity only"
+#endif
+/* field_ui_refresh() walks the roster once and keeps, in roster order, the
+ * live actors inside the widest cursor box any query of field_ui_a_action()
+ * tests: 31 pixels for units (selection_target()) and 26 for buildings.
+ * The hostile test's 9- and 16-pixel circles lie inside those boxes. The
+ * queries below then test only those actors with the same predicates and in
+ * the same order, so they give the full scans' answers. Nothing changes the
+ * roster or the cursor between the walk and field_ui_a_action(). */
+static u8 ui_near_unit[MAX_UNITS], ui_near_building[MAX_BUILDINGS];
+static int ui_near_units, ui_near_buildings;
+
+static int
+ui_near_selection_target(void)
+{
+    int best_unit = -1, best_building = -1;
+    int unit_distance = 31 * 31, building_distance = 26 * 26;
+    for (int k = 0; k < ui_near_units; k++) {
+        int i = ui_near_unit[k];
+        if (!selection_unit_candidate(i)) continue;
+        int distance = dist2(cx, cy, u[i].x, u[i].y);
+        if (distance < unit_distance) {
+            unit_distance = distance;
+            best_unit = i;
+        }
+    }
+    for (int k = 0; k < ui_near_buildings; k++) {
+        int i = ui_near_building[k];
+        if (!selection_building_candidate(i)) continue;
+        int distance = dist2(cx, cy, b[i].x, b[i].y);
+        if (distance < building_distance) {
+            building_distance = distance;
+            best_building = i;
+        }
+    }
+    return best_building >= 0 && (best_unit < 0 || building_distance <= unit_distance)
+        ? MAX_UNITS + best_building : best_unit;
+}
+
+static int
+ui_near_hostile(void)
+{
+    for (int k = 0; k < ui_near_units; k++)
+        if (ui_hostile_unit(ui_near_unit[k], cx, cy)) return 1;
+    for (int k = 0; k < ui_near_buildings; k++)
+        if (ui_hostile_building(ui_near_building[k], cx, cy)) return 1;
+    return 0;
+}
+#ifdef SC_FRONTIER_COMMAND_REUSE
+/* The live selected units' type counts and hit point sums, and the first of
+ * them, for frontier_command_key(). The walk sets them every drawn frame
+ * before the HUD reads them, and nothing in between changes the roster;
+ * the HUD clears ui_group_valid once it has read them. */
+static int ui_group_types[U_MEDIC + 1], ui_group_hp, ui_group_maxhp, ui_group_first;
+static u8 ui_group_valid;
+#endif
+#define UI_SELECTION_TARGET() ui_near_selection_target()
+#define UI_HOSTILE_AT_CURSOR() ui_near_hostile()
+#else
+#define UI_SELECTION_TARGET() selection_target()
+#define UI_HOSTILE_AT_CURSOR() ui_hostile_at(cx, cy, &hx, &hy)
+#endif
 
 static int
 field_ui_on_selected_building(void)
@@ -229,12 +306,15 @@ field_ui_on_selected_building(void)
 static int
 field_ui_a_action(void)
 {
-    int tx, hx, hy, n;
+    int tx, n;
+#ifdef SC64_FIELD_CURSOR_QUERY_REFERENCE
+    int hx, hy;
+#endif
     if (mode == MODE_MOVE) return UI_A_MOVE_HERE;
     if (mode == MODE_ATTACK) return UI_A_ATTACK_HERE;
     if (mode == MODE_BUILD) return UI_A_PLACE;
     n = ui_selected;
-    tx = selection_target();
+    tx = UI_SELECTION_TARGET();
     /* Same order as interact(): double tap, gas, building, attack, select. */
     if (selected_building < 0 && unit_tap >= 0 && tx == unit_tap &&
         (u32)frame - unit_tap_frame <= UNIT_DOUBLE_TAP_TICKS &&
@@ -252,10 +332,12 @@ field_ui_a_action(void)
             return b[selected_building].under_construction ? UI_A_NONE : UI_A_TRAIN;
         return type == B_REFINERY ? UI_A_ASSIGN_GAS : UI_A_NONE;
     }
-    if (n && ui_hostile_at(cx, cy, &hx, &hy)) return UI_A_ATTACK;
+    if (n && UI_HOSTILE_AT_CURSOR()) return UI_A_ATTACK;
     /* selected_worker_mineral_target(), reusing the selection_target()
-     * answer above: nothing between the two scans changes its inputs. */
-    if (tx < 0 && find_selected_worker() >= 0 && field_cursor_mineral_at() >= 0) return UI_A_MINE;
+     * answer above: nothing between the two scans changes its inputs.
+     * find_selected_worker() is field_ui_refresh()'s ui_worker: the first
+     * live, selected, unloaded friendly worker (a scarab is no worker). */
+    if (tx < 0 && ui_worker >= 0 && field_cursor_mineral_at() >= 0) return UI_A_MINE;
     if (tx >= 0) return UI_A_SELECT;
     if (selected_building >= 0) return UI_A_DESELECT;
     return n ? UI_A_MOVE : UI_A_NONE;
@@ -281,6 +363,39 @@ field_ui_refresh(void)
 {
     int i;
     ui_selected = 0; ui_worker = -1; ui_built = 0;
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+    ui_near_units = ui_near_buildings = 0;
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    memset(ui_group_types, 0, sizeof ui_group_types);
+    ui_group_hp = ui_group_maxhp = 0;
+    ui_group_first = -1;
+    ui_group_valid = 1;
+#endif
+    for (i = 0; i < MAX_UNITS; i++) {
+        const Unit *q = &u[i];
+        if (!q->alive) continue;
+        if (q->selected) {
+#ifdef SC_FRONTIER_COMMAND_REUSE
+            int type = q->type;
+            if (ui_group_first < 0) ui_group_first = i;
+            if ((unsigned)type <= U_MEDIC) ui_group_types[type]++;
+            ui_group_hp += q->hp;
+            ui_group_maxhp += q->maxhp;
+#endif
+            if (!SC64_TRANSPORT_LOADED(q)) {
+                ui_selected++;
+                if (ui_worker < 0 && q->owner == SIDE && IS_WORKER(q->type)) ui_worker = i;
+            }
+        }
+        if (field_cursor_in_box(cx, cy, q->x, q->y, 31)) ui_near_unit[ui_near_units++] = (u8)i;
+    }
+    for (i = 0; i < MAX_BUILDINGS; i++) {
+        const Building *q = &b[i];
+        if (!q->alive) continue;
+        if (q->owner == SIDE && !q->under_construction) ui_built |= 1u << q->type;
+        if (field_cursor_in_box(cx, cy, q->x, q->y, 26)) ui_near_building[ui_near_buildings++] = (u8)i;
+    }
+#else
     for (i = 0; i < MAX_UNITS; i++)
         if (u[i].alive && u[i].selected && !SC64_TRANSPORT_LOADED(&u[i])) {
             ui_selected++;
@@ -288,6 +403,7 @@ field_ui_refresh(void)
         }
     for (i = 0; i < MAX_BUILDINGS; i++)
         if (b[i].alive && b[i].owner == SIDE && !b[i].under_construction) ui_built |= 1u << b[i].type;
+#endif
     ui_action = box_state == 2 ? UI_A_NONE : field_ui_a_action();
     ui_builder = mode == MODE_BUILD || menu_open ? field_ui_build_worker() : ui_worker;
     if (mode == MODE_BUILD) {
