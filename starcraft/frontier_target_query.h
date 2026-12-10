@@ -34,7 +34,7 @@ frontier_target_remember_rules(void)
     for (int i = 0; i < 3; ++i) frontier_target_ai_rules[i] = frontier_target_ai_rule(i);
 }
 
-static int __attribute__((noinline))
+static int FRONTIER_HOT __attribute__((noinline))
 frontier_target_membership_same(void)
 {
     if (frontier_target_side_rule() != frontier_target_side_rules) return 0;

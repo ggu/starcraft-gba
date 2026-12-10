@@ -1,6 +1,7 @@
 /* Differential tests of Frontier point routing against a scalar BFS. */
 #include <stdio.h>
 #include <stdlib.h>
+#define FRONTIER_SEPARATOR_TEST 1
 #include "../starcraft/game.c"
 
 typedef struct { int found, x, y; } PointRoute;
@@ -466,8 +467,149 @@ static void check_separator_routes(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+/* The counted runs give the first clear tile of the original walk, and
+ * remembered legs the walk's answer. */
+/* A monotone path from (col, row) to the cut tile at portal, by dynamic
+ * programming over the rectangle between them in the axis's frame. */
+static int separator_monotone_reference(int transpose, int col, int row, int portal)
+{
+    static unsigned char reach[MAP_ROWS][MAP_COLS];
+    int col_step = col < portal ? 1 : -1, row_step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+    for (int r = row; ; r += row_step) {
+        for (int c = col; ; c += col_step) {
+            int from = (r == row && c == col) ||
+                       (c != col && reach[r][c - col_step]) ||
+                       (r != row && reach[r - row_step][c]);
+            reach[r][c] = (unsigned char)(from && frontier_separator_open(c, r, transpose));
+            if (c == portal) break;
+        }
+        if (r == FRONTIER_SEPARATOR_ROW) break;
+    }
+    return reach[FRONTIER_SEPARATOR_ROW][portal];
+}
+
+static void check_separator_runs(void)
+{
+    int separator_answers = 0, leg_paths = 0, leg_walk_misses = 0, lipped = 0;
+    for (int map = 0; map < 24; ++map) {
+        invalidate_path_grid();
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(path_walkable, i, (random_value() >> 29) >= (unsigned)(map % 8));
+        if (map & 1) {
+            /* Walls on both cuts with a few gaps give the separator work. */
+            for (int i = 0; i < MAP_COLS; ++i) {
+                SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 0);
+                SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 0);
+            }
+            for (int gap = 0; gap < 1 + map % 3; ++gap) {
+                int at = (int)(random_value() % 60), width = 1 + (int)(random_value() % 4);
+                for (int i = at; i < at + width; ++i) {
+                    SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, 1);
+                    SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, 1);
+                }
+            }
+            for (int i = 0; i < MAP_CELLS; ++i)
+                if (random_value() % 3) SC64_GRID_SET(path_walkable, i, SC64_GRID_GET(path_walkable, i) || (i / MAP_COLS != FRONTIER_SEPARATOR_ROW && i % MAP_COLS != FRONTIER_SEPARATOR_ROW));
+            /* Copy the cuts to a few neighbors, as a thick wall would. */
+            for (int band = 1; band <= map % 5; ++band)
+                for (int i = 0; i < MAP_COLS; ++i) {
+                    int side = band & 1 ? band : -band;
+                    SC64_GRID_SET(path_walkable, i + (FRONTIER_SEPARATOR_ROW + side) * MAP_COLS,
+                                  SC64_GRID_GET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS));
+                    SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + side + i * MAP_COLS,
+                                  SC64_GRID_GET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS));
+                }
+        }
+        grid_ready();
+        /* The one-pass band test agrees with the column comparison. */
+        unsigned differ = frontier_separator_column_differs();
+        for (int row = FRONTIER_SEPARATOR_ROW - 5; row <= FRONTIER_SEPARATOR_ROW + 5; ++row)
+            if ((int)((differ >> (row - (FRONTIER_SEPARATOR_ROW - 5))) & 1u) ==
+                frontier_separator_same_cut(row, 1)) {
+                fprintf(stderr, "separator band column %d differs\n", row);
+                exit(19);
+            }
+        for (int transpose = 0; transpose < 2; ++transpose) {
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            frontier_separator_prepare(&frontier_separators[transpose], transpose);
+            int above = FRONTIER_SEPARATOR_ROW - 1, below = FRONTIER_SEPARATOR_ROW + 1;
+            while (above > FRONTIER_SEPARATOR_ROW - 5 && frontier_separator_same_cut(above, transpose)) --above;
+            while (below < FRONTIER_SEPARATOR_ROW + 5 && frontier_separator_same_cut(below, transpose)) ++below;
+            if (cut->count && (cut->above != above || cut->below != below)) {
+                fprintf(stderr, "separator %d band %d-%d, expected %d-%d\n",
+                        transpose, cut->above, cut->below, above, below);
+                exit(19);
+            }
+            lipped += cut->count && (above != FRONTIER_SEPARATOR_ROW - 1 || below != FRONTIER_SEPARATOR_ROW + 1);
+            for (int portal = 0; portal < MAP_COLS; ++portal)
+                for (int row = 0; row < MAP_ROWS; ++row) {
+                    int step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
+                    int first_clear = FRONTIER_SEPARATOR_ROW;
+                    while (first_clear != row &&
+                           frontier_separator_open(portal, first_clear - step, transpose))
+                        first_clear -= step;
+                    if (frontier_separator_first_clear(transpose, portal, row, step) != first_clear) {
+                        fprintf(stderr, "separator run %d %d %d differs\n", transpose, portal, row);
+                        exit(15);
+                    }
+                }
+        }
+        /* The open-goal candidate loop answers as the general one does. */
+        for (int n = 0; n < 4000; ++n) {
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int goal_col = (int)(random_value() % MAP_COLS), goal_row = (int)(random_value() % MAP_ROWS);
+            int transpose = (int)(random_value() & 1);
+            frontier_separator_force_general = 0;
+            int fast = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 1;
+            int general = frontier_separator_axis_step(col, row, goal_col, goal_row, transpose);
+            frontier_separator_force_general = 0;
+            if (fast != general) {
+                fprintf(stderr, "separator %d,%d to %d,%d axis %d: %d against %d\n",
+                        col, row, goal_col, goal_row, transpose, fast, general);
+                exit(17);
+            }
+            separator_answers += fast != -1;
+        }
+        /* A leg holds exactly when a monotone path joins its ends, whatever
+         * shape the walk tries; remembered legs answer the same, and the
+         * walk never claims a path that does not exist. */
+        for (int n = 0; n < 4000; ++n) {
+            int transpose = (int)(random_value() & 1);
+            const FrontierSeparator *cut = &frontier_separators[transpose];
+            int col = (int)(random_value() % MAP_COLS), row = (int)(random_value() % MAP_ROWS);
+            int portal = (int)(random_value() % MAP_COLS);
+            if (row == FRONTIER_SEPARATOR_ROW) continue;
+            if (n & 1) portal = limit(col + (int)(random_value() % 9) - 4, 0, MAP_COLS - 1);
+            /* Callers pass an open tile and an open cut tile. */
+            if (!frontier_separator_open(col, row, transpose) ||
+                !frontier_separator_open(portal, FRONTIER_SEPARATOR_ROW, transpose)) continue;
+            int reference = separator_monotone_reference(transpose, col, row, portal);
+            int walk = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+            if (frontier_separator_leg_exact(transpose, col, row, portal) != reference ||
+                (walk && !reference) ||
+                frontier_separator_leg(cut, transpose, col, row, portal) != reference) {
+                fprintf(stderr, "separator leg %d %d %d %d differs: reference %d walk %d exact %d\n", transpose, col, row, portal, reference, walk, frontier_separator_leg_exact(transpose, col, row, portal));
+                exit(16);
+            }
+            leg_paths += reference;
+            leg_walk_misses += reference && !walk;
+        }
+    }
+    if (separator_answers < 500 || leg_paths < 2000 || leg_walk_misses < 100 || lipped < 4) {
+        fprintf(stderr, "separator answered %d probes, %d legs, %d past the walk, %d bands\n",
+                separator_answers, leg_paths, leg_walk_misses, lipped);
+        exit(18);
+    }
+}
+#endif
+
 int main(void)
 {
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    check_separator_runs();
+#endif
 #ifdef SC_FRONTIER_ROUTE_SEPARATOR
     check_separator_routes();
 #endif

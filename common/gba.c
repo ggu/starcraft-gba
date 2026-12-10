@@ -30,15 +30,29 @@ static u16 host_palette[256];
 #endif
 #define REG16(a) (*(volatile u16 *)(a))
 #define REG32(a) (*(volatile u32 *)(a))
+/* GBA_IWRAM_NOINLINE (Frontier link-time optimization) keeps the IWRAM
+ * ARM functions of this file out of line, so a ROM caller in another file
+ * cannot pull their bodies into ROM. Other builds are unchanged. */
+#ifdef GBA_IWRAM_NOINLINE
+#define GBA_IWRAM_KEEP ,noinline
+#else
+#define GBA_IWRAM_KEEP
+#endif
 #ifdef GBA_HOST
 #define HOT
 #else
-#define HOT __attribute__((section(".iwram"),long_call,target("arm")))
+#define HOT __attribute__((section(".iwram"),long_call,target("arm") GBA_IWRAM_KEEP))
+#endif
+/* The same holds for the Frontier residents of this file (gba.h's
+ * FRONTIER_HOT): they stay out of line, like HOT above. */
+#if defined(GBA_IWRAM_NOINLINE) && defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#undef FRONTIER_HOT
+#define FRONTIER_HOT GBA_HOT __attribute__((noinline))
 #endif
 /* Frontier leaves these optional sprite and cache helpers unreferenced.
  * Isolate their sections so the cartridge link can discard them. */
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
-#define FRONTIER_OPTIONAL_HOT(name) __attribute__((section(".iwram." #name),long_call,target("arm")))
+#define FRONTIER_OPTIONAL_HOT(name) __attribute__((section(".iwram." #name),long_call,target("arm") GBA_IWRAM_KEEP))
 #else
 #define FRONTIER_OPTIONAL_HOT(name) HOT
 #endif
@@ -377,6 +391,12 @@ void gba_init(void) {
  flip_pending=0; vblanks_since_flip=2;
 #endif
  REG16(0x04000204)=0x4317;
+#ifdef GBA_EWRAM_ONE_WAIT
+ /* Measurement only; no build enables it. 0x0E selects one EWRAM wait
+  * state. GBATEK: GBA and GBA SP only; a Game Boy Micro locks up, and the
+  * DS family in GBA mode has no such register. */
+ REG32(0x04000800)=0x0E000020u;
+#endif
  volatile u16 *pal=(volatile u16*)0x05000000;
  for(int i=0;i<32;i++)pal[i]=colors[i];
  REG16(0x04000084)=0x0080;
@@ -401,7 +421,7 @@ void gfx_set_clip_y(int top,int bottom) {
  if(top<0||top>bottom||bottom>160)return;
  gfx_clip_top=(u8)top; gfx_clip_bottom=(u8)bottom;
 }
-u16 gfx_get_clip_y(void) {
+FRONTIER_HOT u16 gfx_get_clip_y(void) {
  return (u16)(gfx_clip_top|((u16)gfx_clip_bottom<<8));
 }
 #endif
@@ -593,6 +613,13 @@ int gfx_copy_band_from_front(int y,int height) {
 #endif
  return 1;
 }
+#ifdef GBA_HOST
+volatile u16 *gfx_host_redirect(volatile u16 *target) {
+ volatile u16 *old=pixels;
+ if(target)pixels=target;
+ return old;
+}
+#endif
 #ifdef SC_ORIGINAL_SKIRMISH
 /* Copy a backbuffer rectangle with even x and width to or from linear
  * halfword storage, one 16-bit DMA per row (VRAM takes no byte stores).
@@ -1569,8 +1596,10 @@ HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
 #ifdef SC_ORIGINAL_SKIRMISH
 /* The fixed ring cut to the scene rows, from ROM: the rows the fast path
  * would refuse at the top and bottom of the field. Each row holds the same
- * pixels as in the whole ring; x must leave the ring horizontally whole. */
-void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
+ * pixels as in the whole ring; x must leave the ring horizontally whole.
+ * FRONTIER_ROM keeps link-time optimization from inlining this rare path
+ * into the IWRAM unit pass. */
+FRONTIER_ROM void gfx_frontier_unit_ring_rows(int x, int y, u8 color)
 {
     int top = 12, bottom = 120;
 #ifdef GBA_SCENE_CLIP
@@ -1704,7 +1733,7 @@ void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty)
 
 #ifdef SC_FRONTIER_TERRAIN_BANDS
 /* Copy a completed 240-pixel scanline into consecutive framebuffer rows. */
-void gfx_repeat_scanline(int y, int height, const u32 *source)
+FRONTIER_HOT void gfx_repeat_scanline(int y, int height, const u32 *source)
 {
     if (!source || y < 0 || height < 1 || height > 160 || y > 160 - height) return;
 #ifdef GBA_SCENE_CLIP
@@ -1764,9 +1793,15 @@ void gfx_fill_rows(int y, int height, u8 color)
 #else
 #define SHAPE_HOT HOT
 #endif
-/* Clip the vertical edges together and leave their row loop in ROM to
- * preserve the shared IWRAM shape budget. */
-static void __attribute__((noinline))
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST) && !defined(GBA_SHAPES_ROM_ARM)
+#define SHAPE_RARE FRONTIER_ROM
+#else
+#define SHAPE_RARE SHAPE_HOT
+#endif
+/* Clip the vertical edges together. Their row loop stays in ROM to
+ * preserve the shared IWRAM shape budget, except on the Frontier
+ * cartridges, whose selection frames and HUD boxes draw it every frame. */
+static void FRONTIER_HOT __attribute__((noinline))
 gfx_frame_sides(int x0, int x1, int y, int height, u8 color)
 {
 #ifdef GBA_SCENE_CLIP
@@ -1819,7 +1854,7 @@ gfx_frame_sides(int x0, int x1, int y, int height, u8 color)
     } while (--rows);
 }
 
-SHAPE_HOT void gfx_frame(int x, int y, int width, int height, u8 color)
+SHAPE_RARE void gfx_frame(int x, int y, int width, int height, u8 color)
 {
     gfx_rect(x, y, width, 1, color);
     gfx_rect(x, y + height - 1, width, 1, color);
@@ -1827,7 +1862,7 @@ SHAPE_HOT void gfx_frame(int x, int y, int width, int height, u8 color)
 }
 int absi(int x){return x<0?-x:x;}
 int clampi(int x,int lo,int hi){return x<lo?lo:(x>hi?hi:x);}
-SHAPE_HOT void gfx_line(int x0,int y0,int x1,int y1,u8 c){
+SHAPE_RARE void gfx_line(int x0,int y0,int x1,int y1,u8 c){
 #ifdef GBA_SHAPES_ROM_ARM
  if(y0==y1){
     if((unsigned)y0>=160)return;

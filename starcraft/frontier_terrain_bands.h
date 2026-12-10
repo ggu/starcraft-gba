@@ -40,7 +40,7 @@ frontier_terrain_mixed_band(int y, int height, const u8 colors[16], int phase)
     gfx_repeat_scanline(y, height, scanline + (phase >> 2));
 }
 
-static void
+static void FRONTIER_PASS
 frontier_draw_terrain(int col0, int row0, int col1, int row1)
 {
     int phase = camx & 15;

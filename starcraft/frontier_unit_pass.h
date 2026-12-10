@@ -16,7 +16,7 @@ typedef struct {
     s16 x, y;
 } FrontierUnitSpot;
 
-static int
+static int FRONTIER_PASS
 frontier_unit_gather(FrontierUnitSpot *spot)
 {
     int n = 0;
@@ -39,7 +39,7 @@ frontier_unit_gather(FrontierUnitSpot *spot)
  * cuts its rows: the same band and fill, drawn row by row. In the field the
  * fallback draw_actor_vitals() paints the same rows for a unit without
  * shield or energy bars and clips them the same way. */
-static int
+static int __attribute__((noinline))
 frontier_unit_meter_rows(int x, int top, int hp, int maxhp)
 {
     if (x < 6 || x >= 234 || maxhp <= 0 || (u32)maxhp > UINT32_MAX / 100u ||
@@ -54,12 +54,31 @@ frontier_unit_meter_rows(int x, int top, int hp, int maxhp)
     return 1;
 }
 
-static void
+/* The meter of a selected unit that the fast meter refused: rows cut by
+ * the field, or shield and energy bars. Rare, so it stays out of IWRAM. */
+static void __attribute__((noinline))
+frontier_unit_vitals_cut(const Unit *q, int x, int y)
+{
+    int maxenergy, energy = sc64_unit_energy(q, &maxenergy);
+    if (maxenergy <= 0 && sc64_actor_max_shields(q->type, 0) <= 0 &&
+        frontier_unit_meter_rows(x, y + 7, q->hp, q->maxhp)) return;
+    draw_actor_vitals(x, y + 7, 12, q->hp, q->maxhp, 0, sc64_actor_max_shields(q->type, 0),
+                      energy, maxenergy);
+}
+
+/* Units other than fighters and workers, through the general painter. */
+static void __attribute__((noinline))
+frontier_draw_other_unit(Unit *q)
+{
+    draw_unit_with_images(q, 0, 0, 0, 0);
+}
+
+static void FRONTIER_PASS
 frontier_draw_unit_spot(Unit *q, int x, int y)
 {
     int hostile = q->owner != SIDE;
     if (!IS_WORKER(q->type) && q->type != U_MARINE) {
-        draw_unit_with_images(q, 0, 0, 0, 0);
+        frontier_draw_other_unit(q);
         return;
     }
     int walk = sc64_walk_track(q);
@@ -89,14 +108,10 @@ frontier_draw_unit_spot(Unit *q, int x, int y)
 #endif
     if (!q->selected) return;
     if (frontier_draw_unit_meter(x, y + 7, q->hp, q->maxhp)) return;
-    int maxenergy, energy = sc64_unit_energy(q, &maxenergy);
-    if (maxenergy <= 0 && sc64_actor_max_shields(q->type, 0) <= 0 &&
-        frontier_unit_meter_rows(x, y + 7, q->hp, q->maxhp)) return;
-    draw_actor_vitals(x, y + 7, 12, q->hp, q->maxhp, 0, sc64_actor_max_shields(q->type, 0),
-                      energy, maxenergy);
+    frontier_unit_vitals_cut(q, x, y);
 }
 
-static void
+static void FRONTIER_PASS
 frontier_draw_units(void)
 {
     /* Static, in EWRAM: the IWRAM stack keeps its reserve. */
@@ -110,6 +125,11 @@ frontier_draw_units(void)
         if (y - 3 < 12 || y + 3 >= 120) gfx_frontier_unit_ring_rows(x, y, selection_color(q->owner));
         else gfx_frontier_unit_ring(x, y, selection_color(q->owner));
     }
-    for (int k = 0; k < n; k++)
+    for (int k = 0; k < n; k++) {
+#ifdef FRONTIER_FIELD_MARKING
+        /* Ring, body, legs, cargo mark and meter of one unit. */
+        frontier_field_mark(spot[k].x - 9, spot[k].y - 9, spot[k].x + 10, spot[k].y + 16);
+#endif
         frontier_draw_unit_spot(&u[spot[k].slot], spot[k].x, spot[k].y);
+    }
 }
