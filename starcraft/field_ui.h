@@ -369,7 +369,7 @@ field_ui_pause_input(u16 pressed)
     if (choice < 0) return;
     pause_cursor = (u8)choice;
     if (choice == 0) screen = SCREEN_PLAY;
-    else if (choice == 1) { save_game(); pause_notice = 1; pause_notice_ticks = 90; }
+    else if (choice == 1) { pause_notice = save_game() ? 1 : 3; pause_notice_ticks = 90; }
     else if (choice == 2) {
         if (!load_game()) { pause_notice = 2; pause_notice_ticks = 90; return; }
     } else init_state();
@@ -799,7 +799,8 @@ field_ui_draw_pause(void)
     gfx_text(130, 43, "DESTROY THE", C_DIM);
     gfx_text(130, 52, "HATCHERY", C_DIM);
 #endif
-    if (pause_notice) gfx_text(130, 66, pause_notice == 1 ? "GAME SAVED" : "NO SAVE FOUND",
+    if (pause_notice) gfx_text(130, 66, pause_notice == 1 ? "GAME SAVED" :
+                               pause_notice == 3 ? "SAVE FAILED" : "NO SAVE FOUND",
                                pause_notice == 1 ? C_GREEN : C_RED);
     gfx_rect(30, 78, 180, 1, C_EDGE);
     gfx_text(30, 81, "CONTROLS", C_GOLD);

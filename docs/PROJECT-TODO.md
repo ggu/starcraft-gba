@@ -34,9 +34,13 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   the three earlier cartridges. Late-campaign checkpoints for all
   three factions match fresh-load continuation at sampled peaks from
   chapters eight through ten. The largest holds 31 units and uses
-  1,869 of 4,080 bytes. Verify higher-population capacity and qualify
-  SRAM and extended play on a physical GBA SP before enabling writes
-  by default.
+  1,869 of 4,080 bytes. That checkpoint code is not in this tree.
+  Skirmish saves use a fixed 15,572-byte record. That record holds all
+  96 units and 32 buildings, and it cold-resumes on host and in mGBA.
+  The pause menu refuses an unloadable save above 100,000 gas.
+  Verify checkpoint capacity once its code lands, and qualify SRAM and
+  extended play on a physical GBA SP before enabling writes by default.
+  [Full-population saves](audits/2026-12-07-frontier-dense-save.md)
   [Relay finale](audits/2026-12-04-frontier-finale.md)
   [Synchronized signals](audits/2026-12-04-frontier-signals.md)
   [Shelter relief](audits/2026-12-04-frontier-relief.md)
