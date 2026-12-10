@@ -5,6 +5,8 @@
 #define SC_FRONTIER_TARGET_VERIFY
 /* Trap on any mirror read that differs from the actor record. */
 #define SC_FRONTIER_ACTOR_XY_VERIFY
+static unsigned grid_patches;
+#define FRONTIER_TARGET_PATCHED() ((void)++grid_patches)
 #include "../starcraft/game.c"
 
 static unsigned random_state = 17;
@@ -195,12 +197,166 @@ static void check_dense_ties(void)
     printf("Frontier target grid matches legacy scans across %u dense and edge queries\n", queries);
 }
 
+/* Everything the grid refresh writes. */
+typedef struct {
+    u32 cols[FRONTIER_TARGET_BINS][FRONTIER_TARGET_WORDS], rows[FRONTIER_TARGET_BINS][FRONTIER_TARGET_WORDS];
+    u32 owners[5][FRONTIER_TARGET_WORDS], hostile[5][FRONTIER_TARGET_WORDS];
+    int active, valid, unit_head[5], building_head[5];
+    s16 unit_next[MAX_UNITS], building_next[MAX_BUILDINGS];
+    u16 keys[MAX_UNITS + MAX_BUILDINGS];
+    u32 generation, side_rules, ai_rules[3], xy[MAX_UNITS + MAX_BUILDINGS];
+    int keys_same;
+} GridState;
+
+static void grid_save(GridState *g)
+{
+    memset(g, 0, sizeof *g);
+    memcpy(g->cols, frontier_target_cols, sizeof g->cols);
+    memcpy(g->rows, frontier_target_rows, sizeof g->rows);
+    memcpy(g->owners, frontier_target_owners, sizeof g->owners);
+    memcpy(g->hostile, frontier_target_hostile, sizeof g->hostile);
+    g->active = frontier_target_grid_active;
+    g->valid = target_lists_valid;
+    memcpy(g->unit_head, target_unit_head, sizeof g->unit_head);
+    memcpy(g->building_head, target_building_head, sizeof g->building_head);
+    memcpy(g->unit_next, target_unit_next, sizeof g->unit_next);
+    memcpy(g->building_next, target_building_next, sizeof g->building_next);
+    memcpy(g->keys, frontier_target_keys, sizeof g->keys);
+    g->generation = frontier_target_generation;
+    g->side_rules = frontier_target_side_rules;
+    memcpy(g->ai_rules, frontier_target_ai_rules, sizeof g->ai_rules);
+    memcpy(g->xy, frontier_actor_xy, sizeof g->xy);
+    g->keys_same = frontier_unit_keys_same;
+}
+
+static void grid_restore(const GridState *g)
+{
+    memcpy(frontier_target_cols, g->cols, sizeof g->cols);
+    memcpy(frontier_target_rows, g->rows, sizeof g->rows);
+    memcpy(frontier_target_owners, g->owners, sizeof g->owners);
+    memcpy(frontier_target_hostile, g->hostile, sizeof g->hostile);
+    frontier_target_grid_active = g->active;
+    target_lists_valid = g->valid;
+    memcpy(target_unit_head, g->unit_head, sizeof g->unit_head);
+    memcpy(target_building_head, g->building_head, sizeof g->building_head);
+    memcpy(target_unit_next, g->unit_next, sizeof g->unit_next);
+    memcpy(target_building_next, g->building_next, sizeof g->building_next);
+    memcpy(frontier_target_keys, g->keys, sizeof g->keys);
+    frontier_target_generation = g->generation;
+    frontier_target_side_rules = g->side_rules;
+    memcpy(frontier_target_ai_rules, g->ai_rules, sizeof g->ai_rules);
+    memcpy(frontier_actor_xy, g->xy, sizeof g->xy);
+    frontier_unit_keys_same = g->keys_same;
+}
+
+/* The grid refresh after a few deaths, spawns, captures, sector moves and
+ * building changes, run twice from the same state: once as update_orders()
+ * runs it (the patch where it applies) and once forced to rebuild. Every
+ * array, list (stale links included), key, flag and the generation must
+ * match, and queries must match the legacy owner-list scan. */
+static void check_patch_matches_rebuild(void)
+{
+    static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
+    memset(u, 0, sizeof u);
+    memset(b, 0, sizeof b);
+    memset(visible, 1, sizeof visible);
+    skirmish_bots = 3;
+    for (int i = 0; i < 3; ++i)
+        sc64_ai_init(&skirmish_ai[i], i == 0 ? ENEMY : i == 1 ? RESCUABLE : 4,
+                     i == 0 ? ENEMY : i == 1 ? RESCUABLE : 4, 100, 0, 0, 20);
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        u[i].alive = random_value() % 4 != 0;
+        u[i].owner = players[random_value() % 4];
+        u[i].x = random_value() % WORLD_W;
+        u[i].y = random_value() % WORLD_H;
+    }
+    for (int i = 0; i < MAX_BUILDINGS; ++i) {
+        b[i].alive = random_value() % 2;
+        b[i].owner = players[random_value() % 4];
+        b[i].x = random_value() % WORLD_W;
+        b[i].y = random_value() % WORLD_H;
+    }
+    prepare_lists();
+    unsigned refreshes = 0, before = grid_patches;
+    for (unsigned step = 0; step < 6000; ++step) {
+        frontier_cpu_team = (step >> 9) & 1u;
+        int mutations = random_value() % 6;
+        if (random_value() % 8 == 0) mutations += 14;   /* past the change list */
+        for (int k = 0; k < mutations; ++k) {
+            unsigned what = random_value() % 16;
+            int i = random_value() % MAX_UNITS, j = random_value() % MAX_BUILDINGS;
+            if (what < 4) u[i].alive = 0;                               /* death */
+            else if (what < 7) {                                        /* spawn */
+                u[i].alive = 1;
+                u[i].owner = players[random_value() % 4];
+                u[i].x = random_value() % WORLD_W;
+                u[i].y = random_value() % WORLD_H;
+            } else if (what < 8) u[i].owner = players[random_value() % 4]; /* capture */
+            else if (what < 12) {                                       /* move */
+                u[i].x = limit(u[i].x + (int)(random_value() % 97) - 48, 0, WORLD_W - 1);
+                u[i].y = limit(u[i].y + (int)(random_value() % 97) - 48, 0, WORLD_H - 1);
+            } else if (what < 13) b[j].alive = !b[j].alive;             /* building */
+            else if (what < 14) b[j].owner = players[random_value() % 4];
+            else if (what == 14 && random_value() % 16 == 0) {
+                /* Rare: an unusable grid (outside the world, or owner 5). */
+                if (random_value() & 1) u[i].x = WORLD_W + 3;
+                else b[j].owner = 5;
+            } else if (what == 15 && random_value() % 8 == 0) {
+                sc64_ai_set_relation(&skirmish_ai[random_value() % 3], players[random_value() % 4],
+                                     random_value() & 1 ? SC64_AI_REL_ALLY : SC64_AI_REL_HOSTILE);
+            }
+        }
+        if (step % 97 == 96) {
+            /* Recover from the unusable cases. */
+            for (int i = 0; i < MAX_UNITS; ++i) u[i].x = limit(u[i].x, 0, WORLD_W - 1);
+            for (int i = 0; i < MAX_BUILDINGS; ++i) if (b[i].owner == 5) b[i].owner = ENEMY;
+        }
+        sc64_unit_buckets_begin();
+        GridState pre, patched, rebuilt;
+        grid_save(&pre);
+        unsigned patches = grid_patches;
+        frontier_target_grid_begin();
+        grid_save(&patched);
+        int took_patch = grid_patches != patches;
+        if (patched.generation != pre.generation) {
+            /* Not reused: the same refresh, forced to rebuild. */
+            grid_restore(&pre);
+            frontier_target_grid_active = 0;    /* the rebuild path */
+            frontier_target_grid_begin();
+            grid_save(&rebuilt);
+            assert(grid_patches == patches + (unsigned)took_patch);
+            assert(memcmp(&patched, &rebuilt, sizeof patched) == 0);
+        } else {
+            assert(!took_patch);
+        }
+        ++refreshes;
+        for (int q = 0; q < 4; ++q) {
+            int x = random_value() % WORLD_W, y = random_value() % WORLD_H;
+            (void)nearest_enemy(x, y, players[random_value() % 4], 1 + random_value() % 128);
+        }
+        /* Sector crossings inside the update, as move_toward() makes them. */
+        for (int q = 0; q < 3; ++q) {
+            int i = random_value() % MAX_UNITS;
+            if (!u[i].alive || (unsigned)(u[i].x | u[i].y) >= WORLD_W) continue;
+            int x = limit(u[i].x + (int)(random_value() % 65) - 32, 0, WORLD_W - 1);
+            int y = limit(u[i].y + (int)(random_value() % 65) - 32, 0, WORLD_H - 1);
+            if ((((u[i].x ^ x) | (u[i].y ^ y)) >> 5) != 0) frontier_target_cross(&u[i], x, y);
+            u[i].x = x;
+            u[i].y = y;
+        }
+    }
+    printf("Frontier target grid patch equals the rebuild in %u refreshes (%u patched)\n",
+           refreshes, grid_patches - before);
+    assert(grid_patches - before > refreshes / 4);
+}
+
 int main(void)
 {
     static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
     check_ties_and_edges();
     check_snapshot_reuse();
     check_dense_ties();
+    check_patch_matches_rebuild();
     for (unsigned fixture = 0; fixture < 256; ++fixture) {
         frontier_cpu_team = fixture & 1u;
         for (int i = 0; i < MAX_UNITS; ++i) {
