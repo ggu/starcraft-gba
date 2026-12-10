@@ -140,10 +140,36 @@ static Sc64ProtossResearchLevels sc64_experimental_research_levels;
 /* The generated bank is const, so per-profile ticks may be computed once. */
 #define SC64_WEAPON_SOURCE_TICKS_CACHE 1
 #include "sc64_weapon_source_runtime.h"
+#if defined(SC64_RACES) && defined(SC64_UNIT_FACING) && defined(SC64_WEAPON_SOURCE_VFX) && \
+    !defined(SC64_SHIELD_FLASH_DISABLED)
+/* Protoss shield hit overlay; see sc64_shield_flash.h. */
+#define SC64_SHIELD_FLASH_ENABLED 1
+#define SC64_SHIELD_DIR_NONE 0xffu
+/* Presentation-only hit directions (32-way), never read by the simulation. */
+static u8 sc64_shield_hit_dir = SC64_SHIELD_DIR_NONE, sc64_shield_launch_dir = SC64_SHIELD_DIR_NONE;
+static void sc64_shield_flash_reset(void);
+static void sc64_shield_flash_hit(int,int,int);
+static void sc64_shield_flash_clear_actor(int);
+static void sc64_shield_mark_drawn(int);
+static inline void sc64_shield_flash_note_launch(int,int,int);
+static inline void sc64_shield_hit_from(int,int,int);
+static inline void sc64_shield_hit_done(void);
+#define SC64_SHIELD_HIT_FROM(x,y,t) sc64_shield_hit_from((x),(y),(t))
+#define SC64_SHIELD_HIT_DONE() sc64_shield_hit_done()
+#define SC64_SHIELD_NOTE_LAUNCH(t,x,y) sc64_shield_flash_note_launch((t),(x),(y))
+/* A shield debit made outside hit_target_impl_ex (splash, nukes, traps). */
+#define SC64_SHIELD_DEBIT(t,loss,left) sc64_shield_flash_hit((t),(loss),(left))
+#endif
 #ifndef SC64_IMPACT_EVENTS_DISABLED
 /* Ordinary moving projectiles deal damage at their source impact frame. */
 #define SC64_IMPACT_EVENTS 1
 #endif
+#endif
+#ifndef SC64_SHIELD_FLASH_ENABLED
+#define SC64_SHIELD_HIT_FROM(x,y,t) ((void)0)
+#define SC64_SHIELD_HIT_DONE() ((void)0)
+#define SC64_SHIELD_NOTE_LAUNCH(t,x,y) ((void)0)
+#define SC64_SHIELD_DEBIT(t,loss,left) ((void)0)
 #endif
 #ifdef SC64_TANK_SOURCE_VFX
 #include "sc64_tank_source_vfx.h"
@@ -168,10 +194,14 @@ static Sc64ProtossResearchLevels sc64_experimental_research_levels;
 #if defined(SC64_P5_SHUTTLE_ENABLED) && !defined(SC64_P5_RUNTIME)
 #error "P5 Shuttle transport requires the P5 runtime"
 #endif
+#ifdef GBA_HOST
+#include <string.h>
+#else
 void *memcpy(void *dst, const void *src, size_t n);
 void *memmove(void *dst, const void *src, size_t n);
 void *memset(void *dst, int value, size_t n);
 int memcmp(const void *a, const void *b, size_t n);
+#endif
 
 #if defined(SC64_SHOWCASE_ENABLED) && \
     (!defined(SC64_RACES) || !defined(SC64_UNIFIED) || \
@@ -446,7 +476,7 @@ _Static_assert(0x14000u+SC64_ARENA_WORDS*2u<=0x18000u,
 #error "Custom Egg service requires authenticated custom transport without competing staged namespaces"
 #endif
 #endif
-#if defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) && ((!defined(GBA_HOST) && !defined(SC64_SHARED_EGG_CUSTOM_SERVICE) && !defined(SC64_SHARED_EGG_LATE_SERVICE)) || !defined(SC64_RACES))
+#if defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) && ((!defined(GBA_HOST) && !defined(SC64_SHARED_EGG_CUSTOM_SERVICE) && !defined(SC64_SHARED_EGG_LATE_SERVICE) && !defined(SC64_CUSTOM_EGGS_ACTIVE)) || !defined(SC64_RACES))
 #error "Shared Egg wire identity is HOST-only and requires race rules"
 #endif
 #if defined(SC64_SCARAB_NAMESPACE_STAGE) && defined(SC64_GUARDIAN_COCOON_STAGE)
@@ -484,6 +514,7 @@ _Static_assert(0x14000u+SC64_ARENA_WORDS*2u<=0x18000u,
 #endif
 #if defined(SC64_SHARED_EGG_PRODUCER_HOST_STAGE) && \
     ((!defined(SC64_SHARED_EGG_CUSTOM_SERVICE) && !defined(SC64_SHARED_EGG_LATE_SERVICE) && \
+      !defined(SC64_CUSTOM_EGGS_ACTIVE) && \
       (!defined(GBA_HOST) || !defined(SC64_GUARDIAN_EGG_CANDIDATE_HOST_STAGE))) || \
      !defined(SC64_SHARED_SCOURGE_COMBAT))
 #error "Shared Egg producer requires an authenticated custom candidate"
@@ -747,7 +778,7 @@ _Static_assert((SC64_LEGACY_SAVE_VERSION & 0x08000000u) == 0 &&
 #endif
 /* HOST-only candidate namespaces. Authentication and journal admission are
  * separate work; none of these selectors is wired into a save path here. */
-#ifdef SC64_SHARED_EGG_WIRE_HOST_STAGE
+#if defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) && !defined(SC64_CUSTOM_EGGS_ACTIVE)
 _Static_assert((SAVE_VERSION & 0x40000000u) != 0,
                "Egg tag selector overlaps an existing namespace");
 #define SC64_SHARED_EGG_SAVE_VERSION (SAVE_VERSION ^ 0x40000000u)
@@ -792,7 +823,11 @@ _Static_assert((SC64_TRANSPORT_SAVE_VERSION & 0x40000000u) != 0,
 #include "sc64_races_generated.h"
 #include "sc64_frontend.h"
 #ifdef SC64_IMPORTED_SKIRMISH
+#ifdef SC64_REQUIRE_CURRENT_SKIRMISH_PACK
+#include "sc64_skirmish_pack_gate.h"
+#else
 #include "sc64_skirmish_generated.h"
+#endif
 _Static_assert(SC64_FRONT_MAP_COUNT == SC64_SKIRMISH_IMPORTED_COUNT + 1,
                "Skirmish menu and imported map pack disagree");
 #endif
@@ -810,6 +845,9 @@ _Static_assert(SC64_FRONT_MAP_COUNT == SC64_SKIRMISH_IMPORTED_COUNT + 1,
 #include "sc64_construction_sprites_generated.h"
 #if !defined(SC64_CONSTRUCTION_COLOR_MODIFIERS_VERSION) || SC64_CONSTRUCTION_COLOR_MODIFIERS_VERSION != 1
 #error "Regenerate construction art with tools/sc64_construction_sprites.py for blue warp blending"
+#endif
+#if !defined(SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION) || SC64_CONSTRUCTION_SOURCE_CLOCK_VERSION != 1
+#error "Regenerate construction art with tools/sc64_construction_sprites.py for current source wait timing"
 #endif
 #endif
 #ifdef SC64_DEATH_SOURCE_ART
@@ -1150,6 +1188,9 @@ enum {
 #ifdef SC64_TERRAN_LATE_RUNTIME
     MENU_LIFT_LAND, MENU_COMMAND_CENTER,
 #endif
+#ifdef SC_ORIGINAL_SKIRMISH
+    MENU_FRONTIER_COMMAND,
+#endif
 #ifdef SC64_ZP_CAMPAIGN_STORAGE
     MENU_ZP_LAIR, MENU_ZP_SPIRE,
 #endif
@@ -1376,6 +1417,7 @@ typedef struct {
 #endif
 } Building;
 #endif
+#include "sc64_refinery_payment.h"
 #ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS
 #include "sc64_protoss_research_jobs.h"
 #endif
@@ -1477,6 +1519,10 @@ typedef struct {
 #endif
 } SaveData;
 _Static_assert(sizeof(SaveData) <= 16368, "Save exceeds an alternating SRAM record");
+#ifdef SC_FRONTIER_FACTION
+_Static_assert(sizeof(SaveData) <= FRONTIER_CAMPAIGN_MATCH_PAYLOAD_MAX,
+               "Match save overlaps campaign progress");
+#endif
 /* Mission maps enlarge save payloads; keeping this single scratch record in
  * EWRAM avoids placing the full 64x64 save copy on the GBA stack. */
 static SaveData data;
@@ -1498,7 +1544,7 @@ static void sc64_facing_reset_slot(int slot);
 #endif
 #ifdef SC64_P6_COMBAT_ENABLED
 /* The collision headers below consult per-instance burrow state. */
-static int race_p6_combat_unit_burrowed(int slot);
+static int (race_p6_combat_unit_burrowed)(int slot);
 #endif
 static Building b[MAX_BUILDINGS];
 #ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS
@@ -1520,9 +1566,15 @@ _Static_assert(MAX_UNITS <= 32768 && MAX_BUILDINGS <= 32768,
                "target list indices must fit in s16");
 static s16 target_unit_next[MAX_UNITS], target_building_next[MAX_BUILDINGS];
 static int target_lists_valid;
+#ifdef SC_FRONTIER_TARGET_GRID
+#include "frontier_target_grid.h"
+#endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
-/* Valid only within this orders pass; topology changes force scalar scans. */
+/* The shared owner list is valid only until an actor or topology change. */
 static int sc64_depot_owner_lists_valid;
+enum { SC64_DEPOT_SCAN_INACTIVE = -2, SC64_DEPOT_SCAN_DIRTY = -1 };
+static u16 sc64_depot_scan_slots[MAX_BUILDINGS];
+static int sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
 #ifdef SC64_DEPOT_OWNER_LIST_TEST
 #ifndef GBA_HOST
 #error "Depot owner-list test counter is host-only"
@@ -1563,6 +1615,7 @@ static Geyser geysers[MAX_RACE_GEYSERS] = {{
     272, 192
 }
 };
+#include "sc64_field_geysers.h"
 static Tracer tracers[MAX_TRACERS];
 /* Presentation values derived from a tracer's packed identity and captured
  * endpoints, which stay fixed until add_tracer replaces the slot. Never saved:
@@ -1634,6 +1687,9 @@ static inline void clear_tracers(void)
     sc64_trace_slots_reset();
 #ifdef SC64_IMPACT_EVENTS
     race_impact_reset();
+#endif
+#ifdef SC64_SHIELD_FLASH_ENABLED
+    sc64_shield_flash_reset();
 #endif
 }
 #ifndef SC64_DEATH_VFX_DISABLED
@@ -1819,6 +1875,9 @@ _Alignas(u32) static u8 visible[SC64_GRID_STORAGE_BYTES];
 #else
 static u8 visible[SC64_GRID_STORAGE_BYTES];
 #endif
+#if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_BIT_SPANS)
+_Alignas(4)
+#endif
 static u8 path_walkable[SC64_GRID_STORAGE_BYTES];
 #ifdef SC64_ZP_CAMPAIGN_STORAGE
 #ifdef SC64_Z8_RUNTIME
@@ -1941,7 +2000,10 @@ static void sc64_routes_grid_commit(void);
 static void sc64_range_route_forget_target(int target);
 #endif
 #else
-static u16 bfs_first[MAP_CELLS], bfs_queue[MAP_CELLS];
+static u16 bfs_queue[MAP_CELLS];
+#if !defined(SC_ORIGINAL_SKIRMISH) || !defined(SC_FRONTIER_PACKED_BFS)
+static u16 bfs_first[MAP_CELLS];
+#endif
 static u16 bfs_seen[MAP_CELLS], bfs_generation;
 #endif
 /* Boolean cache state; a byte avoids padding before route/save scratch. */
@@ -2019,6 +2081,9 @@ static unsigned char frontier_human_faction;
 static unsigned char frontier_cpu_faction[3];
 static int frontier_cpu_team;
 static int frontier_setup_row;
+static int frontier_campaign_selected = -1;
+static unsigned frontier_campaign_completed;
+static int frontier_evac_courier = -1;
 
 static inline int
 frontier_owner_faction(int owner)
@@ -2047,6 +2112,7 @@ frontier_owner_profile(int owner)
 #error "Briefings need source-font pixel wrapping; run make sc64-interface"
 #endif
 static int race_mode,race_human=R_ZERG,race_selected_mission,race_completed,race_bots=2;
+#include "sc64_custom_game_gates.h"
 #ifdef SC64_CAMPAIGN_CONTROLLER_HOST_STAGE
 /* Transient source controller, distinct from retained CHK origin. A reused
  * slot starts unknown; only authenticated source events can bind it. */
@@ -2196,7 +2262,7 @@ static int race_t5_unit_product_available(int owner, int raw_owner, int type);
 static Sc64T6MissionState race_t6;
 #ifdef SC64_TERRAN_LATE_RUNTIME
 static int race_late_building_in_flight(const Building *q);
-static int race_late_airborne(int slot);
+static int (race_late_airborne)(int slot);
 static int race_late_lift(int slot);
 static int race_late_flight_order(int slot, int x, int y, int land);
 static void race_late_flight_tick(void);
@@ -2208,7 +2274,7 @@ static int race_t6_active(void)
 static int race_t6_init(void), race_t6_tick(void);
 static int sc64_t6_runtime_owner(unsigned source);
 static int sc64_t6_owners_hostile(int owner, int other);
-static int race_t6_unit_burrowed(int slot);
+static int (race_t6_unit_burrowed)(int slot);
 static void race_t6_unit_created(int slot);
 static void race_t6_building_died(int owner, int raw_owner);
 static int race_t6_unit_product_available(int owner, int raw_owner, int type);
@@ -2327,7 +2393,7 @@ static int race_z7_egg_cancel_available(void);
 static int race_z7_egg_cancel_selected(void);
 #endif
 #ifdef SC64_P6_COMBAT_ENABLED
-static int race_p6_combat_unit_burrowed(int slot);
+static int (race_p6_combat_unit_burrowed)(int slot);
 static int race_p6_combat_target_detected(int target, int viewer_owner);
 static int race_p6_combat_infested_attack(Unit *q, int target);
 static int race_p6_combat_burrow_release_tick(void);
@@ -2674,9 +2740,8 @@ static int race_nuke_silo_status(int slot);
 static const char *race_nuke_menu_label(int action);
 #endif
 static void race_add_owner_resources(int owner,int ore,int vespene);
-#ifdef SC64_SHARED_TRANSPORT
 static int race_owner_minerals(int owner), race_owner_gas(int owner);
-#endif
+static const int race_bot_owner_ids[3] = { ENEMY, RESCUABLE, 4 };
 static int race_save_game(void),race_load_game(void);
 static void race_campaign_init(void),race_campaign_tick(void);
 #ifdef SC64_EXPERIMENTAL_RESEARCH_CAMPAIGN_JOBS
@@ -2685,6 +2750,10 @@ static int race_campaign_owner(const Sc64RaceMap *map, int raw_owner);
 #endif
 #include "field_menu_repeat.h"
 static int screen, menu_open, menu_cursor, help, won, lost, result_timer;
+#ifdef SC64_RACES
+/* Presentation state. A journal always restores the ordinary result panel. */
+static u8 custom_result_overview;
+#endif
 static int cx, cy, camx, camy, toast_timer, toast_id, enemy_timer, wave;
 /* Transient controller gesture, deliberately outside the persistent save. */
 static int box_state, box_anchor_x, box_anchor_y, box_end_x, box_end_y;
@@ -2743,6 +2812,16 @@ volatile u32 sc64_order_setup_cycles, sc64_order_query_cycles, sc64_order_move_c
 static int nearest_refinery(int x, int y);
 static void update_exploration(void);
 static int owner_command_center(int owner);
+#ifdef SC64_IMPORTED_MISSION
+static void sc64_start_human_workers_mining(void);
+static void sc64_command_delay_flush(void), sc64_command_delay_reset(void),
+    sc64_command_delay_forget(int), sc64_command_delay_input_end(void);
+#define SC64_CMD_FORGET(i) sc64_command_delay_forget(i)
+#define SC64_CMD_INPUT_END() sc64_command_delay_input_end()
+#else
+#define SC64_CMD_FORGET(i) ((void)0)
+#define SC64_CMD_INPUT_END() ((void)0)
+#endif
 static int currently_visible(int x, int y);
 #ifdef SC64_SHARED_BUNKER
 static void race_bunker_clear_slot(int slot);
@@ -2754,8 +2833,10 @@ static void sc64_direct_attack_clear_references(int entity);
 static int sc64_direct_attack_find_target(int x, int y);
 static int sc64_direct_attack_issue_target(int target);
 static void sc64_direct_attack_tick_unit(int slot);
-static void tick_combat(Unit *q, int target);
 #endif
+/* validated: see sc64_combat_validated.h. */
+static void tick_combat_from(Unit *q, int target, int validated);
+#define tick_combat(q, target) tick_combat_from((q), (target), 0)
 #ifdef SC64_NEAREST_RESOURCE_DEPOT
 #ifndef SC64_RACES
 #error "SC64_NEAREST_RESOURCE_DEPOT requires the race campaign runtime"
@@ -2939,6 +3020,9 @@ dist2(int x, int y, int a, int c)
     return dx * dx + dy * dy;
 }
 static void invalidate_path_grid(void);
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
+static void frontier_path_grid_building_added(int i);
+#endif
 static void
 toast(int id)
 {
@@ -3053,6 +3137,10 @@ building_cost(int type)
 	return 150;
     if (type == B_ENG_BAY)
 	return 125;
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (type == B_COMMAND)
+        return 400;
+#endif
     return 0;
 }
 
@@ -3090,6 +3178,9 @@ find_build_slot(void)
 static int
 spawn_unit(int owner, int type, int x, int y)
 {
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_active = 0;
+#endif
 #ifdef SC64_CONTACT_MEMO_ENABLED
     SC64_CONTACT_MEMO_INVALIDATE();
 #endif
@@ -3097,6 +3188,7 @@ spawn_unit(int owner, int type, int x, int y)
     int i = find_unit_slot();
     if (i < 0)
 	return -1;
+    SC64_CMD_FORGET(i);
 #if defined(SC64_MINERAL_FIFO) || defined(SC64_PACKED_MINERAL_FIFO)
     sc64_mineral_fifo_remove(&mineral_fifo, (unsigned)i);
 #endif
@@ -3126,6 +3218,9 @@ spawn_unit(int owner, int type, int x, int y)
 #endif
 #ifdef SC64_IMPACT_EVENTS
     race_impact_clear_target(i);
+#endif
+#ifdef SC64_SHIELD_FLASH_ENABLED
+    sc64_shield_flash_clear_actor(i);
 #endif
 #ifdef SC64_PROJECTILE_DEPTH
     sc64_trace_forget_ref(i);
@@ -3327,194 +3422,7 @@ static inline int sc64_unit_armor_upgrade_level(const Unit *q)
 #endif
 }
 
-static int
-spawn_build(int owner, int type, int x, int y, int constructing)
-{
-    int i = find_build_slot();
-    if (i < 0)
-	return -1;
-#ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS
-    /* Skip an unresolved dead slot without starving other free slots. */
-    while (i<MAX_BUILDINGS && (b[i].alive || sc64_pr_stage_job_marked(&b[i]))) ++i;
-    if (i>=MAX_BUILDINGS) return -1;
-#endif
-#ifdef SC64_SHARED_NUKE_PROBE
-    race_nuke_forget_building(i);
-#endif
-#ifdef SC64_RANGE_WORK
-    sc64_range_route_forget_target(MAX_UNITS+i);
-#endif
-#if SC64_PSC_TARGET_HOOK
-    race_scarab_probe_target_invalidate(MAX_UNITS+i);
-#endif
-#ifdef SC64_BATTLECRUISER_YAMATO_EXPERIMENT
-    race_bc_yamato_target_removed((unsigned)(MAX_UNITS+i));
-#endif
-#ifdef SC64_CAMPAIGN_CONTROLLER_HOST_STAGE
-    sc64_current_building[i] = 255;
-#endif
-    /* Destruction leaves the selection index on the dead slot; a new
-       structure there must not inherit it (and its selected vital bar). */
-    if (selected_building == i)
-        selected_building = -1;
-#ifdef SC64_P7_PROJECTILES_ENABLED
-    race_p7_projectile_clear_references(MAX_UNITS+i);
-#endif
-#ifdef SC64_IMPACT_EVENTS
-    race_impact_clear_target(MAX_UNITS + i);
-#endif
-#ifdef SC64_PROJECTILE_DEPTH
-    sc64_trace_forget_ref(MAX_UNITS + i);
-#endif
-#ifdef SC64_DIRECT_ATTACK
-    sc64_direct_attack_clear_references(MAX_UNITS + i);
-#endif
-#ifdef SC64_BATTERY_SERVICE_ENABLED
-    race_battery_clear_building_references(i);
-#endif
-#ifdef SC64_SHARED_BUNKER
-    race_bunker_clear_slot(i);
-#endif
-#ifdef SC64_NYDUS_ENABLED
-    race_nydus_note_building_lost(i);
-#endif
-    b[i].x = x;
-#if defined(SC64_BACKWATER) || defined(SC64_UNIFIED)
-#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-    invincible_buildings[i] = (u8)(
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-        (sc64_zp_building_flags(type) & SC64_ZP_ACTOR_INVINCIBLE) != 0 ||
-#endif
-#ifdef SC64_T4_RUNTIME
-        sc64_race_t4_building_intrinsically_invincible(type)
-#else
-        0
-#endif
-        );
-#else
-    invincible_buildings[i] = 0;
-#endif
-#endif
-    b[i].y = y;
-    b[i].owner = owner;
-    b[i].type = type;
-    b[i].alive = 1;
-    b[i].queue_head = 0;
-    b[i].queue_count = 0;
-    b[i].queue_progress = 0;
-    b[i].build_progress = 0;
-    b[i].under_construction = constructing;
-    b[i].level = 0;
-    b[i].maxhp = type == B_COMMAND ? 1500 : type == B_HATCHERY ? 1250 :
-	type == B_BUNKER ? 350 : type == B_INFESTED_COMMAND ? 1500 : type == B_CREEP_COLONY ? 400 :
-	type == B_BARRACKS ? 1000 : type == B_ACADEMY ? 600 : type == B_ENG_BAY ? 850 :
-	type == B_REFINERY ? 750 : 500;
-#ifdef SC64_RACES
-    b[i].maxhp=sc64_race_building_max_hp(type);
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-    { int hp = sc64_zp_building_default_hp(type); if (hp) b[i].maxhp = hp; }
-#endif
-#ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
-    sc64_pr_hp_debt[MAX_UNITS+i]=0;
-#endif
-    b[i].shield=sc64_race_building_shields(type);
-    b[i].raw_type=b[i].raw_owner=-1;b[i].flags=b[i].shield_remainder=0;
-    if (race_building_can_burn(&b[i])) b[i].shield_remainder=NEUTRAL*256;
-#ifdef SC64_ZP_CAMPAIGN_ACTORS
-    { const Sc64ZpBuildingFact *zp = sc64_zp_building_fact(type);
-      if (zp) { b[i].shield = zp->shields;
-        b[i].raw_type = sc64_race_raw_building(type); } }
-#endif
-#ifdef SC64_CONSTRUCTION_HP
-    if (constructing)
-        b[i].shield = (unsigned short)sc64_construction_shield_start(b[i].shield);
-#endif
-#ifdef SC64_P5_SHUTTLE_ENABLED
-    if (race_p5_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_p5_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z6_RUNTIME
-    if (race_z6_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_z6_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z7_RUNTIME
-    if (race_z7_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = race_z7_product_source_owner(owner);
-    }
-#endif
-#ifdef SC64_Z8_RUNTIME
-    race_z8_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_Z9_RUNTIME
-    race_zl_note_building_spawn(i, owner, type);
-#endif
-#if defined(SC64_P7_OBSERVER_ENABLED) || defined(SC64_P7_BATTERY_ENABLED)
-    if (race_p7_active() && owner == SIDE) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = 7;
-    }
-#endif
-#ifdef SC64_P8_RUNTIME
-    race_p8_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_P9_RUNTIME
-    race_p9_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_P10_RUNTIME
-    race_p10_note_building_spawn(i, owner, type);
-#endif
-#ifdef SC64_BATTERY_SERVICE_ENABLED
-    if (race_battery_active() && sc64_race_raw_building(type) == 172) {
-        b[i].queue_progress = 100 * 256;
-        b[i].level = 0;
-        for (int q=0;q<5;++q) b[i].queue[q]=0;
-    }
-#endif
-#ifdef SC64_T5_RUNTIME
-    if (race_t5_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = owner == SIDE ? 0 : owner == ENEMY ? 6 :
-                         owner == RESCUABLE ? 3 : -1;
-    }
-#endif
-#ifdef SC64_T6_RUNTIME
-    if (race_t6_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = owner == SIDE ? 0 : owner == ENEMY ? 1 :
-                         owner == 4 ? 4 : -1;
-    }
-#endif
-#ifdef SC64_TERRAN_LATE_RUNTIME
-    if (race_late_active()) {
-        b[i].raw_type = sc64_race_raw_building(type);
-        b[i].raw_owner = sc64_terran_late_product_source_owner(owner);
-    }
-#endif
-    b[i].larva=3;b[i].larva_timer=0;
-#endif
-#ifdef SC64_CONSTRUCTION_HP
-    b[i].hp = constructing ? sc64_construction_hp_start(b[i].maxhp) : b[i].maxhp;
-#else
-    b[i].hp = constructing ? 1 : b[i].maxhp;
-#endif
-#if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
-    if (owner == SIDE && type == B_COMMAND && !constructing) supply_cap += 20;
-#endif
-    invalidate_path_grid();
-    if (constructing) game_audio_foundation(&b[i]);
-    return i;
-}
-
-static int
-building_complete(int i)
-{
-    return i >= 0 && i < MAX_BUILDINGS && b[i].alive && !b[i].under_construction;
-}
+#include "building_spawn.h"
 
 static int
 has_building(int owner, int type)
@@ -3545,16 +3453,16 @@ static int
 geyser_at(int x, int y)
 {
     int i;
-    for (i = 0; i < geyser_count; i++) {
-        if (dist2(x, y, geysers[i].x, geysers[i].y) < 15 * 15)
+    for (i = 0; i < field_geyser_count; i++) {
+        if (dist2(x, y, field_geysers[i].x, field_geysers[i].y) < 15 * 15)
             return i;
 #if defined(SC64_RACES) && defined(SC64_HAS_SPRITES)
         /* Match the actual opaque geyser art. The crop is wider than the
          * 15-pixel center radius, and its canvas offset is asymmetric. */
         const Sc64SpriteFrame *sprite = mission_geyser_sprite();
         if (sprite && sprite->pixels && sprite->w && sprite->h) {
-            int left = geysers[i].x - sprite->canvas_w / 2 + sprite->offset_x;
-            int top = geysers[i].y - sprite->canvas_h / 2 + sprite->offset_y;
+            int left = field_geysers[i].x - sprite->canvas_w / 2 + sprite->offset_x;
+            int top = field_geysers[i].y - sprite->canvas_h / 2 + sprite->offset_y;
             if (x >= left && x < left + sprite->w &&
                 y >= top && y < top + sprite->h) {
                 int px = x - left, py = y - top;
@@ -3565,6 +3473,14 @@ geyser_at(int x, int y)
 #endif
     }
     return -1;
+}
+
+static int __attribute__((noinline))
+paid_refinery_cancel_available(const Building *q)
+{
+    return q->type == B_REFINERY && q->level == PAID_REFINERY &&
+        q->alive && q->owner == SIDE && q->under_construction && q->hp > 0 &&
+        !q->queue_count && geyser_at(q->x, q->y) >= 0;
 }
 
 #if defined(SC64_CV5_COVER) && defined(SC64_RACES) && !defined(SC64_RACES_COVER_DATA)
@@ -3607,6 +3523,10 @@ terrain_provides_cover(int x, int y)
 }
 #endif
 
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+#include "sc64_outpost_grid.h"
+#endif
+
 static int
 terrain_blocked(int col, int row)
 {
@@ -3620,8 +3540,12 @@ terrain_blocked(int col, int row)
 #ifdef SC64_IMPORTED_SKIRMISH
     if(race_skirmish_map>0)return (sc64_skirmish_maps[race_skirmish_map-1].blocked[col+row*MAP_COLS]&1) != 0;
 #endif
+#ifdef SC64_OUTPOST_GRID_SEED
+    return sc64_outpost_blocked(col, row);
+#else
     return (col==31&&row>3&&row<60&&!(row>=14&&row<=18)&&!(row>=45&&row<=49))||
            (row==31&&col>3&&col<60&&!(col>=14&&col<=18)&&!(col>=45&&col<=49));
+#endif
 #else
 #ifdef SC64_SKIRMISH
 #ifdef SC_ORIGINAL_SKIRMISH
@@ -3665,8 +3589,13 @@ invalidate_path_grid(void)
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_CACHE)
     frontier_route_cache_invalidate();
 #endif
+#ifdef SC_ORIGINAL_SKIRMISH
+    frontier_depot_count = -1;
+#endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    if (sc64_depot_scan_count >= 0)
+        sc64_depot_scan_count = SC64_DEPOT_SCAN_DIRTY;
 #endif
     path_grid_valid = 0;
 #ifdef SC64_DIRECT_FIRING_POINTS
@@ -3732,8 +3661,8 @@ can_place_except_worker(int type, int x, int y, int worker)
 #ifdef SC64_RACES
 	/* The cursor may be anywhere on the visible source geyser crop; keep the
 	 * placed race gas structure centered on the resource it will harvest. */
-	x = geysers[geyser].x;
-	y = geysers[geyser].y;
+	x = field_geysers[geyser].x;
+	y = field_geysers[geyser].y;
 #endif
 	for (i = 0; i < MAX_BUILDINGS; i++)
 	    if (b[i].alive
@@ -3757,8 +3686,8 @@ can_place_except_worker(int type, int x, int y, int worker)
     /* Reserve the geyser footprint before its Extractor/Assimilator exists.
        Adjacent 24px centers overlap the 18px navigation footprints and can
        seal a gas worker between its refinery and a new tech structure. */
-    for(i=0;i<geyser_count;i++)
-        if(dist2(x,y,geysers[i].x,geysers[i].y)<36*36)return 0;
+    for(i=0;i<field_geyser_count;i++)
+        if(dist2(x,y,field_geysers[i].x,field_geysers[i].y)<36*36)return 0;
     for(i=0;i<MAX_MINERALS;i++)
         if(m[i].amount>0&&dist2(x,y,m[i].x,m[i].y)<24*24)return 0;
 #endif
@@ -3821,62 +3750,7 @@ is_traversable(int col, int row, int from_cell)
 #include "sc64_depot_goal.h"
 _Static_assert(MAX_BUILDINGS < 0x4000, "facility slot keys must fit the tagged route namespace");
 
-#ifndef SC64_IMPORTED_MISSION
-/* Keep column and row in the queue so visiting a tile never divides by the
- * map width. Each entry inherits the first step of the parent that found it. */
-_Static_assert(MAP_COLS <= 256 && MAP_ROWS <= 256, "walk queue packs tile coordinates in bytes");
-
-static inline __attribute__((always_inline)) int
-walk_search_begin(int cell, int packed)
-{
-    if (!path_grid_valid)
-        build_path_grid();
-    if (++bfs_generation == 0) {
-        memset(bfs_seen, 0, sizeof(bfs_seen));
-        bfs_generation = 1;
-    }
-    bfs_seen[cell] = bfs_generation;
-    bfs_first[cell] = (u16)packed;
-    bfs_queue[0] = (u16)packed;
-    return 1;
-}
-
-static inline __attribute__((always_inline)) void
-walk_search_enqueue(int cell, int packed, int first, int *tail)
-{
-    if (bfs_seen[cell] == bfs_generation || !SC64_GRID_GET(path_walkable, cell))
-        return;
-    bfs_seen[cell] = bfs_generation;
-    bfs_first[cell] = (u16)(first < 0 ? packed : first);
-    bfs_queue[(*tail)++] = (u16)packed;
-}
-
-static inline __attribute__((always_inline)) int
-walk_search_expand(int packed, int col, int row, int cell, int start, int tail)
-{
-    int first = cell == start ? -1 : bfs_first[cell];
-    /* Keep the original neighbor order for equally short approaches. The
-     * blocked start can be processed but is already seen and never reentered. */
-    if (col + 1 < MAP_COLS)
-        walk_search_enqueue(cell + 1, packed + 1, first, &tail);
-    if (col > 0)
-        walk_search_enqueue(cell - 1, packed - 1, first, &tail);
-    if (row + 1 < MAP_ROWS)
-        walk_search_enqueue(cell + MAP_COLS, packed + 256, first, &tail);
-    if (row > 0)
-        walk_search_enqueue(cell - MAP_COLS, packed - 256, first, &tail);
-    return tail;
-}
-
-static inline __attribute__((always_inline)) void
-walk_search_step(int cell, int *next_x, int *next_y)
-{
-    unsigned first = bfs_first[cell];
-    *next_x = (first & 255u) * 16 + 8;
-    *next_y = (first >> 8) * 16 + 8;
-}
-
-#endif
+#include "walk_search.h"
 
 /* Breadth-first on the bounded walk grid; return the first tile toward goal. */
 static int GBA_HOT
@@ -3897,22 +3771,31 @@ path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
     if (cached >= 0) return cached;
     if (!path_grid_valid) build_path_grid();
     int first = frontier_shortest_axis_step(start_col, start_row, goal_col, goal_row);
+#ifdef SC_FRONTIER_ROUTE_SEPARATOR
+    if (first == -1) first = frontier_separator_step(start_col, start_row, goal_col, goal_row);
+#endif
+#ifdef SC_FRONTIER_ROUTE_BIT_SPANS
+    if (first == -1) first = frontier_route_span_step(start_col, start_row, goal_col, goal_row);
+#ifdef SC_FRONTIER_ROUTE_DETOUR
+    if (first == -1) first = frontier_detour_step(start_col, start_row, goal_col, goal_row);
+#endif
+#endif
     if (first != -1) {
         frontier_route_cache_put(start, goal, first);
         return frontier_route_result(first, tx, ty, next_x, next_y);
     }
 #endif
-    int tail = walk_search_begin(start, start_col + start_row * 256);
+    int tail = walk_search_begin(start, start_col, start_row);
     int goal_open = SC64_GRID_GET(path_walkable, goal_col + goal_row * MAP_COLS);
     while (head < tail) {
 	int packed = bfs_queue[head++];
-	int col = packed & 255, row = packed >> 8;
-	int cell = col + row * MAP_COLS;
+	int cell = walk_search_cell(packed);
+	int col = walk_search_col(packed), row = walk_search_row(packed);
 	if (FAST_ABS(col - goal_col) <= 1 && FAST_ABS(row - goal_row) <= 1) {
 	    int d = (col - goal_col) * (col - goal_col) + (row - goal_row) * (row - goal_row);
 	    if (d < bestd) {
 		bestd = d;
-		best = cell;
+		best = packed;
 	    }
 	    /* A blocked building/terrain target is approached from its nearest
 	     * reachable neighbour. Do not flood the entire map seeking that same
@@ -3922,18 +3805,19 @@ path_next_tile(int x, int y, int tx, int ty, int *next_x, int *next_y)
 	}
 	tail = walk_search_expand(packed, col, row, cell, start, tail);
     }
+    int result = best < 0 ? -1 : walk_search_cell(best) == start ? -2 :
+                 (int)walk_search_first(best, start);
 #if defined(SC_ORIGINAL_SKIRMISH) && defined(SC_FRONTIER_ROUTE_CACHE)
-    frontier_route_cache_put(start, goal_col + goal_row * MAP_COLS,
-                             best < 0 ? -1 : best == start ? -2 : bfs_first[best]);
+    frontier_route_cache_put(start, goal, result);
 #endif
-    if (best < 0)
-	return 0;
-    if (best == start) {
-	*next_x = tx;
-	*next_y = ty;
-	return 1;
+    if (result == -1)
+        return 0;
+    if (result == -2) {
+        *next_x = tx;
+        *next_y = ty;
+        return 1;
     }
-    walk_search_step(best, next_x, next_y);
+    walk_search_step((unsigned)result, next_x, next_y);
     return 1;
 #endif
 }
@@ -3949,20 +3833,21 @@ worker_depot_next(int x, int y, int home, int *next_x, int *next_y)
 #else
     int col = limit(x / 16, 0, MAP_COLS - 1), row = limit(y / 16, 0, MAP_ROWS - 1);
     int start = col + row * MAP_COLS, head = 0, goal = -1, gx = 0, gy = 0;
-    int tail = walk_search_begin(start, col + row * 256);
+    int tail = walk_search_begin(start, col, row);
     while (head < tail) {
         int packed = bfs_queue[head++];
-        col = packed & 255; row = packed >> 8;
-        int cell = col + row * MAP_COLS;
+        int cell = walk_search_cell(packed);
+        col = walk_search_col(packed);
+        row = walk_search_row(packed);
         if (SC64_GRID_GET(path_walkable, cell) &&
             sc64_depot_cell_point(b[home].x, b[home].y, col, row, &gx, &gy)) {
-            goal = cell; break;
+            goal = packed; break;
         }
         tail = walk_search_expand(packed, col, row, cell, start, tail);
     }
     if (goal < 0) return 0;
-    if (goal == start) { *next_x = gx; *next_y = gy; return 1; }
-    walk_search_step(goal, next_x, next_y);
+    if (walk_search_cell(goal) == start) { *next_x = gx; *next_y = gy; return 1; }
+    walk_search_step(walk_search_first(goal, start), next_x, next_y);
     return 1;
 #endif
 }
@@ -4066,39 +3951,69 @@ direct_path_clear(int x, int y, int tx, int ty)
 }
 
 #ifdef SC64_RACES
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+/* Collision extents depend only on the compiled type facts. Unknown types
+ * use the ordinary radius. Keep the maximum independent of live slots so
+ * births, morphs and cargo changes cannot make it stale. */
+static unsigned __attribute__((noinline))
+unit_collision_radius_bound(void)
+{
+    static unsigned bound;
+    if (bound) return bound;
+    bound = 6;
+    int type_count = SC_RU_COUNT;
+#ifdef SC64_FACT_TABLES
+    if (type_count < (int)SC64_FACT_UNIT_COUNT) type_count = SC64_FACT_UNIT_COUNT;
+#endif
+    for (int type = 0; type < type_count; ++type) {
+        int radius = sc64_game_unit_collision_radius(type);
+        if (radius > (int)bound) bound = (unsigned)radius;
+    }
+    return bound;
+}
+#endif
+
 static int __attribute__((noinline))
 unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 {
-    for (int i = 0; i < MAX_UNITS; ++i)
-        if (&u[i] != q && u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_NONCOLLIDING(&u[i])) {
-#ifdef SC64_P6_COMBAT_ENABLED
-            if (race_p6_combat_unit_burrowed(i)) continue;
-#endif
-            int radius = 6;
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
-            int mover_radius = sc64_game_unit_collision_radius(q->type);
-            int candidate_radius = sc64_game_unit_collision_radius(u[i].type);
-            radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
-#endif
-            if (u[i].type == U_CHRYSALIS ||
-                sc64_race_unit_flying(u[i].type) != sc64_race_unit_flying(q->type))
-                continue;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
-            if ((sc64_game_unit_actor_flags(u[i].type) &&
-                 !(sc64_game_unit_actor_flags(u[i].type)&SC64_GAME_ACTOR_COLLIDABLE)) ||
-                (sc64_game_unit_actor_flags(q->type) &&
-                 !(sc64_game_unit_actor_flags(q->type)&SC64_GAME_ACTOR_COLLIDABLE)))
-                continue;
+    unsigned mover_flags = sc64_game_unit_actor_flags(q->type);
+    if (mover_flags && !(mover_flags & SC64_GAME_ACTOR_COLLIDABLE)) return 1;
 #endif
-            /* Exact broad-phase reject avoids a distance calculation for
-             * distant actors when the per-frame bucket index is unavailable. */
-            if (u[i].x - nx >= radius || nx - u[i].x >= radius ||
-                u[i].y - ny >= radius || ny - u[i].y >= radius) continue;
-            int next_distance = dist2(nx, ny, u[i].x, u[i].y);
-            if (next_distance < radius * radius &&
-                next_distance <= dist2(q->x, q->y, u[i].x, u[i].y))
-                return 0;
-        }
+    int mover_flying = sc64_race_unit_flying(q->type);
+    unsigned reach = 5;
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+    int mover_radius = sc64_game_unit_collision_radius(q->type);
+    reach = unit_collision_radius_bound() - 1;
+#endif
+    unsigned min_x = (unsigned)nx - reach, min_y = (unsigned)ny - reach;
+    unsigned span = reach * 2 + 1;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        const Unit *candidate = &u[i];
+        if (!candidate->alive || candidate == q) continue;
+        /* Reject distant slots before inspecting their type and state. */
+        if ((unsigned)candidate->x - min_x >= span ||
+            (unsigned)candidate->y - min_y >= span) continue;
+        if (SC64_TRANSPORT_LOADED(candidate) || SC64_SCARAB_NONCOLLIDING(candidate) ||
+            candidate->type == U_CHRYSALIS ||
+            sc64_race_unit_flying(candidate->type) != mover_flying) continue;
+#ifdef SC64_P6_COMBAT_ENABLED
+        if (race_p6_combat_unit_burrowed(i)) continue;
+#endif
+#if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
+        unsigned flags = sc64_game_unit_actor_flags(candidate->type);
+        if (flags && !(flags & SC64_GAME_ACTOR_COLLIDABLE)) continue;
+#endif
+        int radius = 6;
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+        int candidate_radius = sc64_game_unit_collision_radius(candidate->type);
+        radius = mover_radius > candidate_radius ? mover_radius : candidate_radius;
+#endif
+        int next_distance = dist2(nx, ny, candidate->x, candidate->y);
+        if (next_distance < radius * radius &&
+            next_distance <= dist2(q->x, q->y, candidate->x, candidate->y))
+            return 0;
+    }
     return 1;
 }
 #endif
@@ -4139,6 +4054,9 @@ unit_step_clear(const Unit *q, int nx, int ny)
 #endif
 }
 
+#ifdef SC_FRONTIER_STEERING
+#include "frontier_steering.h"
+#endif
 #ifdef SC64_RACES
 /* Keep fact lookup and endpoint arithmetic in ROM: large campaign profiles
  * have very little spare IWRAM. The path/collision loops remain hot. */
@@ -4200,6 +4118,10 @@ sc64_steer_best_direction(Unit *q, int speed, int from_cell,
     }
     return best;
 }
+#endif
+
+#ifdef SC64_RACES
+#include "sc64_ally_yield.h"
 #endif
 
 static void GBA_HOT
@@ -4282,11 +4204,15 @@ move_toward(Unit * q, int tx, int ty)
 #endif
 	return;
     }
-    if (!unit_step_clear(q, nx, ny)) {
+    if (!unit_step_clear(q, nx, ny)
+#ifdef SC64_RACES
+        && !sc64_move_blocked(q, nx, ny)
+#endif
+       ) {
 	static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
 	static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
 	int best = -1;
-#if !defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST)
+#if !defined(SC_FRONTIER_STEERING) && (!defined(SC64_Z7_RUNTIME) || !defined(SC64_COLLISION_STEER_LIST))
 	int i, best_cost = 0x7fffffff;
 #endif
 	int from_cell = q->x / 16 + (q->y / 16) * MAP_COLS;
@@ -4313,6 +4239,8 @@ move_toward(Unit * q, int tx, int ty)
 	    }
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
+#elif defined(SC_FRONTIER_STEERING)
+	best = frontier_steer_best(q, speed, from_cell, dx, dy);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,
@@ -4347,6 +4275,9 @@ move_toward(Unit * q, int tx, int ty)
 	}
 	nx = q->x + dx[best] * speed; ny = q->y + dy[best] * speed;
     }
+#ifdef SC_FRONTIER_TARGET_GRID
+    if (((q->x ^ nx) | (q->y ^ ny)) >> 5) frontier_target_cross(q, nx, ny);
+#endif
     q->x = nx;
     q->y = ny;
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
@@ -4932,6 +4863,7 @@ sc64_direct_attack_issue_target(int target)
         sc64_worker_gather_pending_set(q, 0);
 #endif
         q->order = ORDER_ATTACK_TARGET;
+        SC64_CMD_FORGET(i);
         q->target = target;
         q->tx = target_x(target);
         q->ty = target_y(target);
@@ -5142,6 +5074,7 @@ destroy_building(int slot, int source_owner)
 {
     Building *q = &b[slot];
     if (!q->alive) return;
+    if (q->type == B_REFINERY) q->level = 0;
 #ifdef SC64_SHARED_NUKE_PROBE
     race_nuke_detach_addon(slot);
 #endif
@@ -5263,6 +5196,9 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
 #ifdef SC64_TEST_HIT_OBSERVER
     SC64_TEST_HIT_OBSERVER(target, damage, source_type, source_owner);
 #endif
+#ifdef SC64_TEST_HIT_APPLIED
+    SC64_TEST_HIT_APPLIED(target, source_type, source_owner);   /* host-only scope guard */
+#endif
 #ifdef SC64_Z6_RUNTIME
     if (!(hit_flags & SC64_HIT_SKIP_HALLUCINATION_SCALE)) damage = race_z6_hallucination_incoming_damage(target, damage);
 #endif
@@ -5314,6 +5250,9 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
         if (*shield>0) damage=sc64_pr_stage_shield_reduce(target,damage);
 #endif
         int absorbed=*shield<damage?*shield:damage;*shield-=absorbed;damage-=absorbed;
+#ifdef SC64_SHIELD_FLASH_ENABLED
+        sc64_shield_flash_hit(target,absorbed,*shield);
+#endif
     }
     if(!damage)return;
 #endif
@@ -5415,6 +5354,9 @@ hit_target_impl_ex(int target, int damage, int source_type, int source_owner,
 	    if (u[target].owner == SIDE)
 		supply_used -= unit_slot_supply(&u[target]);
 	    u[target].alive = 0;
+#ifdef SC_FRONTIER_FACTION
+            if (target == frontier_evac_courier) frontier_evac_courier = -1;
+#endif
 #ifdef SC64_SHARED_NUKE_PROBE
             (void)race_nuke_abort(target);
 #endif
@@ -5489,14 +5431,17 @@ hit_stock_building_target(const Building *source,int target,int damage)
     unsigned steps=race_impact_building_steps(source,target,flying);
     if (steps) {
         if (race_impact_full()) return 0;
+        SC64_SHIELD_NOTE_LAUNCH(target,source->x,source->y);
         race_impact_launch(target,damage,1,source->owner,
                            stock?attack.weapon->damage_class:-1,U_MARINE,steps);
         return 1;
     }
 #endif
+    SC64_SHIELD_HIT_FROM(source->x,source->y,target);
     if (stock)
         hit_target_impl(target,damage,U_MARINE,source->owner,attack.weapon->damage_class);
     else hit_target(target,damage,U_MARINE,source->owner);
+    SC64_SHIELD_HIT_DONE();
     return 1;
 }
 #endif
@@ -5622,9 +5567,16 @@ spawn_imported_mission(void)
 #include "sc64_backwater_adapter.h"
 #endif
 
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_missions.h"
+#endif
+
 static void
 init_state(void)
 {
+#ifdef SC64_IMPORTED_MISSION
+    sc64_command_delay_reset();
+#endif
 #if defined(SC64_MINERAL_FIFO) || defined(SC64_PACKED_MINERAL_FIFO)
     memset(&mineral_fifo, 0, sizeof(mineral_fifo));
     mineral_fifo_enabled = 1;
@@ -5670,6 +5622,7 @@ init_state(void)
     reset_selection_gestures();
     mode=MODE_NORMAL;menu=menu_open=menu_cursor=help=0;
     screen=SCREEN_PLAY;selected_building=-1;result_timer=0;
+    custom_result_overview = 0;
     toast_timer=toast_id=enemy_timer=wave=0;
     weapons_level=armor_level=weapons_research=armor_research=0;
     mission_objective_stage=mission_unsupported_count=0;
@@ -5765,6 +5718,9 @@ init_state(void)
 #endif
     if (mission_unsupported_count) toast(14);
     update_exploration();
+#ifndef SC64_SKIRMISH
+    sc64_start_human_workers_mining();
+#endif
     return;
 #endif
     minerals = 500;
@@ -5801,7 +5757,16 @@ init_state(void)
     seed = 0x51a7c0deu;
     screen = SCREEN_PLAY;
 #ifdef SC_ORIGINAL_SKIRMISH
+#ifdef SC_FRONTIER_FACTION
+    frontier_evac_courier = -1;
+    if (frontier_campaign_selected >= 0)
+        frontier_campaign_configure(frontier_campaign_selected);
+#endif
     skirmish_init();
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0)
+        frontier_campaign_spawn(frontier_campaign_selected);
+#endif
 #else
     spawn_build(SIDE, B_COMMAND, 76, 84, 0);
     spawn_build(ENEMY, B_HATCHERY, 314, 48, 0);
@@ -6004,6 +5969,9 @@ game_init(void)
     frontier_cpu_faction[2] = FRONTIER_FOUNDRY;
     frontier_cpu_team = 0;
     frontier_setup_row = FRONTIER_SETUP_MAP;
+    frontier_campaign_selected = -1;
+    frontier_evac_courier = -1;
+    frontier_campaign_completed = frontier_campaign_progress_load(SC_FRONTIER_FACTION);
 #endif
     help = 0;
     menu_open = 0;
@@ -6217,6 +6185,7 @@ sc64_worker_mineral_issue_selected(int patch)
             !IS_WORKER(u[i].type) || SC64_TRANSPORT_LOADED(&u[i])) continue;
         sc64_worker_reset_repair_for_gather(&u[i]);
         u[i].order = ORDER_MINE;
+        SC64_CMD_FORGET(i);
         u[i].target = patch;
         u[i].work_timer = 0;
         u[i].build = -1; /* A new gather command starts a new home-depot trip. */
@@ -6255,11 +6224,21 @@ remember_unit_tap(int picked)
     unit_tap_x = cx; unit_tap_y = cy;
 }
 
+#ifdef SC64_IMPORTED_MISSION
+#include "sc64_command_delay.h"
+#include "sc64_group_formation.h"
+#endif
 static int
 issue_order(int order, int tx, int ty)
 {
     int i, n = 0;
     int group_order = selected_count() > 1;
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_REACHABLE_FORMATION)
+    int group_dx = -16, group_dy = -8;
+#endif
+#ifdef SC64_IMPORTED_MISSION
+    Sc64GroupFormation formation = sc64_group_formation_begin(order, group_order, tx, ty);
+#endif
 #ifdef SC64_REACHABLE_FORMATION
     int route_hint_slots[4] = {-1, -1, -1, -1};
     int route_hint_roots[4] = {-1, -1, -1, -1};
@@ -6291,18 +6270,32 @@ issue_order(int order, int tx, int ty)
 #ifdef SC64_BATTLECRUISER_YAMATO_EXPERIMENT
             if (sc64_race_raw_unit(u[i].type)==12) u[i].work_timer&=~7;
 #endif
+#ifdef SC64_IMPORTED_MISSION
+            if (group_order && order == ORDER_MOVE && sc64_group_move_keeps_builder(&u[i])) continue;
+#endif
             if (IS_WORKER(u[i].type) &&
                 (u[i].order == ORDER_MINE || u[i].order == ORDER_GAS))
                 u[i].work_timer = 0;
 	    u[i].order = order;
+	    SC64_CMD_FORGET(i);
 #ifdef SC64_WORKER_CARGO_KIND
             sc64_worker_gather_pending_set(&u[i], 0);
 #endif
 	#ifdef SC64_REACHABLE_FORMATION
 	    if (group_order) {
+#ifdef SC64_IMPORTED_MISSION
+	        int slot_x, slot_y;
+	        sc64_group_formation_slot(&formation, &u[i], n, tx, ty, 1, &slot_x, &slot_y);
+#else
 	        int slot_x = limit(tx + ((n % 5) - 2) * 8, 8, WORLD_W - 8);
 	        int slot_y = limit(ty + ((n / 5) - 1) * 8, 8, WORLD_H - 8);
+#endif
+#ifdef SC64_IMPORTED_MISSION
+	        /* A kept formation's slots already connect to the point. */
+	        if (!sc64_race_unit_flying(u[i].type) && !(formation.keep && formation.ground)) {
+#else
 	        if (!sc64_race_unit_flying(u[i].type)) {
+#endif
 	            int use_cursor = formation_route_pair(u[i].x, u[i].y,
                 slot_x, slot_y, tx, ty, route_hint_slots, route_hint_roots,
                 &route_hint_next);
@@ -6319,8 +6312,20 @@ issue_order(int order, int tx, int ty)
 	    }
 	#else
 	    if (group_order) {
+#ifdef SC64_IMPORTED_MISSION
+		int slot_x, slot_y; /* tx/ty are s16 in compact-storage builds */
+		sc64_group_formation_slot(&formation, &u[i], n, tx, ty, 1, &slot_x, &slot_y);
+		u[i].tx = slot_x;
+		u[i].ty = slot_y;
+#elif defined(SC_ORIGINAL_SKIRMISH)
+        u[i].tx = limit(tx + group_dx, 8, WORLD_W - 8);
+        u[i].ty = limit(ty + group_dy, 8, WORLD_H - 8);
+        group_dx += 8;
+        if (group_dx == 24) { group_dx = -16; group_dy += 8; }
+#else
 		u[i].tx = limit(tx + ((n % 5) - 2) * 8, 8, WORLD_W - 8);
 		u[i].ty = limit(ty + ((n / 5) - 1) * 8, 8, WORLD_H - 8);
+#endif
 	    } else {
 		u[i].tx = tx;
 		u[i].ty = ty;
@@ -6337,6 +6342,12 @@ issue_order(int order, int tx, int ty)
 	toast(5);
     return n;
 }
+
+#ifdef SC64_IMPORTED_MISSION
+#define SC64_PLAYER_ORDER(o, x, y) sc64_command_delay_order((o), (x), (y))
+#else
+#define SC64_PLAYER_ORDER(o, x, y) issue_order((o), (x), (y))
+#endif
 
 static int
 find_selected_worker(void)
@@ -6387,6 +6398,8 @@ static int race_command_race(void)
     return worker >= 0 && u[worker].type == U_SCV ? R_TER : race_human;
 }
 #endif
+
+#include "construction_resume.h"
 
 /* Automatic construction selection must not steal an existing build order.
  * Explicit player orders may still interrupt construction normally. */
@@ -6440,6 +6453,14 @@ race_building_trains(int type)
     const Sc64RaceBuildingRule *r = sc64_race_building_rule(type);
     if (r && (r->flags & SC_RACE_F_PRODUCER)) return 1;
     return race_mode && sc64_skirmish_product_count((unsigned)sc64_race_raw_building(type)) > 0;
+}
+#endif
+
+#ifdef SC_ORIGINAL_SKIRMISH
+static int
+frontier_menu_count(int worker)
+{
+    return worker >= 0 ? MENU_COUNT : MENU_STOP + 1;
 }
 #endif
 
@@ -6526,10 +6547,12 @@ start_build(int type)
 	minerals += cost;
 	return;
     }
+    if (type == B_REFINERY) b[slot].level = PAID_REFINERY;
     if (IS_WORKER(u[i].type) &&
         (u[i].order == ORDER_MINE || u[i].order == ORDER_GAS))
         u[i].work_timer = 0;
     u[i].order = ORDER_BUILD;
+    SC64_CMD_FORGET(i);
     u[i].target = slot;
     u[i].tx = px;
     u[i].ty = py;
@@ -6542,70 +6565,7 @@ start_build(int type)
 #endif
 }
 
-static void
-stop_selected(void)
-{
-    int i;
-    for (i = 0; i < MAX_UNITS; i++)
-	if (u[i].alive && u[i].selected) {
-#ifdef SC64_SHARED_NUKE_PROBE
-            if (sc64_race_ordinary_ghost(u[i].type) && race_nuke_ghost_locked(i)) continue;
-#endif
-#ifdef SC64_WORKER_CARGO_KIND
-#ifdef SC64_T6_RUNTIME
-            int was_repair = u[i].order == ORDER_REPAIR;
-#else
-            int was_repair = 0;
-#endif
-#endif
-#ifdef SC64_EGG_RUNTIME
-            /* STOP is not Egg cancellation: retain its paid product/timer so
-             * the contextual CANCEL EGG action remains the only cancel path. */
-            if (u[i].type == SC64_EGG_ACTOR) continue;
-#endif
-#ifdef SC64_SCARAB_HUMAN_CONTROL_PROBE
-            if (sc64_race_raw_unit(u[i].type)==83) (void)race_scarab_stop_signal(i,0);
-#endif
-            if (IS_WORKER(u[i].type) &&
-                (u[i].order == ORDER_MINE || u[i].order == ORDER_GAS))
-                u[i].work_timer = 0;
-	    u[i].order = ORDER_IDLE;
-#ifdef SC64_WORKER_CARGO_KIND
-            sc64_worker_gather_pending_set(&u[i], 0);
-#endif
-#ifdef SC64_BATTLECRUISER_YAMATO_EXPERIMENT
-            if (sc64_race_raw_unit(u[i].type)==12) u[i].work_timer&=~7;
-#endif
-#ifdef SC64_BATTLECRUISER_ENERGY_EXPERIMENT
-            if (sc64_race_raw_unit(u[i].type) != 12)
-#endif
-#ifdef SC64_SCARAB_HUMAN_CONTROL_PROBE
-            if (sc64_race_raw_unit(u[i].type) != 83)
-#endif
-            SC64_PSC_KEEP_STATE(u[i])
-#ifdef SC64_Z5_CLOAK_ENABLED
-            if (!race_z5_cloak_actor(&u[i]))
-#endif
-#ifdef SC64_P6_STORM_ENABLED
-            if (!(race_p6_active() && u[i].raw_type == 79 && u[i].raw_owner == 2))
-#endif
-#ifdef SC64_Z6_CLOAK_ENABLED
-            if (!race_z6_cloak_actor(&u[i]))
-#endif
-#ifdef SC64_WORKER_CARGO_KIND
-            if (!IS_WORKER(u[i].type) || was_repair) u[i].carry = 0;
-            if (was_repair) {
-                sc64_worker_cargo_clear(&u[i]);
-                sc64_worker_gather_pending_set(&u[i], 0);
-            }
-#else
-	    u[i].carry = 0;
-#endif
-	    u[i].target = -1;
-	}
-    mode = MODE_NORMAL;
-    menu_open = 0;
-}
+#include "sc64_stop_selected.h"
 
 static void
 start_research(int type)
@@ -6895,7 +6855,7 @@ choose_command(int choice)
             else if (action == NUKE_MENU_ARMED) toast(NUKE_TOAST_ARMED);
             else if (action == NUKE_MENU_ABORT) {
                 for (int i = 0; i < MAX_UNITS; ++i)
-                    if (u[i].selected && u[i].owner == SIDE) (void)race_nuke_abort(i);
+                    if (u[i].selected && u[i].owner == SIDE && race_nuke_abort(i)) SC64_CMD_FORGET(i);
             }
             return;
         }
@@ -7000,6 +6960,12 @@ choose_command(int choice)
     }
 #endif
 #ifdef SC64_SHARED_TRANSPORT
+    if (!race_mode && choice == MENU_STOP + 1 && race_sk_transport_research_menu()) {
+        int result = race_skirmish_transport_tech.owner[0].remaining ?
+            race_sk_transport_cancel_owner(SIDE, 0) :
+            race_sk_transport_start_owner(SIDE, selected_building);
+        menu_open = 0; mode = MODE_NORMAL; toast(result ? 4 : 8); return;
+    }
     if (choice == MENU_STOP + 1 && race_shared_campaign_transport_menu_available()) {
         menu_open = 0; mode = MODE_UNLOAD; return;
     }
@@ -7202,6 +7168,14 @@ choose_command(int choice)
     case MENU_STOP:
 	stop_selected();
 	break;
+#ifdef SC_ORIGINAL_SKIRMISH
+    case MENU_FRONTIER_COMMAND:
+        if (find_selected_worker() >= 0) {
+            mode = MODE_BUILD;
+            menu = B_COMMAND;
+        }
+        break;
+#endif
     default:
 	mode = MODE_NORMAL;
 	break;
@@ -7280,7 +7254,7 @@ static int field_menu_count(void)
     if (race_p4_storm_menu_available()) return MENU_STOP + 2;
 #endif
 #ifdef SC64_SHARED_TRANSPORT
-    if (race_shared_campaign_transport_menu_available()) return MENU_STOP + 2;
+    if (race_sk_transport_research_menu() || race_shared_campaign_transport_menu_available()) return MENU_STOP + 2;
 #endif
     if (race_probe_cannon_command_available()) return MENU_STOP + 3;
     if (race_nexus_command_available()) return MENU_STOP + 2;
@@ -7319,7 +7293,7 @@ static int field_menu_count(void)
     if (race_battery_command_available()) return MENU_STOP+2;
 #endif
 #ifdef SC64_SHARED_TRANSPORT
-    if (race_shared_campaign_transport_menu_available()) return MENU_STOP + 2;
+    if (race_sk_transport_research_menu() || race_shared_campaign_transport_menu_available()) return MENU_STOP + 2;
 #endif
     if (race_probe_cannon_command_available()) return MENU_STOP + 3;
     if (race_nexus_command_available()) return MENU_STOP + 2;
@@ -7352,6 +7326,8 @@ static int field_menu_count(void)
 #endif
     return MENU_STOP + 1 + race_nexus_command_available() + race_probe_cannon_command_available();
 }
+#elif defined(SC_ORIGINAL_SKIRMISH)
+#define field_menu_count() frontier_menu_count(find_selected_worker())
 #else
 #define field_menu_count() MENU_COUNT
 #endif
@@ -7478,6 +7454,8 @@ static const char *race_menu_label(int i)
         {"MOVE ORDER","ATTACK MOVE","GATEWAY","PYLON","ASSIMILATOR","CYBERNETICS","FORGE","WEAPONS","ARMOR","STOP / HOLD"}};
     const char *const *labels=race_labels[race_command_race()];
 #ifdef SC64_SHARED_TRANSPORT
+    if (!race_mode && i == MENU_STOP + 1 && race_sk_transport_research_menu())
+        return race_skirmish_transport_tech.owner[0].remaining ? "CANCEL RESEARCH" : "VENTRAL SACS";
     if (i == MENU_STOP + 1 && race_shared_campaign_transport_menu_available())
         return "UNLOAD CARGO";
 #endif
@@ -7670,7 +7648,7 @@ interact(void)
             mode = MODE_NORMAL; return;
         }
 #endif
-	int issued=issue_order(ORDER_MOVE, cx, cy);
+	int issued=SC64_PLAYER_ORDER(ORDER_MOVE, cx, cy);
 	mode = MODE_NORMAL;
 #ifdef SC_FIELD_FEEDBACK
 	if (issued) field_ui_ping(cx, cy, C_GREEN);
@@ -7694,7 +7672,7 @@ interact(void)
             return;
         }
 #endif
-	int issued=issue_order(ORDER_ATTACK_MOVE, cx, cy);
+	int issued=SC64_PLAYER_ORDER(ORDER_ATTACK_MOVE, cx, cy);
 	mode = MODE_NORMAL;
 #ifdef SC_FIELD_FEEDBACK
 	if (issued) field_ui_ping(cx, cy, C_RED);
@@ -7762,10 +7740,12 @@ interact(void)
     {
 	int worker = find_selected_worker();
 	int refinery = nearest_refinery(cx, cy);
+        if (construction_resume_selected(worker)) return;
 	if (worker >= 0 && refinery >= 0 && dist2(cx, cy, b[refinery].x, b[refinery].y) < 24 * 24) {
 	    sc64_worker_reset_repair_for_gather(&u[worker]);
 	    u[worker].work_timer = 0;
 	    u[worker].order = ORDER_GAS;
+	    SC64_CMD_FORGET(worker);
 	    u[worker].target = refinery;
 #ifdef SC64_WORKER_CARGO_KIND
             sc64_worker_gather_pending_set(&u[worker], 1);
@@ -7794,6 +7774,7 @@ interact(void)
                     if (!u[i].alive || !u[i].selected || u[i].owner != SIDE ||
                         SC64_TRANSPORT_LOADED(&u[i]) || !IS_WORKER(u[i].type) || u[i].carry) continue;
                     u[i].order = ORDER_MINE;
+                    SC64_CMD_FORGET(i);
                     u[i].target = patch;
                     u[i].work_timer = 0;
                     u[i].path_timer = u[i].path_retry = 0;
@@ -7871,6 +7852,7 @@ interact(void)
                 sc64_worker_reset_repair_for_gather(&u[worker]);
 		u[worker].work_timer = 0;
 		u[worker].order = ORDER_GAS;
+		SC64_CMD_FORGET(worker);
 		u[worker].target = selected_building;
 #ifdef SC64_WORKER_CARGO_KIND
                 sc64_worker_gather_pending_set(&u[worker], 1);
@@ -7941,6 +7923,21 @@ race_resource_depot_type(int type)
     return type == B_COMMAND || type == B_NEXUS || sc64_race_is_zerg_townhall(type);
 }
 
+#ifdef SC64_DEPOT_OWNER_LIST_PROBE
+/* Rebuild on demand during orders when the broader owner lists are invalid.
+ * Only live depot types enter the list. Ownership, completion and flight
+ * are checked at each query, and topology invalidation covers slot reuse. */
+static void __attribute__((noinline))
+race_depot_scan_refresh(void)
+{
+    int count = 0;
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].alive && race_resource_depot_type(b[i].type))
+            sc64_depot_scan_slots[count++] = (u16)i;
+    sc64_depot_scan_count = count;
+}
+#endif
+
 static int
 race_resource_depot_valid_for(const Unit *worker, int slot)
 {
@@ -8004,6 +8001,13 @@ race_nearest_resource_depot(Unit *worker)
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     int use_owner_list = sc64_depot_owner_lists_valid && target_lists_valid &&
         worker->owner >= 0 && worker->owner < 5;
+    const u16 *depot_slots = 0;
+    int scan_limit = MAX_BUILDINGS;
+    if (!use_owner_list && sc64_depot_scan_count != SC64_DEPOT_SCAN_INACTIVE) {
+        if (sc64_depot_scan_count == SC64_DEPOT_SCAN_DIRTY) race_depot_scan_refresh();
+        depot_slots = sc64_depot_scan_slots;
+        scan_limit = sc64_depot_scan_count;
+    }
 #ifdef SC64_DEPOT_OWNER_LIST_TEST
     if (use_owner_list) ++sc64_depot_owner_list_test_hits;
 #endif
@@ -8015,9 +8019,10 @@ race_nearest_resource_depot(Unit *worker)
     do {
 #endif
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
-    for (int i = use_owner_list ? target_building_head[worker->owner] : 0;
-         use_owner_list ? i >= 0 : i < MAX_BUILDINGS;
-         i = use_owner_list ? target_building_next[i] : i + 1) {
+    for (int slot = use_owner_list ? target_building_head[worker->owner] : 0;
+         use_owner_list ? slot >= 0 : slot < scan_limit;
+         slot = use_owner_list ? target_building_next[slot] : slot + 1) {
+        int i = depot_slots ? depot_slots[slot] : slot;
 #else
     for (int i = 0; i < MAX_BUILDINGS; ++i) {
 #endif
@@ -8082,9 +8087,17 @@ static int __attribute__((noinline)) race_late_worker_home(Unit *worker)
 }
 #endif
 #ifndef SC64_SKIRMISH
+#if defined(SC64_TEST_GATHER_OBSERVER) && !defined(GBA_HOST)
+#error "SC64_TEST_GATHER_OBSERVER is a host-only parity hook"
+#endif
+/* Only worker deliveries call this; the parity runner counts them as the
+ * cartridge's gathered totals through the host-only observer. */
 static void
 add_owner_resources(int owner, int ore, int vespene)
 {
+#ifdef SC64_TEST_GATHER_OBSERVER
+    SC64_TEST_GATHER_OBSERVER(owner, ore, vespene);
+#endif
 #ifdef SC64_RACES
     race_add_owner_resources(owner,ore,vespene);
 #else
@@ -8093,6 +8106,12 @@ add_owner_resources(int owner, int ore, int vespene)
 }
 #endif
 
+#ifdef SC64_SOURCE_GAS
+#include "sc64_source_gas.h"
+#endif
+#ifdef SC64_GAS_SERVICE_TRIAL
+#include "sc64_gas_service_runtime.h"
+#endif
 #include "sc64_worker_minerals.h"
 
 #if defined(SC64_NEAREST_RESOURCE_DEPOT) || defined(SC64_WORKER_CARGO_KIND)
@@ -8223,7 +8242,11 @@ race_update_resource_worker(Unit *q)
         if (q->carry <= 0) q->order = ORDER_IDLE;
 #endif
     } else {
+#ifdef SC64_SOURCE_GAS
+        q->carry = sc64_gas_harvest(tx, ty);
+#else
         q->carry = 8;
+#endif
 #ifdef SC64_WORKER_CARGO_KIND
         if (IS_WORKER(q->type)) q->flags = (q->flags & ~SC64_WORKER_CARGO_MASK) | SC64_WORKER_CARGO_GAS;
 #endif
@@ -8726,6 +8749,7 @@ sc64_structure_melee_retry(Unit *q, int slot, const int edges[4])
 #endif
 #endif
 
+#include "sc64_combat_validated.h"
 #ifdef SC64_Z6_RUNTIME
 /* The large weapon body is already in ROM; keep its validation wrapper
  * there as well rather than duplicating it in every ARM order branch. */
@@ -8733,7 +8757,7 @@ static void __attribute__((noinline))
 #else
 static void
 #endif
-tick_combat(Unit * q, int target)
+tick_combat_from(Unit * q, int target, int validated)
 {
     int dx, dy, range, damage;
 #ifdef SC64_SCARAB_AUTONOMOUS_PROBE
@@ -8761,7 +8785,9 @@ tick_combat(Unit * q, int target)
     if (race_p6_combat_infested_attack(q, target)) return;
 #endif
 #ifdef SC64_RACES
-    if(!SC64_CAN_ATTACK_FROM_SOURCE(q->type,target,q->owner,q->raw_owner))return;
+    if(!SC64_COMBAT_TARGET_ALLOWED(q,target,validated))return;
+#else
+    (void)validated;
 #endif
 #ifdef SC64_P7_ARCHON_SPLASH
     /* Archon weapon 70 measures reach between source collision rectangles,
@@ -8841,7 +8867,7 @@ tick_combat(Unit * q, int target)
              * pixels from source bounds; retain the six-pixel fallback in
              * the standard roster and do not widen ranged/min-range weapons. */
             int contact_range=6;
-#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_SHARED_EGG_WIRE_HOST_STAGE) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
+#if defined(SC64_ZP_CAMPAIGN_ACTORS) || defined(SC64_EGG_COLLISION_RADIUS) || defined(SC64_GUARDIAN_DISTINCT_STAGE)
             if (target<MAX_UNITS) {
                 int mover_radius=sc64_game_unit_collision_radius(q->type);
                 int target_radius=sc64_game_unit_collision_radius(u[target].type);
@@ -8953,19 +8979,24 @@ tick_combat(Unit * q, int target)
                               sc64_race_unit_hits_vs(q->type,flying);
 #ifdef SC64_IMPACT_EVENTS
         /* Nonzero only for a packet that can deal damage (see above). */
-        if (impact_steps)
+        if (impact_steps) {
+            SC64_SHIELD_NOTE_LAUNCH(target,q->x,q->y);
             race_impact_launch(target,damage,hits,q->owner,
                                stock_weapon?stock_attack.weapon->damage_class:-1,
                                q->type,impact_steps);
-        else
+        } else
 #endif
 #ifdef SC64_Z6_RUNTIME
         if (race_z6_hallucination_can_deal_damage((int)(q-u)))
 #endif
+        {
+        SC64_SHIELD_HIT_FROM(q->x,q->y,target);
         for(int hit=0;hit<hits&&target_alive(target);hit++) {
             if (stock_weapon) hit_target_impl(target,damage,q->type,q->owner,
                                              stock_attack.weapon->damage_class);
             else hit_target(target,damage,q->type,q->owner);
+        }
+        SC64_SHIELD_HIT_DONE();
         }
         }
 #if (defined(SC64_P3_ENABLED) && defined(SC64_UNIFIED)) || \
@@ -9084,6 +9115,7 @@ update_orders(void)
     int i, target;
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_DIRTY;
 #endif
 #ifdef SC64_TRANSPORT_RUNTIME
     race_transport_activity = 0;
@@ -9110,6 +9142,9 @@ update_orders(void)
 #ifdef SC64_RACES
     sc64_target_index_end();
 #endif
+#ifdef SC_FRONTIER_TARGET_GRID
+    frontier_target_grid_begin();
+#else
     target_lists_valid = 0;
     for (i = 0; i < 5; ++i) target_unit_head[i] = target_building_head[i] = -1;
     for (i = MAX_UNITS - 1; i >= 0; --i) if (u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_HIDDEN(&u[i])) {
@@ -9125,10 +9160,11 @@ update_orders(void)
         target_building_head[owner] = i;
     }
     target_lists_valid = 1;
-#ifdef SC64_DEPOT_OWNER_LIST_PROBE
-    sc64_depot_owner_lists_valid = 1;
-#endif
 target_lists_unavailable:
+#endif
+#ifdef SC64_DEPOT_OWNER_LIST_PROBE
+    sc64_depot_owner_lists_valid = target_lists_valid;
+#endif
 #ifdef SC64_DIAGNOSTIC_SETUP
     sc64_setup_lists = gba_clock() - setup_part_start;
     setup_part_start = gba_clock();
@@ -9139,6 +9175,9 @@ target_lists_unavailable:
 #endif
     sc64_owner_lists_test_probe();
 #ifdef SC64_OWNER_LIST_TEST_ONLY
+#ifdef SC64_DEPOT_OWNER_LIST_PROBE
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
+#endif
     return;
 #endif
 #endif
@@ -9162,6 +9201,9 @@ target_lists_unavailable:
     sc64_order_setup_cycles = gba_clock() - sc64_setup_start;
 #endif
     SC64_PSC_WORLD_TICK();
+#ifdef SC64_GAS_SERVICE_TRIAL
+    sc64_gas_service_begin();
+#endif
 #if defined(SC64_MINERAL_FIFO) || defined(SC64_PACKED_MINERAL_FIFO)
     if (mineral_fifo_enabled) worker_mineral_fifo_begin();
 #endif
@@ -9216,7 +9258,9 @@ target_lists_unavailable:
         }
 #endif
 #ifdef SC64_P6_COMBAT_ENABLED
-        if (race_p6_combat_unit_burrowed(i)) continue;
+        /* Ungated call (sc64_custom_game_gates.h): an inline race_mode test
+         * here slows this ROM loop for every unit in campaign missions. */
+        if ((race_p6_combat_unit_burrowed)(i)) continue;
 #endif
 #ifdef SC64_BATTERY_SERVICE_ENABLED
         int p7_recharge_order=race_battery_order_is_recharge(q->order);
@@ -9313,7 +9357,7 @@ target_lists_unavailable:
                 +18
 #endif
                 ,q->type SC64_P7_SOURCE_OWNER_ARG(q->raw_owner));
-            if (target >= 0) tick_combat(q, target);
+            if (target >= 0) tick_combat_from(q, target, SC64_COMBAT_QUERY_VALIDATED);
             continue;
         }
 #endif
@@ -9346,6 +9390,7 @@ target_lists_unavailable:
 #else
             else if (++b[q->target].build_progress >= building_build_time(b[q->target].type)) {
 		b[q->target].under_construction = 0;
+                if (b[q->target].type == B_REFINERY) b[q->target].level = 0;
 		b[q->target].hp = b[q->target].maxhp;
 		b[q->target].build_progress = 0;
 #ifdef SC64_NEAREST_RESOURCE_DEPOT
@@ -9354,6 +9399,12 @@ target_lists_unavailable:
 #endif
 		if (b[q->target].type == B_DEPOT && q->owner == SIDE)
 		    supply_cap += 16;
+#ifdef SC_ORIGINAL_SKIRMISH
+                if (b[q->target].type == B_COMMAND) {
+                    if (q->owner == SIDE) supply_cap += 20;
+                    frontier_depot_count = -1;
+                }
+#endif
 		q->order = ORDER_IDLE;
 		q->target = -1;
 	    }
@@ -9368,11 +9419,13 @@ target_lists_unavailable:
         }
 #else
 	if (q->order == ORDER_MINE || q->order == ORDER_GAS) {
+#ifndef SC_ORIGINAL_SKIRMISH
             int home =
 #ifdef SC64_TERRAN_LATE_RUNTIME
                 race_late_active() ? race_late_worker_home(q) :
 #endif
                 owner_command_center(q->owner);
+#endif
 	    if (q->order == ORDER_GAS && !building_complete(q->target)) {
 		q->order = ORDER_IDLE;
 		continue;
@@ -9382,6 +9435,15 @@ target_lists_unavailable:
 		continue;
 	    }
 	    int tx, ty;
+#ifdef SC_ORIGINAL_SKIRMISH
+            if (frontier_depot_count < 0) frontier_refresh_depots();
+            int home = (unsigned)q->owner < 5 ? frontier_first_depot[q->owner] : -1;
+            if (q->owner == SIDE && frontier_depot_count > 1) {
+                int source_x = q->order == ORDER_MINE ? m[q->target].x : b[q->target].x;
+                int source_y = q->order == ORDER_MINE ? m[q->target].y : b[q->target].y;
+                home = frontier_player_depot(source_x, source_y);
+            }
+#endif
 	    if (home < 0) {
 		/* Mineral trips can collect before a base exists. Hold loaded cargo
 		 * until a completed friendly depot can receive it. */
@@ -9405,6 +9467,10 @@ target_lists_unavailable:
 		} else {
                     add_owner_resources(q->owner, q->order == ORDER_MINE ? q->carry : 0,
                                         q->order == ORDER_GAS ? q->carry : 0);
+#ifdef SC_FRONTIER_FACTION
+                    if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION)
+                        frontier_expansion_delivered(q, home);
+#endif
 		    q->carry = 0;
 #ifdef SC64_TERRAN_LATE_RUNTIME
                     if (race_late_active()) q->build = -1;
@@ -9430,16 +9496,16 @@ target_lists_unavailable:
 		if (q->carry <= 0)
 		    q->order = ORDER_IDLE;
 	    } else {
-		/* OpenBW bwgame.h gather_resource: a normal gas trip carries 8,
-		 * like minerals; depleted geysers (not yet modelled here) yield 2. */
-		#ifdef SC64_RACES
-		q->carry = 8;
+#ifdef SC64_SOURCE_GAS
+                q->carry = sc64_gas_harvest(tx, ty);
+#elif defined(SC64_RACES)
+                q->carry = 8;
+#else
+                q->carry = 4;
+#endif
 #ifdef SC64_TERRAN_LATE_RUNTIME
                 if (race_late_active()) q->build = -1;
 #endif
-		#else
-		q->carry = 4;
-		#endif
 	    }
 	    continue;
 	}
@@ -9448,7 +9514,11 @@ target_lists_unavailable:
 
 	if (q->order == ORDER_MOVE) {
 	    if (dist2(q->x, q->y, q->tx, q->ty) <= 5 * 5)
+#ifdef SC64_IMPORTED_MISSION
+		sc64_move_arrive(q);
+#else
 		q->order = ORDER_IDLE;
+#endif
 	    else
 		move_toward(q, q->tx, q->ty);
 	    continue;
@@ -9463,7 +9533,7 @@ target_lists_unavailable:
                 64,
 #endif
                 q->type SC64_P7_SOURCE_OWNER_ARG(q->raw_owner));
-            if (target >= 0) tick_combat(q, target);
+            if (target >= 0) tick_combat_from(q, target, SC64_COMBAT_QUERY_VALIDATED);
             else if (dist2(q->x, q->y, q->tx, q->ty) > 36) move_toward(q, q->tx, q->ty);
             else q->order = ORDER_IDLE;
 #else
@@ -9509,6 +9579,7 @@ target_lists_unavailable:
     target_lists_valid = 0;
 #ifdef SC64_DEPOT_OWNER_LIST_PROBE
     sc64_depot_owner_lists_valid = 0;
+    sc64_depot_scan_count = SC64_DEPOT_SCAN_INACTIVE;
 #endif
 #ifdef SC64_RACES
 #if defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_TARGET_OCCUPANCY)
@@ -9607,11 +9678,16 @@ update_production(void)
 	spawn_y = b[i].y + 4;
 	if (spawn_x >= WORLD_W - 8)
 	    spawn_x = b[i].x - 20;
-	if (spawn_unit(b[i].owner, type, spawn_x, spawn_y) < 0) {
-	    toast(11);
-	    b[i].queue_progress = time - 1;
-	    continue;
-	}
+        int spawned = spawn_unit(b[i].owner, type, spawn_x, spawn_y);
+        if (spawned < 0) {
+            toast(11);
+            b[i].queue_progress = time - 1;
+            continue;
+        }
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected == FRONTIER_WORKS_MISSION)
+            frontier_works_dispatch(i, spawned);
+#endif
 	b[i].queue_head = (b[i].queue_head + 1) % 5;
 	b[i].queue_count--;
 	b[i].queue_progress = 0;
@@ -9808,6 +9884,9 @@ mark_explored_circle(int c, int r, int radius, const u8 *span)
     }
 }
 
+#ifdef SC_FRONTIER_PHASE_SIGHT
+#include "frontier_sight_stamp.h"
+#else
 static void GBA_HOT
 mark_visible_circle(int x, int y, int radius, int tile_extent)
 {
@@ -9816,6 +9895,23 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
     int right = c + tile_extent < MAP_COLS ? c + tile_extent : MAP_COLS - 1;
     int top = r - tile_extent < 0 ? 0 : r - tile_extent;
     int bottom = r + tile_extent < MAP_ROWS ? r + tile_extent : MAP_ROWS - 1;
+#ifdef SC_ORIGINAL_SKIRMISH
+    const u8 *widths = frontier_visible_widths(radius);
+    int dy = top * 16 + 8 - y;
+    for (int row = top; row <= bottom; row++, dy += 16) {
+        int offset = FAST_ABS(dy);
+        if (offset > radius) continue;
+        int half = widths[offset];
+        /* Tile centers lie at col * 16 + 8. These are the inclusive
+         * ceiling and floor of the two pixel bounds in tile coordinates. */
+        _Static_assert((-1 >> 4) == -1, "Visibility bounds require arithmetic right shift");
+        int span_left = (x - half + 7) >> 4;
+        int span_right = (x + half - 8) >> 4;
+        if (span_left < left) span_left = left;
+        if (span_right > right) span_right = right;
+        frontier_visible_stamp(row, span_left, span_right);
+    }
+#else
     int radius_squared = radius * radius;
     int dy = top * 16 + 8 - y;
     for (int row = top; row <= bottom; row++, dy += 16) {
@@ -9827,7 +9923,9 @@ mark_visible_circle(int x, int y, int radius, int tile_extent)
             if (dx * dx <= remaining)
                 SC64_GRID_SET(visible, col + row * MAP_COLS, 1);
     }
+#endif
 }
+#endif
 #endif
 
 static void GBA_HOT
@@ -9836,9 +9934,7 @@ update_exploration(void)
 #ifdef SC64_IMPORTED_MISSION
     sc64_update_exploration();
 #else
-#ifdef SC_ORIGINAL_SKIRMISH
-    frontier_clear_visible();
-#else
+#ifndef SC_ORIGINAL_SKIRMISH
     SC64_GRID_CLEAR(visible);
 #endif
     for (int i = 0; i < MAX_UNITS; i++) {
@@ -9860,16 +9956,21 @@ update_exploration(void)
         if (command)
             mark_visible_circle(q->x, q->y, 112, 8);
     }
+#ifdef SC_ORIGINAL_SKIRMISH
+    frontier_finish_visible();
+#endif
 #endif
 }
+
+#include "sc64_refinery_cancel.h"
 
 static void
 cancel_queue(int building)
 {
-    int type;
-    if (building < 0 || building >= MAX_BUILDINGS || !b[building].queue_count)
-	return;
-    type = b[building].queue[b[building].queue_head];
+    if (building < 0 || building >= MAX_BUILDINGS) return;
+    Building *q = &b[building];
+    if (!q->queue_count) return;
+    int type = q->queue[(q->queue_head + q->queue_count - 1) % 5];
     minerals += unit_cost(type);
     gas += unit_gas_cost(type);
 #ifdef SC64_RACES
@@ -9877,13 +9978,14 @@ cancel_queue(int building)
      * Egg is a separate actor with its own cancellation path. */
     {
         const Sc64RaceUnitRule *rule = sc64_race_unit_rule(type);
-        if (rule && (rule->flags & SC_RACE_F_LARVA) && b[building].larva < 3)
-            ++b[building].larva;
+        if (rule && (rule->flags & SC_RACE_F_LARVA) && q->larva < 3)
+            ++q->larva;
     }
 #endif
-    b[building].queue_head = (b[building].queue_head + 1) % 5;
-    b[building].queue_count--;
-    b[building].queue_progress = 0;
+    if (--q->queue_count == 0) {
+        q->queue_head = (q->queue_head + 1) % 5;
+        q->queue_progress = 0;
+    }
     toast(0);
 }
 
@@ -9948,6 +10050,11 @@ select_combat_group(void)
     clear_selection();
     for (i = 0; i < MAX_UNITS; i++)
 	if (u[i].alive && !SC64_TRANSPORT_LOADED(&u[i]) && !SC64_SCARAB_CHILD(&u[i]) && u[i].owner == SIDE &&
+#ifdef SC64_EGG_RUNTIME
+            /* An Egg is a paid order, not a fighter. Where it has no actor
+             * facts (the Terran cartridge) the default below would take it. */
+            u[i].type != SC64_EGG_ACTOR &&
+#endif
 	    (u[i].type == U_MARINE || u[i].type == U_FIREBAT || u[i].type == U_MEDIC
 #ifdef SC64_RACES
              ||(!IS_WORKER(u[i].type)&&u[i].type!=U_OVERLORD&&u[i].type!=U_CHRYSALIS)
@@ -10109,7 +10216,7 @@ update_selection_box(u16 held, u16 pressed, int old_x, int old_y)
                      b[selected_building].alive && b[selected_building].owner == SIDE &&
                      (b[selected_building].queue_count ||
                       b[selected_building].type == B_BARRACKS)) cancel_queue(selected_building);
-            else cycle_selection();
+            else if (!cancel_paid_refinery(selected_building)) cycle_selection();
             box_state = 0;
         }
     }
@@ -10139,10 +10246,20 @@ field_ui_select_key(void)
 }
 #endif
 
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_session.h"
+#endif
+
 static void
 pause_action(u16 held, u16 pressed)
 {
     (void)held;
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_pause_input(pressed);
+        return;
+    }
+#endif
 #ifdef SC_DEFAULT_UI
     field_ui_pause_input(pressed);
     return;
@@ -10332,6 +10449,18 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	return;
     }
     if (screen == SCREEN_RESULT) {
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected >= 0) {
+            frontier_campaign_result_input(pressed);
+            return;
+        }
+#endif
+#ifdef SC64_RACES
+        if (race_mode && (won || lost) && !custom_result_overview && (pressed & KEY_A)) {
+            custom_result_overview = 1;
+            return;
+        }
+#endif
 	if (pressed & KEY_A) {
 #ifdef SC64_RACES
             if(won&&!race_mode){
@@ -10351,6 +10480,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	    screen = SCREEN_TITLE;
 	    won = lost = 0;
 #ifdef SC64_RACES
+            custom_result_overview = 0;
             race_frontend_reset();race_front.prev_buttons=held;
 #endif
 	}
@@ -10428,6 +10558,9 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC_FIELD_FEEDBACK
     if (ping_life) --ping_life;
 #endif
+#ifdef SC64_IMPORTED_MISSION
+    sc64_command_delay_input_begin();
+#endif
 #if defined(SC64_P6_STORM_ENABLED) || defined(SC64_Z6_STORM_ENABLED)
     /* A spell hotkey keeps real-time targeting practical on the GBA pad. */
     if ((held&KEY_B) && (pressed&KEY_R) && !box_state &&
@@ -10480,7 +10613,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     if (menu_open) reset_selection_gestures();
     else field_menu_repeat_reset();
 #ifdef SC_COMMAND_RING
-    if (command_ring_input(held, pressed)) return;
+    if (command_ring_input(held, pressed)) { SC64_CMD_INPUT_END(); return; }
 #endif
     if ((pressed & KEY_B) && !box_state && !(pressed & KEY_L)) {
 	if (menu_open)
@@ -10492,7 +10625,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	    menu_open = 1;
 #ifdef SC_FIELD_FEEDBACK
 	    menu_cursor = menu_last; /* B, A repeats the last command */
-#ifdef SC64_RACES
+#if defined(SC64_RACES) || defined(SC_ORIGINAL_SKIRMISH)
 	    if (menu_cursor >= field_menu_count()) menu_cursor = 0; /* row left with its unit */
 #endif
 #else
@@ -10515,6 +10648,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 	}
 	if (pressed & KEY_A)
 	    choose_command(menu_cursor);
+	SC64_CMD_INPUT_END();
 	return;
     }
     if (pressed & KEY_START)
@@ -10561,6 +10695,9 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     }
     if (pressed & KEY_A)
 	interact();
+#ifdef SC64_IMPORTED_MISSION
+    sc64_command_delay_input_end();
+#endif
 
     frame++;
 #ifdef SC64_RANGE_WORK
@@ -10594,6 +10731,7 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     race_bc_yamato_sync_references();
 #endif
 #ifdef SC64_IMPORTED_MISSION
+    sc64_command_delay_tick();
     SC64_UPDATE_ORDERS();
 #else
     update_orders();
@@ -10634,7 +10772,17 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC64_IMPORTED_MISSION
     update_imported_mission();
 #elif defined(SC_ORIGINAL_SKIRMISH)
-    skirmish_update();
+#ifdef SC_FRONTIER_FACTION
+    /* Keep authored waves on their assigned objectives. */
+    if (frontier_campaign_selected != FRONTIER_RELAY_MISSION &&
+        frontier_campaign_selected != FRONTIER_SPLIT_MISSION &&
+        frontier_campaign_selected != FRONTIER_EVAC_MISSION &&
+        frontier_campaign_selected != FRONTIER_WORKS_MISSION &&
+        frontier_campaign_selected != FRONTIER_RELIEF_MISSION &&
+        frontier_campaign_selected != FRONTIER_SIGNAL_MISSION &&
+        frontier_campaign_selected != FRONTIER_FINALE_MISSION)
+#endif
+        skirmish_update();
 #endif
 #if defined(SC64_IMPORTED_MISSION) && defined(SC64_DIAGNOSTIC_UPDATE)
     sc64_update_mission_cycles = gba_clock() - sc64_update_stage_start;
@@ -10722,7 +10870,12 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #ifdef SC64_IMPORTED_MISSION
 	check_imported_mission_outcome();
 #elif defined(SC_ORIGINAL_SKIRMISH)
-	skirmish_outcome();
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected >= 0)
+            frontier_campaign_check(frontier_campaign_selected);
+        else
+#endif
+	    skirmish_outcome();
 #else
 	int enemies = 0, i;
 	for (i = 0; i < MAX_UNITS; i++)
@@ -10739,6 +10892,9 @@ SC64_GAME_STEP(u16 held, u16 pressed)
     game_finish_result();
 #else
     if (won || lost) {
+#ifdef SC_FRONTIER_FACTION
+        frontier_campaign_record_result();
+#endif
 #ifdef SC64_RACES
         if(won&&!race_mode)race_completed|=1<<race_selected_mission;
         save_game();
@@ -10756,6 +10912,11 @@ SC64_GAME_STEP(u16 held, u16 pressed)
 #endif
 }
 
+static inline int visible_cell(unsigned col, unsigned row)
+{
+    return SC64_GRID_GET(visible, col + row * MAP_COLS);
+}
+
 static int
 currently_visible(int x, int y)
 {
@@ -10768,7 +10929,7 @@ currently_visible(int x, int y)
     int col = (unsigned)x >> 4;
     int row = (unsigned)y >> 4;
     if (col >= MAP_COLS || row >= MAP_ROWS) return 0;
-    return SC64_GRID_GET(visible, col + row * MAP_COLS);
+    return visible_cell((unsigned)col, (unsigned)row);
 }
 
 #ifndef SC64_IMPORTED_MISSION
@@ -11057,7 +11218,9 @@ selection_color(int owner)
 static void
 selection_row(int left,int right,int row,u8 color)
 {
-    if (row >= 12 && row < 120) gfx_rect(left,row,right-left+1,1,color);
+    if (row < 12 || row >= 120) return;
+    if (left == right) gfx_pixel(left, row, color);
+    else gfx_rect(left, row, right - left + 1, 1, color);
 }
 
 static void
@@ -11089,11 +11252,25 @@ draw_selection_ellipse(int x,int y,int rx,int ry,u8 color,int parts,
      * i.e. a^2*(2ry+1)^2 <= rx^2*((2ry+1)^2 - 4dy^2). Sampling row centres
      * keeps the top and bottom rows flat instead of single-pixel points. */
     int a = rx, d = 2*ry + 1;
+    int d_squared = d * d, rx_squared = rx * rx;
+    int width_term = rx_squared * d_squared, row_limit = width_term;
+    int width_step = (2 * rx - 1) * d_squared, row_step = 4 * rx_squared;
     for (int dy = 0; dy <= ry; ++dy) {
-        while (a > 0 && a*a*d*d > rx*rx*(d*d - 4*dy*dy)) --a;
+        /* The difference of consecutive squares is odd. Advance the
+         * original inequality by these differences between rows and widths. */
+        while (a > 0 && width_term > row_limit) {
+            width_term -= width_step;
+            width_step -= 2 * d_squared;
+            --a;
+        }
         half[dy] = (u8)a;
+        row_limit -= row_step;
+        row_step += 8 * rx_squared;
     }
-    half[ry+1] = 0;
+    if (parts == SELECTION_RING && !cover) {
+        gfx_ellipse_outline_rows(x, y, half, ry, 12, 120, color);
+        return;
+    }
     /* Each row joins its edge to the next row's so the outline has no gaps. */
     for (int dy = 0; dy <= ry; ++dy) {
         int hi = half[dy], lo = dy == ry ? 0 : half[dy+1] + 1;
@@ -11138,38 +11315,13 @@ vital_fill(int value,int maximum,int width)
 static void
 vital_strip(int left,int top,int width,int fill,u8 light,u8 dark)
 {
-    vital_rect(left,top,fill,1,light);
-    vital_rect(left,top+1,fill,1,dark);
-    vital_rect(left+fill,top,width-fill,1,C_STONE);
-    vital_rect(left+fill,top+1,width-fill,1,C_UI);
+    if (top >= 12 && top < 120)
+        gfx_meter_row(left, top, width, fill, light, C_STONE);
+    if (top + 1 >= 12 && top + 1 < 120)
+        gfx_meter_row(left, top + 1, width, fill, dark, C_UI);
 }
 
-static void __attribute__((noinline))
-draw_actor_vitals(int x,int top,int width,int hp,int maxhp,
-                   int shield,int maxshield,int energy,int maxenergy)
-{
-    width-=(width-1)%3;
-    if (width<13) width=13;
-    if (maxhp<=0) return;
-    int left=x-width/2,hp_top=top+(maxshield>0?3:0),bottom=hp_top+4;
-    int percent=hp>0?(int)((u32)hp*100u/(unsigned)maxhp):0;
-    vital_rect(left,top,width,bottom-top,C_BLACK);
-    if (maxshield>0)
-        vital_strip(left,top+1,width,vital_fill(shield,maxshield,width),
-                    C_BLUE,C_BLUE_DARK);
-    vital_strip(left,hp_top+1,width,vital_fill(hp,maxhp,width),
-                percent>=66 ? C_GREEN : percent>=33 ? C_GOLD : C_RED,
-                percent>=66 ? C_GREEN_DARK : percent>=33 ? C_GOLD_DARK : C_RED_DARK);
-    if (maxenergy>0) {
-        vital_rect(left,bottom+1,width,4,C_BLACK);
-        vital_strip(left,bottom+2,width,vital_fill(energy,maxenergy,width),
-                    C_PURPLE,C_ZERG);
-    }
-    for (int dx=0;dx<width;dx+=3) {
-        vital_rect(left+dx,top+1,1,bottom-top-2,C_BLACK);
-        if (maxenergy>0) vital_rect(left+dx,bottom+2,1,2,C_BLACK);
-    }
-}
+#include "sc64_actor_vitals_draw.h"
 
 /* A compact UI cue for carried resources. The stock unit bank has no cargo
  * attachment frames, so this deliberately stays separate from source art. */
@@ -11293,6 +11445,9 @@ static int sc64_cocoon_world_visible(int x,int y)
 #endif
 
 #include "sc64_actor_draw_view.h"
+#ifdef SC_FRONTIER_PACKED_ACTORS
+#include "frontier_body_words.h"
+#endif
 
 #ifdef SC64_PROJECTILE_DEPTH
 static void sc64_draw_attacker_images(unsigned first, const u8 *next, unsigned part);
@@ -11352,6 +11507,9 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
         return;
     }
 #endif
+#ifdef SC64_SHIELD_FLASH_ENABLED
+    if (!selection_pass) sc64_shield_mark_drawn((int)(q - u));
+#endif
 #ifdef SC64_HAS_SPRITES
     const Sc64SpriteFrame *sprite =
 #ifdef SC64_RACES
@@ -11393,12 +11551,16 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
     int sprite_x = x - 4, sprite_y = y - 4, sprite_w = 8, sprite_h = 8;
 #endif
     if (selection_pass) {
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_HAS_SPRITES)
+        gfx_frontier_unit_ring(x, y + 2, selection_color(q->owner));
+#else
         /* The lower edge sits just below the standing sprite. Drawing the
          * body after the ring lets its opaque pixels cover the arc. */
         int rx = (sprite_w + 3) / 2, ry = (rx * 3 + 2) / 5;
         if (ry < 2) ry = 2;
         draw_selection_ellipse(x, sprite_y + sprite_h + 1 - ry, rx, ry,
                                selection_color(q->owner), SELECTION_RING, 0);
+#endif
         return;
     }
     int walk = sc64_walk_track(q);
@@ -11466,21 +11628,33 @@ draw_unit_with_images(Unit *q, int selection_pass, unsigned first, const u8 *nex
     int feet = y;
     y = body_y;
     if (IS_WORKER(q->type)) {
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        frontier_draw_body(3, x, y, q->owner != SIDE);
+#else
 	gfx_rect(x - 3, y - 2, 7, 5, col);
 	gfx_pixel(x + 2, y - 3, C_SILVER);
 	gfx_pixel(x - 3, y + 3, C_GOLD);
+#endif
 	if (walk) sc64_walk_treads(x, feet + 3, walk, C_SHADOW);
     } else if (q->type == U_MARINE) {
 #ifdef SC_FRONTIER_FACTION
         int fighter = frontier_owner_faction(q->owner);
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        frontier_draw_body(fighter, x, y, q->owner != SIDE);
+#else
         frontier_fighter_glyph(fighter, x, y, col);
+#endif
         if (walk && fighter == FRONTIER_ROVERS)
             gfx_pixel(x - 5, y + 1, (walk & 1) ? C_ORANGE : C_CYAN);
         else if (walk) sc64_walk_legs(x, feet + 4, walk, C_SILVER);
 #else
+#ifdef SC_FRONTIER_PACKED_ACTORS
+        frontier_draw_body(0, x, y, q->owner != SIDE);
+#else
 	gfx_rect(x - 2, y - 4, 5, 8, col);
 	gfx_rect(x - 3, y - 5, 6, 2, C_SILVER);
 	gfx_line(x + 1, y, x + 5, y - 2, C_SILVER);
+#endif
 	if (walk) sc64_walk_legs(x, feet + 4, walk, C_SILVER);
 #endif
     } else if (q->type == U_FIREBAT) {
@@ -11540,6 +11714,9 @@ after_unit_body:
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
     if (actor_flags & SC64_GAME_ACTOR_INVINCIBLE) return;
 #endif
+#ifdef SC_FRONTIER_PACKED_ACTORS
+    if (frontier_draw_unit_meter(x, sprite_y + sprite_h + 3, q->hp, q->maxhp)) return;
+#endif
     int maxenergy, energy = sc64_unit_energy(q, &maxenergy);
     draw_actor_vitals(x, sprite_y + sprite_h + 3, sprite_w + 4, q->hp, q->maxhp,
 #ifdef SC64_RACES
@@ -11563,6 +11740,9 @@ draw_unit(Unit * q)
 }
 
 #include "sc64_tracer_draw.h"
+#ifdef SC64_SHIELD_FLASH_ENABLED
+#include "sc64_shield_flash.h"
+#endif
 
 #ifndef SC64_DEATH_VFX_DISABLED
 #include "sc64_death_vfx_render.h"
@@ -11615,10 +11795,24 @@ draw_death_vfx(int under)
 static void sc64_hud_bottom_band_invalidate(void);
 #endif
 
+#ifdef SC_FRONTIER_COMMAND_REUSE
+#include "frontier_minimap_panel.h"
+#endif
+
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_IMPORTED_MISSION)
+#include "frontier_minimap.h"
+#endif
+
 static void
 sc64_minimap_dot(int x, int y, u8 color)
 {
+#ifdef SC_ORIGINAL_SKIRMISH
+    if (frontier_minimap_raster_dot(x, y, color)) return;
+#endif
     gfx_pixel(x, y, color);
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    frontier_minimap_panel_note(x, y);
+#endif
 #ifdef SC64_MINIMAP_RASTER_ACTIVE
     /* A mark outside the 24x24 map lands on the cached panel, which only a
      * band restore clears; the per-frame panel fill used to do that. */
@@ -11626,10 +11820,6 @@ sc64_minimap_dot(int x, int y, u8 color)
         sc64_hud_bottom_band_invalidate();
 #endif
 }
-
-#if defined(SC_FRONTIER_FACTION) && !defined(SC64_IMPORTED_MISSION)
-#include "frontier_minimap.h"
-#endif
 
 static void
 draw_minimap(void)
@@ -11642,8 +11832,12 @@ draw_minimap(void)
     int row, col, x, y, i;
 #endif
 #ifndef SC64_MINIMAP_RASTER_ACTIVE
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    frontier_minimap_panel_draw();
+#else
     gfx_rect(181, 124, 56, 34, C_BLACK);
     gfx_frame(181, 124, 56, 34, C_EDGE);
+#endif
 #endif
 #ifdef SC64_IMPORTED_MISSION
 #ifdef SC64_MINIMAP_RASTER_ACTIVE
@@ -11666,23 +11860,8 @@ draw_minimap(void)
     sc64_minimap_draw_terrain(map_x, map_y,
                               sc64_minimap_visible, sc64_minimap_explored);
 #endif
-#elif defined(SC_FRONTIER_FACTION)
-    frontier_minimap_draw_terrain(map_x, map_y);
 #elif defined(SC_ORIGINAL_SKIRMISH)
-    /* Column samples are independent of the row; compute each only once. */
-    int sample_col[map_size];
-    for (int col = 0; col < map_size; col++)
-        sample_col[col] = (2 * col + 1) * MAP_COLS / (2 * map_size);
-    for (int row = 0; row < map_size; row++) {
-        int grid_row = (2 * row + 1) * MAP_ROWS / (2 * map_size);
-        for (int col = 0; col < map_size; col++) {
-            int cell = grid_row * MAP_COLS + sample_col[col];
-            if (SC64_GRID_GET(visible, cell))
-                gfx_pixel(map_x + col, map_y + row, C_GRASS);
-            else if (SC64_GRID_GET(explored, cell))
-                gfx_pixel(map_x + col, map_y + row, C_FOG);
-        }
-    }
+    frontier_minimap_gather();
 #else
     /* Neighboring tiles of the same shade can be painted together.
      * Unexplored tiles leave the panel's background and frame intact. */
@@ -11701,11 +11880,12 @@ draw_minimap(void)
         }
     }
 #endif
+    /* The minimap rejects off-map enemies before reading the visibility grid. */
     for (i = 0; i < MAX_BUILDINGS; i++) {
 	if (!b[i].alive) continue;
 	if (b[i].owner != SIDE &&
 	    (b[i].x < 0 || b[i].y < 0 || b[i].x >= WORLD_W || b[i].y >= WORLD_H ||
-	     !currently_visible(b[i].x, b[i].y))) continue;
+	     !visible_cell((unsigned)b[i].x >> 4, (unsigned)b[i].y >> 4))) continue;
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
         if (sc64_game_building_actor_flags(b[i].type) &&
             !(sc64_game_building_actor_flags(b[i].type) & SC64_GAME_ACTOR_DRAWABLE)) continue;
@@ -11742,7 +11922,7 @@ draw_minimap(void)
 	if (!u[i].alive || SC64_TRANSPORT_LOADED(&u[i]) || SC64_SCARAB_HIDDEN(&u[i])) continue;
 	if (u[i].owner != SIDE &&
 	    (u[i].x < 0 || u[i].y < 0 || u[i].x >= WORLD_W || u[i].y >= WORLD_H ||
-	     !currently_visible(u[i].x, u[i].y))) continue;
+	     !visible_cell((unsigned)u[i].x >> 4, (unsigned)u[i].y >> 4))) continue;
 #ifdef SC64_P7_OBSERVER_ENABLED
 #ifdef SC64_P7_ARBITER_CLOAK_CACHE_ENABLED
         if (u[i].owner != SIDE &&
@@ -11755,11 +11935,13 @@ draw_minimap(void)
 #ifdef SC64_Z8_RUNTIME
         if (u[i].owner != SIDE && race_z8_unit_hidden_from_side(i)) continue;
 #endif
+        /* Ungated calls (sc64_custom_game_gates.h): an inline race_mode test
+         * in this per-unit loop slows the frame in campaign missions. */
 #ifdef SC64_T6_RUNTIME
-        if (race_t6_unit_burrowed(i)) continue;
+        if ((race_t6_unit_burrowed)(i)) continue;
 #endif
 #ifdef SC64_P6_COMBAT_ENABLED
-        if (race_p6_combat_unit_burrowed(i)) continue;
+        if ((race_p6_combat_unit_burrowed)(i)) continue;
 #endif
 #if defined(SC64_T4_RUNTIME) || defined(SC64_ZP_CAMPAIGN_ACTORS)
         if (sc64_game_unit_has_flag(u[i].type, SC64_GAME_ACTOR_HIDDEN) ||
@@ -11796,6 +11978,9 @@ draw_minimap(void)
 	}
 #if defined(SC64_IMPORTED_MISSION) || defined(SC_ORIGINAL_SKIRMISH)
 	{
+#ifdef SC_ORIGINAL_SKIRMISH
+            frontier_minimap_transfer(map_x, map_y);
+#endif
 	    int vx = map_x +
 #ifdef SC64_RACES
         sc64_minimap_pixel(camx,MAP_COLS)
@@ -12186,7 +12371,7 @@ draw_building_overlay(Building *q)
 static unsigned
 sc64_static_objects_key(void)
 {
-    enum { FIELDS = MAX_MINERALS * 5 + MAX_RACE_GEYSERS * 3 + 1 + MAX_BUILDINGS *
+    enum { FIELDS = MAX_MINERALS * 5 + SC64_FIELD_GEYSER_LIMIT * 3 + 1 + MAX_BUILDINGS *
 #ifdef SC64_T4_SCENARIO_RUNTIME
                     7
 #else
@@ -12215,15 +12400,15 @@ sc64_static_objects_key(void)
         values[n++] = m[i].style;
         values[n++] = in_bounds && currently_visible(m[i].x, m[i].y);
     }
-    values[n++] = geyser_count;
-    for (i = 0; i < MAX_RACE_GEYSERS; i++) {
-        values[n++] = geysers[i].x;
-        values[n++] = geysers[i].y;
+    values[n++] = field_geyser_count;
+    for (i = 0; i < SC64_FIELD_GEYSER_LIMIT; i++) {
+        values[n++] = field_geysers[i].x;
+        values[n++] = field_geysers[i].y;
         {
-            int x = geysers[i].x - camx;
-            int y = geysers[i].y - camy + 12;
-            int in_bounds = i < geyser_count && geyser_in_view(x, y);
-            values[n++] = in_bounds && currently_visible(geysers[i].x, geysers[i].y);
+            int x = field_geysers[i].x - camx;
+            int y = field_geysers[i].y - camy + 12;
+            int in_bounds = i < field_geyser_count && geyser_in_view(x, y);
+            values[n++] = in_bounds && currently_visible(field_geysers[i].x, field_geysers[i].y);
         }
     }
     for (i = 0; i < MAX_BUILDINGS; i++) {
@@ -12322,86 +12507,17 @@ static unsigned sc64_static_dirty_rows_host_bands;
 #include "sc64_frontend_draw.h"
 #endif
 
-static void
-draw_title(void)
-{
-#ifdef SC_FRONTIER_FACTION
-    frontier_title_draw();
-    return;
-#elif defined(SC_ORIGINAL_SKIRMISH)
-    gfx_fill_rows(0, 160, C_BLACK);
-    gfx_rect(16, 16, 208, 128, C_PANEL);
-    gfx_frame(16, 16, 208, 128, C_CYAN);
-    gfx_text(38, 28, "FRONTIER SKIRMISH", C_GOLD);
-    gfx_text(30, 54, "MAP", C_WHITE);
-    gfx_text(78, 54, original_skirmish_maps[original_skirmish_map].title, C_HIGHLIGHT);
-    gfx_text(30, 75, "COMPUTER OPPONENTS", C_WHITE);
-    gfx_num(160, 75, skirmish_bots, C_HIGHLIGHT);
-    gfx_text(30, 96, "LEFT/RIGHT MAP  UP/DOWN AI", C_CYAN);
-    gfx_text(30, 113, "A START   B LOAD SAVE", C_CYAN);
-    if (title_notice) gfx_text(30, 127, "NO SAVED MATCH", C_RED);
-    return;
-#endif
-#ifdef SC64_RACES
-    sc64_frontend_draw();return;
-#endif
-#ifdef SC_DEFAULT_UI
-    field_ui_draw_title();
-    return;
-#endif
-    gfx_fill_rows(0, 160, C_BLACK);
-    gfx_rect(15, 18, 210, 124, C_PANEL);
-    gfx_frame(15, 18, 210, 124, C_CYAN);
-    gfx_text(45, 32, "STARCRAFT", C_GOLD);
-#ifdef SC64_RACES
-    gfx_text(45,45,race_mode?"THREE RACE SKIRMISH":"ZERG / PROTOSS",C_WHITE);
-#elif defined(SC64_TERRAN_CAMPAIGN)
-    gfx_text(45, 45, "TERRAN CAMPAIGN", C_WHITE);
-#elif defined(SC64_BACKWATER)
-    gfx_text(30, 45, "BACKWATER STATION", C_WHITE);
-#elif defined(SC64_SKIRMISH)
-    gfx_text(48, 45, "TERRAN SKIRMISH", C_WHITE);
-#elif defined(SC64_IMPORTED_MISSION)
-	 gfx_text(39, 45, "THE WASTELAND", C_WHITE);
-#else
-    gfx_text(39, 45, "TERRAN OUTPOST", C_WHITE);
-#endif
-    gfx_rect(54, 59, 132, 28, C_DIRT);
-    gfx_diamond(83, 72, 14, 8, C_ZERG);
-    gfx_rect(135, 67, 16, 12, C_TERRAN);
-    gfx_line(95, 73, 133, 73, C_GOLD);
-#ifdef SC64_RACES
-    if(race_mode) {
-        gfx_text(28,94,sc64_race_names[race_human],C_GOLD);gfx_num(159,94,race_bots,C_WHITE);
-        gfx_text(28,105,"LEFT/RIGHT RACE UP/DN AI",C_CYAN);
-    } else {gfx_text(28,94,sc64_race_maps[race_selected_mission].title,C_WHITE);gfx_text(28,105,"UP/DOWN SELECT MISSION",C_CYAN);}
-    gfx_text(28,116,"SELECT MODE  A START B LOAD",C_CYAN);
-#elif defined(SC64_TERRAN_CAMPAIGN)
-    gfx_text(28, 94, sc64_campaign_maps[campaign_mission].title, C_WHITE);
-    gfx_text(28, 105, campaign_mission ? "DESTROY INFESTED BASE" : "FIND JIM RAYNOR", C_GOLD);
-    gfx_text(28, 116, "UP/DN SELECT A START B LOAD", C_CYAN);
-#elif defined(SC64_BACKWATER)
-    gfx_text(28, 94, "DESTROY THE INFESTED BASE", C_WHITE);
-    gfx_text(28, 105, "JIM RAYNOR MUST SURVIVE", C_GOLD);
-    gfx_text(28, 116, "A START  B LOAD", C_CYAN);
-#elif defined(SC64_SKIRMISH)
-    gfx_text(28, 94, "COMPUTER OPPONENTS", C_WHITE);
-    gfx_num(148, 94, skirmish_bots, C_GOLD);
-    gfx_text(28, 105, "UP/DOWN CHOOSE 1 TO 3", C_CYAN);
-    gfx_text(28, 116, "A START  B LOAD", C_CYAN);
-#elif defined(SC64_IMPORTED_MISSION)
-	 gfx_text(35, 101, "FIND JIM RAYNOR", C_WHITE);
-	 gfx_text(35, 112, "BUILD UP THE OUTPOST", C_CYAN);
-#else
-	 gfx_text(35, 101, "A NEW MISSION", C_WHITE);
-    gfx_text(35, 112, "B LOAD SAVE", C_CYAN);
-#endif
-    gfx_text(35, 126, "GBA RTS PROTOTYPE", C_DIM);
-}
+#include "game_title.h"
 
 static void
 draw_pause(void)
 {
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_pause_draw(frontier_campaign_selected);
+        return;
+    }
+#endif
 #ifdef SC64_SHOWCASE_ENABLED
     if (sc64_showcase_scene >= 0) {
         gfx_rect(23,25,194,105,C_PANEL);
@@ -12438,6 +12554,12 @@ draw_pause(void)
 static void
 draw_result(void)
 {
+#ifdef SC_FRONTIER_FACTION
+    if (frontier_campaign_selected >= 0) {
+        frontier_campaign_result_draw(won, frontier_campaign_has_next());
+        return;
+    }
+#endif
 #ifdef SC64_SHOWCASE_ENABLED
     if (sc64_showcase_scene >= 0) {
         gfx_rect(26,39,188,67,C_PANEL);
@@ -12472,11 +12594,51 @@ draw_result(void)
     gfx_text(53, 68, won ? "ZERG BASE ELIMINATED" : "COMMAND CENTER DESTROYED", C_WHITE);
 #endif
     #ifdef SC64_RACES
-    gfx_text(39,86,won&&!race_mode&&sc64_catalog_available_next(sc64_catalog_mission_faction(race_selected_mission),race_selected_mission)>=0?"A NEXT MISSION B TITLE":"A RETRY B TITLE SCREEN",C_CYAN);
+    gfx_text(39,86,won&&!race_mode&&sc64_catalog_available_next(sc64_catalog_mission_faction(race_selected_mission),race_selected_mission)>=0?"A NEXT MISSION B TITLE":
+             race_mode&&(won||lost)?"A OVERVIEW B TITLE":"A RETRY B TITLE SCREEN",C_CYAN);
 #else
     gfx_text(47, 86, "A RETRY    B TITLE SCREEN", C_CYAN);
 #endif
 }
+
+#ifdef SC64_RACES
+static void
+draw_custom_result_overview(void)
+{
+    int units[5] = {0}, buildings[5] = {0};
+    for (int i = 0; i < MAX_UNITS; ++i)
+        if (u[i].alive && (unsigned)u[i].owner < 5) ++units[u[i].owner];
+    for (int i = 0; i < MAX_BUILDINGS; ++i)
+        if (b[i].alive && (unsigned)b[i].owner < 5) ++buildings[b[i].owner];
+
+    gfx_rect(8, 15, 224, 130, C_PANEL);
+    u8 accent = won ? C_GOLD : C_RED;
+    gfx_frame(8, 15, 224, 130, accent);
+    gfx_text(16, 23, won ? "VICTORY OVERVIEW" : "DEFEAT OVERVIEW", accent);
+    gfx_text(16, 36, won ? "COUNTS AND BANKS AT VICTORY" : "COUNTS AND BANKS AT DEFEAT", C_WHITE);
+    gfx_text(16, 50, "PLAYER", C_DIM);
+    gfx_text(94, 50, "UNITS", C_DIM);
+    gfx_text(130, 50, "BLDGS", C_DIM);
+    gfx_text(169, 50, "MIN", C_DIM);
+    gfx_text(201, 50, "GAS", C_DIM);
+    gfx_rect(16, 60, 208, 1, C_EDGE);
+
+    for (int row = 0; row <= race_bots; ++row) {
+        int owner = row ? race_bot_owner_ids[row - 1] : SIDE;
+        int faction = row ? race_bot_races[row - 1] : race_human;
+        int y = 67 + row * 12;
+        gfx_text(16, y, row ? "CPU" : "YOU", row ? C_WHITE : C_GOLD);
+        if (row) gfx_num(37, y, row, C_WHITE);
+        gfx_text(48, y, sc64_race_names[faction], C_WHITE);
+        gfx_num(94, y, units[owner], C_WHITE);
+        gfx_num(130, y, buildings[owner], C_WHITE);
+        gfx_num(165, y, race_owner_minerals(owner), C_WHITE);
+        gfx_num(201, y, race_owner_gas(owner), C_WHITE);
+    }
+    gfx_text(16, 117, "LIFETIME SCORES UNAVAILABLE", C_DIM);
+    gfx_text(16, 131, "A RETRY   B TITLE SCREEN", C_CYAN);
+}
+#endif
 
 /* Result presentation: the final explosions play over the frozen
  * battlefield, then the panel grows open, as StarCraft 64 shows its
@@ -12484,6 +12646,12 @@ draw_result(void)
 static void
 draw_result_screen(void)
 {
+#ifdef SC64_RACES
+    if (custom_result_overview && race_mode && (won || lost)) {
+        draw_custom_result_overview();
+        return;
+    }
+#endif
 #ifndef SC64_DEATH_VFX_DISABLED
     u16 outro_end = result_outro_end_get(), outro = result_outro_get();
     if (!outro_end) return;
@@ -12535,7 +12703,7 @@ draw_hud_resources(void)
 {
 #ifdef SC64_RACES
     int faction = race_command_race();
-    Sc64RaceSupplyLedger ledger = race_owner_supply_ledger(SIDE, faction);
+    Sc64RaceSupplyLedger ledger = race_owner_supply_ledger_for_queue(SIDE, faction, 0);
     int used = race_supply_ledger_reserved(ledger) / 2;
     int cap = sc64_supply_limit(ledger.provided) / 2;
 #else
@@ -12593,7 +12761,11 @@ draw_hud_commands_body(void)
 {
     int i, n = selected_count();
     gfx_fill_rows(121, 39, C_PANEL);
+#ifdef SC_FRONTIER_WORLD_CLEAR
+    gfx_fill_rows(120, 1, C_EDGE);
+#else
     gfx_line(0, 120, 240, 120, C_EDGE);
+#endif
 #ifdef SC_COMMAND_RING
     if (command_ring_draw_hud()) return;
 #endif
@@ -12629,14 +12801,15 @@ draw_hud_commands_body(void)
                  q->type == B_BUNKER ? "BUNKER" : q->type == B_INFESTED_COMMAND ? "INFESTED COMMAND" :
                  q->type == B_CREEP_COLONY ? "CREEP COLONY" : "ENGINEERING BAY", C_WHITE);
 	if (q->under_construction)
-	    gfx_text(5, 137, "UNDER CONSTRUCTION", C_GOLD);
+	    gfx_text(5, 137, paid_refinery_cancel_available(q) ?
+                     "L CANCEL CONSTRUCTION" : "UNDER CONSTRUCTION", C_GOLD);
 	else if (q->type == B_BARRACKS) {
             gfx_text(65, 126, unit_name(train_type), C_WHITE);
             gfx_text(125, 126, "Q", C_CYAN);
             gfx_num(137, 126, q->queue_count, C_GOLD);
-            gfx_text(5, 137, "A TRAIN L CANCEL R TYPE", C_GOLD);
+            gfx_text(5, 137, "A TRAIN L CANCEL LAST R TYPE", C_GOLD);
 	} else if (q->type == B_COMMAND)
-	    gfx_text(5, 137, "A TRAIN SCV  L CANCEL QUEUE", C_GOLD);
+	    gfx_text(5, 137, "A TRAIN SCV  L CANCEL LAST", C_GOLD);
 	else if (q->type == B_REFINERY)
 	    gfx_text(5, 137, "A ASSIGN WORKER TO GAS", C_CYAN);
     } else if (n) {
@@ -12907,7 +13080,7 @@ sc64_hud_changed(void)
     for (i = 0; i < MAX_BUILDINGS; i++) if (b[i].alive && b[i].owner == SIDE) {
         if (b[i].type == B_BARRACKS) values[13] = 1;
 #ifdef SC64_RACES
-        race_supply_count_building(&ledger, &b[i], supply_faction);
+        race_supply_count_building(&ledger, &b[i], supply_faction, 0);
 #endif
     }
     if (selected_building >= 0 && b[selected_building].alive) {
@@ -12944,6 +13117,13 @@ sc64_hud_changed(void)
     }
     return changed;
 }
+#endif
+
+#ifdef SC_FRONTIER_TOP_HUD_REUSE
+#include "frontier_top_hud.h"
+#endif
+#ifdef SC_FRONTIER_COMMAND_REUSE
+#include "frontier_command_hud.h"
 #endif
 
 static void
@@ -13038,8 +13218,16 @@ draw_hud(void)
     sc64_hud_valid = 1;
 #endif
 #else
+#ifdef SC_FRONTIER_TOP_HUD_REUSE
+    frontier_draw_hud_resources();
+#else
     draw_hud_resources();
+#endif
+#ifdef SC_FRONTIER_COMMAND_REUSE
+    frontier_draw_hud_commands();
+#else
     draw_hud_commands();
+#endif
 #endif
 #ifdef SC64_HUD_PANEL
     hud_panel_bars();
@@ -13137,6 +13325,13 @@ int game_text_box_up(void) { return sc64_text_box_count() != 0; }
 
 #include "game_audio.h"
 
+#ifdef SC_FRONTIER_PACING_PROBE
+int frontier_pacing_game_tick(void)
+{
+    return screen == SCREEN_PLAY ? frame : -1;
+}
+#endif
+
 void
 game_render(void)
 {
@@ -13163,6 +13358,14 @@ game_render(void)
 #endif
     if (screen == SCREEN_TITLE) gfx_begin(C_BLACK);
     else gfx_begin_preserve();
+#elif defined(SC_FRONTIER_WORLD_CLEAR)
+    if (screen == SCREEN_TITLE) gfx_begin(C_BLACK);
+    else {
+        gfx_begin_preserve();
+#ifndef SC_FRONTIER_TERRAIN_BANDS
+        gfx_fill_rows(12, 108, C_BLACK);
+#endif
+    }
 #else
     gfx_begin(C_BLACK);
 #endif
@@ -13180,6 +13383,16 @@ game_render(void)
         gfx_set_clip_y(12,120);
 #endif
 	draw_map();
+#ifdef SC_FRONTIER_FACTION
+        if (frontier_campaign_selected == FRONTIER_RELAY_MISSION) frontier_relay_draw();
+        if (frontier_campaign_selected == FRONTIER_EXPANSION_MISSION) frontier_expansion_draw();
+        if (frontier_campaign_selected == FRONTIER_SPLIT_MISSION) frontier_split_draw();
+        if (frontier_campaign_selected == FRONTIER_EVAC_MISSION) frontier_evac_draw();
+        if (frontier_campaign_selected == FRONTIER_WORKS_MISSION) frontier_works_draw();
+        if (frontier_campaign_selected == FRONTIER_RELIEF_MISSION) frontier_relief_draw();
+        if (frontier_campaign_selected == FRONTIER_SIGNAL_MISSION) frontier_signal_draw();
+        if (frontier_campaign_selected == FRONTIER_FINALE_MISSION) frontier_finale_draw();
+#endif
 #ifdef GBA_SCENE_CLIP
         gfx_set_clip_y(0,160);
 #endif
@@ -13206,8 +13419,12 @@ game_render(void)
 	    /* The pause panel crosses the bottom cached HUD band. */
 	    sc64_hud_bottom_band_invalidate();
 #endif
-	} else if (screen == SCREEN_RESULT)
+	} else if (screen == SCREEN_RESULT) {
 	    draw_result_screen();
+#if defined(SC64_RACES) && defined(SC64_IMPORTED_MISSION)
+            if (custom_result_overview) sc64_hud_bottom_band_invalidate();
+#endif
+        }
 #ifdef SC64_TEXT_BOXES
         if (sc64_text_box_count()) race_text_box_draw();
 #endif
@@ -13569,7 +13786,7 @@ static void race_scarab_probe_hit(int target,unsigned packet_q8,int owner) {
     packet_q8=packet_q8>armor_q8?packet_q8-armor_q8:0;
     if(!absorbed && packet_q8<128u)packet_q8=128u;
     hp_loss=(int)(packet_q8/256u);
-    if(shield_loss)*shield-=shield_loss;
+    if(shield_loss){*shield-=shield_loss;SC64_SHIELD_DEBIT(target,shield_loss,*shield);}
     if(hp_loss)hit_target_impl_ex(target,hp_loss,U_REAVER,owner,SC64_STOCK_DMG_NORMAL,
                                  SC64_HIT_PRECOMPUTED_HP|SC64_HIT_ALLOW_SPLASH_BURROW);
 #endif

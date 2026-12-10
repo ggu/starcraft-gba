@@ -280,6 +280,35 @@ path_building_blocks_cell(int i, int col, int row)
     }
 }
 
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
+static void
+frontier_path_grid_stamp_building(int i)
+{
+    int x = b[i].x, y = b[i].y;
+    int c = x / 16, r = y / 16;
+    /* Two tiles away, every map tile center is at least 24 pixels away. */
+    int c0 = limit(c - 1, 0, MAP_COLS - 1), c1 = limit(c + 1, 0, MAP_COLS - 1);
+    int r0 = limit(r - 1, 0, MAP_ROWS - 1), r1 = limit(r + 1, 0, MAP_ROWS - 1);
+    for (int row = r0; row <= r1; ++row)
+        for (int col = c0; col <= c1; ++col)
+            if (dist2(col * 16 + 8, row * 16 + 8, x, y) < 18 * 18)
+                SC64_GRID_SET(path_walkable, col + row * MAP_COLS, 0);
+}
+
+static void
+frontier_path_grid_building_added(int i)
+{
+    int was_valid = path_grid_valid;
+    invalidate_path_grid();
+    /* A spawn only adds blocked cells. Destruction and map replacement
+     * invalidate the grid and leave the next query to rebuild it. */
+    if (was_valid) {
+        frontier_path_grid_stamp_building(i);
+        path_grid_valid = 1;
+    }
+}
+#endif
+
 #if (defined(SC64_T4_RUNTIME) && defined(SC64_VISIBILITY_SPANS)) || defined(SC64_ZP_CAMPAIGN_STORAGE)
 /* Rebuilds follow map/door changes. Keep the larger span visibility path in
  * IWRAM and this occasional full-grid rebuild in ROM within the same reserve. */
@@ -289,7 +318,7 @@ static void GBA_HOT
 #endif
 path_grid_build_full(void)
 {
-    int col, row, i;
+    int row, i;
 #if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
     /* The authored maps define all blocked terrain as inclusive rectangles.
      * Seed the same byte grid with spans before applying building footprints. */
@@ -305,6 +334,18 @@ path_grid_build_full(void)
         }
     }
 #else
+    int col;
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+    if (race_mode && MAP_COLS == 64 && MAP_ROWS == 64
+#ifdef SC64_IMPORTED_SKIRMISH
+        && race_skirmish_map == 0
+#endif
+#ifdef SC64_SHOWCASE_ENABLED
+        && sc64_showcase_scene < 0
+#endif
+       ) sc64_outpost_grid_seed(path_walkable);
+    else {
+#endif
 #if defined(SC64_BULK_TERRAIN_GRID) && defined(SC64_RACES) && \
     defined(SC64_IMPORTED_MISSION) && \
     (defined(SC64_LARGE_MAPS) || defined(SC64_ZP_CAMPAIGN_STORAGE))
@@ -317,6 +358,9 @@ path_grid_build_full(void)
 	    int cell = col + row * MAP_COLS;
 	    SC64_GRID_SET(path_walkable, cell, !terrain_blocked(col, row));
 	}
+#if defined(SC64_RACES) && defined(SC64_OUTPOST_GRID_SEED)
+    }
+#endif
 #endif
     for (i = 0; i < MAX_BUILDINGS; i++) if (b[i].alive) {
 #ifdef SC64_BATTLECRUISER_FLIGHT_EXPERIMENT
@@ -376,11 +420,15 @@ path_grid_build_full(void)
             }
         }
 #endif
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(SC64_RACES)
+        frontier_path_grid_stamp_building(i);
+#else
         int c = b[i].x / 16, r = b[i].y / 16;
         for (row = limit(r - 2, 0, MAP_ROWS - 1); row <= limit(r + 2, 0, MAP_ROWS - 1); row++)
             for (col = limit(c - 2, 0, MAP_COLS - 1); col <= limit(c + 2, 0, MAP_COLS - 1); col++)
                 if (dist2(col * 16 + 8, row * 16 + 8, b[i].x, b[i].y) < 18 * 18)
                     SC64_GRID_SET(path_walkable, col + row * MAP_COLS, 0);
+#endif
     }
 #ifdef SC64_PATH_GRID_INCREMENTAL
     path_grid_record_state();

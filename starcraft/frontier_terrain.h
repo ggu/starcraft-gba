@@ -1,4 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+#include "frontier_terrain_bands.h"
+#else
 /* Coalesce adjacent opaque ground and fog cells without changing barriers. */
 static void
 frontier_draw_terrain(int col0, int row0, int col1, int row1)
@@ -33,3 +37,4 @@ frontier_draw_terrain(int col0, int row0, int col1, int row1)
         }
     }
 }
+#endif

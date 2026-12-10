@@ -18,11 +18,30 @@
 #ifdef SC64_SCARAB_WEAPON_PROBE
 #include "sc64_scarab_impact_packet.h"
 #endif
+#ifdef SC64_BUILDING_PAD_IMPACT_SAVE
+#include "sc64_padded_impact_payload.h"
+#endif
 static Sc64ImpactEvent race_impact_rows[RACE_IMPACT_CAPACITY];
 static u8 race_impact_count;
 /* Diagnostics only; neither is saved and neither affects simulation. */
 static u8 race_impact_high_water;
 static u16 race_impact_deferred;
+#if defined(SC64_SHIELD_FLASH_ENABLED) && !defined(SC64_SCARAB_WEAPON_PROBE)
+/* Presentation only, never saved: each queued row's launch direction for the
+ * shield overlay, keyed by the row's target. Rows changed without these
+ * (a save load) no longer match their key and fall back to the target's
+ * facing. */
+#define RACE_IMPACT_SHIELD_DIRS 1
+static u8 race_impact_dir[RACE_IMPACT_CAPACITY];
+static u16 race_impact_dir_target[RACE_IMPACT_CAPACITY];
+
+static u8
+race_impact_row_dir(unsigned i)
+{
+    return race_impact_dir_target[i] == (u16)sc64_impact_event_target(&race_impact_rows[i]) ?
+           race_impact_dir[i] : SC64_SHIELD_DIR_NONE;
+}
+#endif
 
 static void
 race_impact_reset(void)
@@ -30,6 +49,10 @@ race_impact_reset(void)
     race_impact_count = 0;
     race_impact_high_water = 0;
     race_impact_deferred = 0;
+#ifdef RACE_IMPACT_SHIELD_DIRS
+    /* Restored rows must not match a previous world's directions. */
+    memset(race_impact_dir_target, 0xff, sizeof(race_impact_dir_target));
+#endif
 }
 
 static void
@@ -47,6 +70,17 @@ race_impact_clear_target(int ref)
         race_impact_rows[keep++]=row;
     }
     race_impact_count=(u8)keep;
+#elif defined(RACE_IMPACT_SHIELD_DIRS)
+    /* sc64_impact_clear_target's order-preserving compaction, with the
+     * presentation directions moved alongside. */
+    unsigned keep = 0;
+    for (unsigned i = 0; i < race_impact_count; ++i) {
+        if (sc64_impact_event_target(&race_impact_rows[i]) == ref) continue;
+        race_impact_dir[keep] = race_impact_row_dir(i);
+        race_impact_dir_target[keep] = (u16)sc64_impact_event_target(&race_impact_rows[i]);
+        race_impact_rows[keep++] = race_impact_rows[i];
+    }
+    race_impact_count = (u8)keep;
 #else
     if (race_impact_count)
         (void)sc64_impact_clear_target(race_impact_rows, &race_impact_count, ref);
@@ -166,6 +200,13 @@ race_impact_launch(int target, int damage, int hits, int owner,
     Sc64ImpactPushResult r = sc64_impact_push(race_impact_rows, RACE_IMPACT_CAPACITY,
                                               &race_impact_count, &hit, steps);
     if (r == SC64_IMPACT_QUEUED) {
+#ifdef RACE_IMPACT_SHIELD_DIRS
+        race_impact_dir[race_impact_count - 1u] = sc64_shield_launch_dir;
+        race_impact_dir_target[race_impact_count - 1u] = (u16)target;
+#endif
+#ifdef SC64_SHIELD_FLASH_ENABLED
+        sc64_shield_launch_dir = SC64_SHIELD_DIR_NONE;
+#endif
         if (race_impact_count > race_impact_high_water)
             race_impact_high_water = race_impact_count;
         return;
@@ -176,13 +217,19 @@ race_impact_launch(int target, int damage, int hits, int owner,
 }
 
 static void
-race_impact_resolve(const Sc64ImpactEvent *e)
+race_impact_resolve(const Sc64ImpactEvent *e, u8 shield_dir)
 {
     Sc64ImpactHit hit;
     sc64_impact_unpack(e, &hit);
+#ifdef SC64_SHIELD_FLASH_ENABLED
+    sc64_shield_hit_dir = shield_dir;
+#else
+    (void)shield_dir;
+#endif
     for (int i = 0; i < hit.hits && target_alive(hit.target); ++i)
         hit_target_impl(hit.target, hit.damage, hit.source_type, hit.owner,
                         hit.damage_class);
+    SC64_SHIELD_HIT_DONE();
 }
 
 /* A target that dies or stops being targetable (loaded, hidden, burrowed)
@@ -224,18 +271,42 @@ race_impact_tick(void)
         for(unsigned j=i+1;j<race_impact_count;j++)race_impact_rows[j-1]=race_impact_rows[j];
         --race_impact_count;
         if(due.source_type==SC64_SCARAB_IMPACT_MARKER)race_scarab_probe_bullet_resolve(&due);
-        else race_impact_resolve(&due);
+        else race_impact_resolve(&due, 0xffu);
     }
 #else
     Sc64ImpactEvent due[RACE_IMPACT_CAPACITY];
     unsigned ready, keep = 0;
     if (!race_impact_count) return;
+#ifdef RACE_IMPACT_SHIELD_DIRS
+    /* Mirror the filter below and sc64_impact_step's partition (due rows in
+     * launch order, the rest kept in order) for the presentation directions. */
+    u8 due_dir[RACE_IMPACT_CAPACITY];
+    {
+        unsigned live = 0, d = 0, k = 0;
+        for (unsigned i = 0; i < race_impact_count; ++i)
+            if (target_alive(sc64_impact_event_target(&race_impact_rows[i]))) {
+                race_impact_dir[live] = race_impact_row_dir(i);
+                race_impact_dir_target[live] = (u16)sc64_impact_event_target(&race_impact_rows[i]);
+                ++live;
+            }
+        for (unsigned i = 0, j = 0; i < race_impact_count; ++i) {
+            if (!target_alive(sc64_impact_event_target(&race_impact_rows[i]))) continue;
+            if (race_impact_rows[i].steps == 1u) due_dir[d++] = race_impact_dir[j];
+            else { race_impact_dir[k] = race_impact_dir[j]; race_impact_dir_target[k] = race_impact_dir_target[j]; ++k; }
+            ++j;
+        }
+    }
+#endif
     for (unsigned i = 0; i < race_impact_count; ++i)
         if (target_alive(sc64_impact_event_target(&race_impact_rows[i])))
             race_impact_rows[keep++] = race_impact_rows[i];
     race_impact_count = (u8)keep;
     ready = sc64_impact_step(race_impact_rows, &race_impact_count, due);
-    for (unsigned i = 0; i < ready; ++i) race_impact_resolve(&due[i]);
+#ifdef RACE_IMPACT_SHIELD_DIRS
+    for (unsigned i = 0; i < ready; ++i) race_impact_resolve(&due[i], due_dir[i]);
+#else
+    for (unsigned i = 0; i < ready; ++i) race_impact_resolve(&due[i], 0xffu);
+#endif
 #endif
 }
 
@@ -358,6 +429,12 @@ race_impact_save_write(void)
     memcpy(shots, race_data.battlecruiser_shots, sizeof(shots));
     for (unsigned i = 0; i < SC64_BC_SHOT_LIMIT; ++i)
         if (shots[i].state) { mask |= 1u << i; offset += sizeof(shots[i]); }
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+    const int packed_p10 = impact_count > RACE_IMPACT_RAW_SAVE_CAPACITY;
+    if (packed_p10)
+        bytes = SC64_P10_PI_TAIL;
+    else
+#endif
     if (impact_count) bytes = sc64_impact_save_bytes(impact_count);
     if (offset + bytes + SC64_TRANSPORT_TRAILER_BYTES > RACE_IMPACT_RECORD_MAX) return 0;
     race_data.state[28] = (race_data.state[28] & ~24u) | (mask << 3);
@@ -367,6 +444,13 @@ race_impact_save_write(void)
             memcpy((u8 *)&race_impact_record + offset, &shots[i], sizeof(shots[i]));
             offset += sizeof(shots[i]);
         }
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+    if (packed_p10) {
+        if (race_data.state[0] != 0 && race_data.state[0] != 1) return 0;
+        if (!sc64_p10_pi_encode(&race_data, (u8 *)&race_impact_record + offset,
+                                race_impact_rows, impact_count)) return 0;
+    } else
+#endif
     if (impact_count)
         sc64_impact_encode(race_impact_rows, impact_count,
                            (u8 *)&race_impact_record + offset);
@@ -388,6 +472,8 @@ race_impact_save_write(void)
 #else
 #ifdef SC64_PACKED_MINERAL_FIFO
 #define tags race_fifo_tags
+#elif defined(SC64_P10_PADDED_IMPACT_SAVE)
+#define tags race_p10_impact_tags
 #else
     const u32 tags[]={SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,SC64_TRANSPORT_SAVE_VERSION
 #ifdef SC64_SHOWCASE_CARRIER_PROBE
@@ -449,6 +535,15 @@ race_impact_save_write(void)
 #if defined(SC64_Q8_FLASH_HOST_STAGE) || defined(SC64_Q8_FLASH_ARM_PROBE)
     (void)previous; (void)tags;
     if (!race_q8_flash_write(&race_impact_record,offset+bytes+SC64_TRANSPORT_TRAILER_BYTES)) return 0;
+#elif defined(SC64_P10_PADDED_IMPACT_SAVE)
+    const u32 write_tag = packed_p10 ? SC64_P10_IMPACTS_TAG : SC64_SILO_COMMIT_TAG;
+    const u32 record_bytes = offset + bytes + SC64_TRANSPORT_TRAILER_BYTES;
+    const int saved = previous ?
+        save_write_selected(&race_impact_record, record_bytes, write_tag,
+                            previous, tags, sizeof(tags) / sizeof(tags[0])) :
+        save_write_first(&race_impact_record, record_bytes, write_tag);
+    if (packed_p10 && !sc64_p10_pi_normalize_rows(&race_data)) return 0;
+    if (!saved) return 0;
 #else
     if (previous) {
         if (!save_write_selected(&race_impact_record,offset+bytes+SC64_TRANSPORT_TRAILER_BYTES,
@@ -486,11 +581,24 @@ race_impact_save_write(void)
                          0xffff0000u, 0x42450000u);
 #endif
 #else
+#ifdef SC64_BUILDING_PAD_IMPACT_SAVE
+    const int padded_impacts = impact_count > RACE_IMPACT_RAW_SAVE_CAPACITY;
+    if (padded_impacts) {
+        bytes = sc64_padded_impact_encode(&race_data, race_impact_record.impacts,
+                                          race_impact_rows, impact_count);
+        if (!bytes) return 0;
+    } else
+#endif
     if (impact_count)
         bytes = sc64_impact_encode(race_impact_rows, impact_count,
                                    race_impact_record.impacts);
 #ifdef SC64_SHARED_TRANSPORT
-    if ((u32)sizeof(RaceSave) + bytes + SC64_TRANSPORT_TRAILER_BYTES > RACE_IMPACT_RECORD_MAX) return 0;
+    if ((u32)sizeof(RaceSave) + bytes + SC64_TRANSPORT_TRAILER_BYTES > RACE_IMPACT_RECORD_MAX) {
+#ifdef SC64_BUILDING_PAD_IMPACT_SAVE
+        if (padded_impacts) sc64_padded_impact_clear(&race_data);
+#endif
+        return 0;
+    }
     race_sk_transport_wire_encode((u8 *)&race_impact_record + sizeof(RaceSave) + bytes);
 #ifdef SC64_WORKER_CARGO_KIND
 #ifdef SC64_GUARDIAN_EGG_CANDIDATE_HOST_STAGE
@@ -514,6 +622,9 @@ race_impact_save_write(void)
     const u32 tags[]={SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,SC64_TRANSPORT_SAVE_VERSION
 #ifdef SC64_ZERG_CARRIER_PROBE
     ,SC64_ZERG_CARRIER_TAG
+#endif
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+    ,SC64_Z10_IMPACTS_TAG
 #endif
 #ifdef SC64_NUKE_SILO_JOURNAL
     ,SC64_NUKE_SILO_TRANSPORT_TAG
@@ -550,11 +661,25 @@ race_impact_save_write(void)
     (void)previous; (void)tags;
     if (!race_q8_flash_write(&race_impact_record,(u32)sizeof(RaceSave)+bytes+SC64_TRANSPORT_TRAILER_BYTES)) return 0;
 #else
+#ifdef SC64_BUILDING_PAD_IMPACT_SAVE
+    u32 write_tag=SC64_FIFO_WRITE_TAG(SC64_SILO_COMMIT_TAG);
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+    if (padded_impacts) write_tag=SC64_Z10_IMPACTS_TAG;
+#endif
+    const u32 record_bytes=(u32)sizeof(RaceSave)+bytes+SC64_TRANSPORT_TRAILER_BYTES;
+    int saved=previous ?
+        save_write_selected(&race_impact_record,record_bytes,write_tag,
+                            previous,tags,sizeof(tags)/sizeof(tags[0])) :
+        save_write_first(&race_impact_record,record_bytes,write_tag);
+    if (padded_impacts) sc64_padded_impact_clear(&race_data);
+    if (!saved) return 0;
+#else
     if (previous) {
         if (!save_write_selected(&race_impact_record,(u32)sizeof(RaceSave)+bytes+SC64_TRANSPORT_TRAILER_BYTES,
                                  SC64_FIFO_WRITE_TAG(SC64_SILO_COMMIT_TAG),previous,tags,sizeof(tags)/sizeof(tags[0]))) return 0;
     } else if (!save_write_first(&race_impact_record,(u32)sizeof(RaceSave)+bytes+SC64_TRANSPORT_TRAILER_BYTES,
                                   SC64_FIFO_WRITE_TAG(SC64_SILO_COMMIT_TAG))) return 0;
+#endif
 #endif
 #else
     save_write(&race_impact_record, (u32)sizeof(RaceSave) + bytes + SC64_TRANSPORT_TRAILER_BYTES,
@@ -578,7 +703,7 @@ race_impact_save_write(void)
 #endif
 #endif
 #undef SC64_SILO_COMMIT_TAG
-#if defined(SC64_P10_RESEARCH_EGG_SRAM_PROBE) || defined(SC64_PACKED_MINERAL_FIFO)
+#if defined(SC64_P10_RESEARCH_EGG_SRAM_PROBE) || defined(SC64_PACKED_MINERAL_FIFO) || defined(SC64_P10_PADDED_IMPACT_SAVE)
 #undef tags
 #endif
 #undef SC64_FIFO_WRITE_TAG
@@ -609,7 +734,21 @@ race_impact_save_decode_selected(u32 len, u32 selected_tag,
 #endif
 #ifdef SC64_SHARED_TRANSPORT
 #if defined(SC64_WORKER_CARGO_KIND)
-    if ((selected_tag != SC64_TRANSPORT_SAVE_VERSION && selected_tag != SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION) || len < SC64_TRANSPORT_TRAILER_BYTES) return 0;
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+    const int padded_z10=selected_tag==SC64_Z10_IMPACTS_TAG;
+#endif
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+    const int packed_p10 = selected_tag == SC64_P10_IMPACTS_TAG;
+#endif
+    if ((selected_tag != SC64_TRANSPORT_SAVE_VERSION &&
+         selected_tag != SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+         && !padded_z10
+#endif
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+         && !packed_p10
+#endif
+        ) || len < SC64_TRANSPORT_TRAILER_BYTES) return 0;
 #elif defined(SC64_SCARAB_NAMESPACE_STAGE)
     if (selected_tag != SC64_SCARAB_TRANSPORT_SAVE_VERSION || len < SC64_TRANSPORT_TRAILER_BYTES) return 0;
 #else
@@ -674,9 +813,24 @@ race_impact_save_decode_selected(u32 len, u32 selected_tag,
         memset(race_data.interceptor_projectiles,0,sizeof(race_data.interceptor_projectiles));
     }
 #endif
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+    if (packed_p10) {
+        if (race_data.state[0] != 0 && race_data.state[0] != 1) return 0;
+        if (!sc64_p10_pi_decode(&race_data, race_impact_record.impacts,
+                                impact_bytes, candidate, &rows) ||
+            rows <= RACE_IMPACT_RAW_SAVE_CAPACITY) return 0;
+        *count = rows;
+        return 1;
+    }
+#endif
     if (!impact_bytes) return 1;
     rows = sc64_impact_decode(race_impact_record.impacts, impact_bytes,
-                              RACE_IMPACT_SAVE_CAPACITY, MAX_UNITS + MAX_BUILDINGS, 5u,
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+                              RACE_IMPACT_RAW_SAVE_CAPACITY,
+#else
+                              RACE_IMPACT_SAVE_CAPACITY,
+#endif
+                              MAX_UNITS + MAX_BUILDINGS, 5u,
 #ifdef SC64_SHOWCASE_CARRIER_PROBE
                               predecessor ? U_P7_INTERCEPTOR : SC_RU_COUNT,
 #else
@@ -686,8 +840,27 @@ race_impact_save_decode_selected(u32 len, u32 selected_tag,
 #else
     (void)selected_tag; /* Version validation remains in race_load_game. */
     if (len < sizeof(RaceSave)) return 0;
-    if (len == sizeof(RaceSave)) return 1;
-#ifdef SC64_P6_PACKED_IMPACT_SAVE
+    if (len == sizeof(RaceSave)) {
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+        if (padded_z10) return 0;
+#endif
+        return 1;
+    }
+#ifdef SC64_BUILDING_PAD_IMPACT_SAVE
+    unsigned tail_bytes = len - (u32)sizeof(RaceSave);
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+    if (padded_z10) {
+        if (race_data.state[0] != 0) return 0;
+#else
+    if (tail_bytes >= SC64_BUILDING_PAD_IMPACT_META_BYTES &&
+        !memcmp(race_impact_record.impacts, sc64_padded_impact_marker,
+                sizeof(sc64_padded_impact_marker))) {
+#endif
+        if (selected_tag != SAVE_VERSION || race_data.version != SAVE_VERSION) return 0;
+        rows = sc64_padded_impact_decode(&race_data, race_impact_record.impacts,
+                                        tail_bytes, candidate);
+    } else
+#elif defined(SC64_P6_PACKED_IMPACT_SAVE)
     if (len == sizeof(RaceSave) + sizeof(race_impact_p6_marker)) {
         rows = race_impact_p6_decode(candidate);
     } else

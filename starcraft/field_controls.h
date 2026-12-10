@@ -48,7 +48,7 @@ static int race_t6_building_product_available(int owner, int raw_owner, int type
 /* ui_action (game.c, beside the other field state) holds one of these. */
 enum {
     UI_A_NONE, UI_A_SELECT, UI_A_DESELECT, UI_A_TRAIN, UI_A_ATTACK,
-    UI_A_MOVE_HERE, UI_A_ATTACK_HERE, UI_A_PLACE, UI_A_GAS, UI_A_MOVE, UI_A_MINE
+    UI_A_MOVE_HERE, UI_A_ATTACK_HERE, UI_A_PLACE, UI_A_GAS, UI_A_MOVE, UI_A_MINE, UI_A_RESUME
 };
 
 /* Why a command or site is unavailable, or UI_SITE_OK. */
@@ -136,6 +136,12 @@ field_ui_a_action_with_worker(int selected, int selected_worker)
         return UI_A_SELECT;
 #endif
     if (selected_worker >= 0) {
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        if (!target_known) { target = selection_target(); target_known = 1; }
+#endif
+        if (construction_resume_target(selected_worker, target) >= 0) return UI_A_RESUME;
+    }
+    if (selected_worker >= 0) {
         int refinery = nearest_refinery(cx, cy);
         if (refinery >= 0 && dist2(cx, cy, b[refinery].x, b[refinery].y) < 24 * 24)
             return UI_A_GAS;
@@ -204,7 +210,7 @@ field_ui_smart_attack(void)
 {
     int tx, ty;
     if (!selected_count() || !ui_hostile_at(cx, cy, &tx, &ty)) return 0;
-    if (issue_order(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
+    if (SC64_PLAYER_ORDER(ORDER_ATTACK_MOVE, tx, ty)) field_ui_ping(tx, ty, C_RED);
     return 1;
 }
 
@@ -214,7 +220,7 @@ static int
 field_ui_smart_move(void)
 {
     if (selected_building >= 0 || !selected_count() || selection_target() >= 0) return 0;
-    if (issue_order(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
+    if (SC64_PLAYER_ORDER(ORDER_MOVE, cx, cy)) field_ui_ping(cx, cy, C_GREEN);
     return 1;
 }
 
@@ -255,7 +261,7 @@ field_ui_site(int type, int *x, int *y)
 {
     if (ui_gas_building(type)) {
         int geyser = geyser_at(*x, *y);
-        if (geyser >= 0) { *x = geysers[geyser].x; *y = geysers[geyser].y; }
+        if (geyser >= 0) { *x = field_geysers[geyser].x; *y = field_geysers[geyser].y; }
         return;
     }
     *x = limit((*x + 4) & ~7, 8, WORLD_W - 8);
@@ -794,6 +800,7 @@ field_controls_hint(void)
     case UI_A_SELECT: return "B COMMANDS  A SELECT";
     case UI_A_DESELECT: return "B COMMANDS  A DESELECT";
     case UI_A_GAS: return "B COMMANDS  A GATHER GAS";
+    case UI_A_RESUME: return "B COMMANDS  A RESUME";
     case UI_A_MINE: return "B COMMANDS  A MINE";
     case UI_A_MOVE: return "B COMMANDS  A MOVE";
     default: return 0;
@@ -1152,6 +1159,7 @@ field_controls_draw_result(void)
     gfx_text(44, 72, "TIME", C_DIM); ui_clock(44, 82, (unsigned)frame, C_WHITE);
     gfx_text(98, 72, "UNITS", C_DIM); gfx_num(98, 82, units, C_WHITE);
     gfx_text(146, 72, "BUILDINGS", C_DIM); gfx_num(146, 82, buildings, C_WHITE);
-    ui_key(ui_key(next ? 42 : 58, 101, "A", next ? "NEXT MISSION" : "RETRY", C_WHITE),
-           101, "B", "TITLE SCREEN", C_DIM);
+    int overview = race_mode && (won || lost);
+    const char *action = next ? "NEXT MISSION" : overview ? "OVERVIEW" : "RETRY";
+    ui_key(ui_key(next || overview ? 42 : 58, 101, "A", action, C_WHITE), 101, "B", "TITLE SCREEN", C_DIM);
 }

@@ -40,7 +40,7 @@ static int __attribute__((noinline)) race_bunker_request_board(int unit, int slo
         !sc64_bunker_owner_matches(u[unit].owner,u[unit].raw_owner,b[slot].owner,b[slot].raw_owner,race_mode,SIDE)) return 0;
     int used=race_bunker_cargo_space(slot),target=sc64_bunker_target_encode(MAX_UNITS,MAX_BUILDINGS,slot);
     if (used<0 || used>=SC64_BUNKER_CAPACITY || target<0) return 0;
-    u[unit].order=ORDER_BOARD;u[unit].target=target;u[unit].build=-1;
+    u[unit].order=ORDER_BOARD;u[unit].target=target;u[unit].build=-1;SC64_CMD_FORGET(unit);
     u[unit].path_timer=u[unit].path_retry=0;return 1;
 }
 static int __attribute__((noinline)) race_bunker_tick_board(int unit)
@@ -56,15 +56,48 @@ static int __attribute__((noinline)) race_bunker_tick_board(int unit)
     /* The center is blocked by the building footprint: board from its
      * surrounding approach ring, not the transport's 16-pixel center. */
     if (dist2(q->x,q->y,b[slot].x,b[slot].y)>32*32) {
-        int best=-1,tx=0,ty=0;
-        for (int dy=-32;dy<=32;dy+=8) for (int dx=-32;dx<=32;dx+=8) {
-            int d=dx*dx+dy*dy,x=b[slot].x+dx,y=b[slot].y+dy;
-            if (d<24*24 || d>32*32 || x<0 || y<0 || x>=WORLD_W || y>=WORLD_H ||
-                !is_traversable(x/16,y/16,-1) || !unit_step_clear(q,x,y)) continue;
-            int cost=dist2(q->x,q->y,x,y);
-            if (best<0 || cost<best) {best=cost;tx=x;ty=y;}
+        /* Preserve row-major ties for the 8-pixel samples of the [24, 32]
+         * approach ring. Find the static winner before querying live blockers. */
+        static const s8 ring[][2] = {
+            {  0, -32},
+            {-16, -24}, { -8, -24}, {  0, -24}, {  8, -24}, { 16, -24},
+            {-24, -16}, { 24, -16},
+            {-24,  -8}, { 24,  -8},
+            {-32,   0}, {-24,   0}, { 24,   0}, { 32,   0},
+            {-24,   8}, { 24,   8},
+            {-24,  16}, { 24,  16},
+            {-16,  24}, { -8,  24}, {  0,  24}, {  8,  24}, { 16,  24},
+            {  0,  32},
+        };
+        enum { RING_POINTS = sizeof(ring) / sizeof(ring[0]) };
+        _Static_assert(RING_POINTS <= 32, "Bunker ring mask");
+        const int bx = b[slot].x, by = b[slot].y;
+        u32 traversable = 0;
+        int best = -1, tx = 0, ty = 0, nearest = -1;
+        for (int i = 0; i < RING_POINTS; ++i) {
+            const int x = bx + ring[i][0], y = by + ring[i][1];
+            if (x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H ||
+                !is_traversable(x / 16, y / 16, -1)) continue;
+            traversable |= (u32)1 << i;
+            const int cost = dist2(q->x, q->y, x, y);
+            if (best < 0 || cost < best) {
+                best = cost; tx = x; ty = y; nearest = i;
+            }
         }
-        if (best>=0) move_toward(q,tx,ty);
+        if (nearest >= 0 && !unit_step_clear(q, tx, ty)) {
+            /* The static winner is blocked. Search the other survivors in
+             * the original order and skip points that cannot beat a clear one. */
+            traversable &= ~((u32)1 << nearest);
+            best = -1;
+            for (int i = 0; traversable; ++i, traversable >>= 1) {
+                if (!(traversable & 1u)) continue;
+                const int x = bx + ring[i][0], y = by + ring[i][1];
+                const int cost = dist2(q->x, q->y, x, y);
+                if ((best >= 0 && cost >= best) || !unit_step_clear(q, x, y)) continue;
+                best = cost; tx = x; ty = y;
+            }
+        }
+        if (best >= 0) move_toward(q, tx, ty);
     } else {q->order=ORDER_TRANSPORTED;q->selected=0;q->x=b[slot].x;q->y=b[slot].y;
         q->path_timer=q->path_retry=0;race_transport_changed();}
     return 1;
@@ -87,6 +120,7 @@ static int __attribute__((noinline)) race_bunker_unload_one(int unit,int slot)
     int x,y;if (!race_bunker_land_point(unit,slot,&x,&y)) return 0;
     Unit *q=&u[unit];q->x=x;q->y=y;q->order=ORDER_IDLE;q->target=-1;q->build=-1;
     q->path_timer=q->path_retry=0;
+    SC64_CMD_FORGET(unit); /* unload or destroyed Bunker: as a Dropship landing */
     race_transport_changed();return 1;
 }
 static int __attribute__((noinline)) race_bunker_request_unload(int slot)

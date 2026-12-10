@@ -340,6 +340,10 @@ def weapon_source_input_ready(path: Path) -> bool:
                       text, re.MULTILINE) is not None and
             re.search(r"^#define\s+SC64_WEAPON_SOURCE_METADATA\s+1\s*$",
                       text, re.MULTILINE) is not None and
+            re.search(r"^#define\s+SC64_WEAPON_SOURCE_SHIELD_OVERLAY\s+1\s*$",
+                      text, re.MULTILINE) is not None and
+            re.search(r"^#define\s+SC64_WEAPON_SOURCE_SHIELD_ACTOR_COUNT\s+[1-9]\d*\s*$",
+                      text, re.MULTILINE) is not None and
             all(f"{accessor}(" in text for accessor in (
                 "sc64_weapon_source_profile_lookup",
                 "sc64_weapon_source_image_lookup",
@@ -807,6 +811,9 @@ def bc_inputs_ready() -> bool:
             if not re.search(r"^#define\s+" + marker + r"\s+1\s*$",
                              (ROOT / BC_DIR / name).read_text(encoding="ascii"), re.MULTILINE):
                 return False
+        pack = (ROOT / BC_DIR / "sc64_skirmish_generated.h").read_text(encoding="ascii")
+        if not re.search(r"^#define\s+SC64_SKIRMISH_PACK_REVISION\s+2\s*$", pack, re.MULTILINE):
+            return False
         body = (ROOT / BC_BODY_HEADER).read_text(encoding="ascii")
         yamato = (ROOT / BC_YAMATO_HEADER).read_text(encoding="ascii")
         return ("SC64_YAMATO_FRAME_COUNT" in yamato and "sc64_yamato_pixels" in yamato and
@@ -1257,6 +1264,10 @@ def status(profile: str, *, include_built: bool = True) -> int:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["parity"] and not {"-h", "--help"} & set(sys.argv[2:3]):
+        # Options go to tools/sc64_parity.py unchanged (argparse would take --accept as its own).
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_parity.py"), *sys.argv[2:]],
+                              cwd=ROOT, check=False).returncode
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     doctor_parser = commands.add_parser("doctor", help="check required build/test tools; report optional mGBA")
@@ -1269,6 +1280,10 @@ def main() -> int:
     sc64.add_argument("action", choices=("prepare", "prepare-bc", "status", "build", "test", "play"))
     sc64.add_argument("--rom", type=Path, help="user-supplied USA N64 ROM (or ZIP) for prepare")
     sc64.add_argument("--profile", choices=SC64_PROFILES, default="unified")
+    parity = commands.add_parser(
+        "parity", help="N64 parity: ROM-table differ and captured scenarios (tools/sc64_parity.py)",
+        description="Thin wrapper over tools/sc64_parity.py; options are passed through (--accept, --explain ID, --keep DIR).")
+    parity.add_argument("rest", nargs=argparse.REMAINDER, help="options for tools/sc64_parity.py")
     release = commands.add_parser(
         "release", help="check, package, copy and verify release ROMs (tools/sc64_release.py)",
         description="Thin wrapper over tools/sc64_release.py; options after the action are passed through.")
@@ -1279,6 +1294,9 @@ def main() -> int:
         if args.command == "release":
             return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_release.py"),
                                    args.action, *args.rest], cwd=ROOT, check=False).returncode
+        if args.command == "parity":
+            return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_parity.py"), *args.rest],
+                                  cwd=ROOT, check=False).returncode
         if args.command == "doctor":
             return doctor(args.emulator)
         if args.command == "build":

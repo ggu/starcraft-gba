@@ -1,6 +1,6 @@
 # StarCraft GBA goal and prioritized TODOs
 
-Updated: 2026-11-24. This is the living backlog for the race-ROM/N64-parity goal.
+Updated: 2026-12-04. This is the living backlog for the race-ROM/N64-parity goal.
 Historical audits remain evidence snapshots; they are not the current task list.
 
 ## Goal and completion rules
@@ -19,13 +19,1069 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
 
 ## Current integration priorities
 
+- **Frontier campaign progression.** Each faction cartridge has ten original
+  chapters through the final relay defense. In chapter eight, escort an
+  engineer to two damaged shelters. Restoration spends minerals and stops
+  while raiders threaten the site. Keep both standing through three raids,
+  then finish repairs. In chapter nine, station idle engineers at both
+  outposts to pay for synchronized pulses and defeat the counterattack.
+  In chapter ten, clear the relay, hold it through two counterattacks, and
+  defeat the attackers. Victories persist across cold boots alongside both
+  skirmish saves. A 90–95-unit Bulwark match also saves and resumes
+  with both completion records and the older match bank preserved.
+  Optional checkpoints cold-resume all 30 chapters in mGBA. Converted
+  saves preserve both skirmish generations when rolled back to any of
+  the three earlier cartridges. Late-campaign checkpoints for all
+  three factions match fresh-load continuation at sampled peaks from
+  chapters eight through ten. The largest holds 31 units and uses
+  1,869 of 4,080 bytes. Verify higher-population capacity and qualify
+  SRAM and extended play on a physical GBA SP before enabling writes
+  by default.
+  [Relay finale](audits/2026-12-04-frontier-finale.md)
+  [Synchronized signals](audits/2026-12-04-frontier-signals.md)
+  [Shelter relief](audits/2026-12-04-frontier-relief.md)
+  [Production interdiction](audits/2026-12-04-frontier-works.md)
+  [Courier evacuation](audits/2026-12-04-frontier-evacuation.md)
+  [Split-front defense](audits/2026-12-04-frontier-split-front.md)
+  [Forward expansion](audits/2026-12-04-frontier-expansion.md)
+  [Relay defense](audits/2026-12-04-frontier-relay-defense.md)
+  [Earlier campaign, save and replay checks](audits/2026-12-04-frontier-campaign-progression.md)
+
+- **Current race skirmish saves and defeat.** Terran, Z10 and P10 each
+  cold-resume Outpost and Blood Bath with three CPUs and match sampled
+  persisted state at the next update and at 60 updates. The windows still
+  average beyond two VBlanks. Z10 and P10 already ship expanded impact
+  journals. A fresh Z10 Melee defeat confirms last-building loss and
+  leaves the sampled survivors human-owned. The native evidence shows a
+  worker neutralizing on defeat and a CPU reaching zero buildings before
+  human victory. Capture the native CPU survivor transition before
+  enabling the broader retirement preview.
+  [Current save and outcome audit](audits/2026-12-04-race-skirmish-resume.md)
+
+- **Outpost cold-load walkability.** A full terrain rebuild accounts
+  for most of the first Terran interval after loading. Seeding the
+  procedural barriers directly cuts that interval from 1.49M to
+  0.73M guest cycles with matching grid, actors, display, and SRAM.
+  Regular Protoss Blood Bath peaks still spend about a third of their
+  time each in AI, orders, and drawing. Profile representative fight
+  and build phases before changing those paths.
+  [Cold-load and steady-state measurements](audits/2026-12-04-race-skirmish-resume.md#outpost-walkability-after-loading)
+
+- **Projectile animation lookup.** Reuse the generated image index to
+  bound each projectile's Init, Death, and Flight animation search. The
+  three active neutral battle continuations save 0.12–0.58% of guest cycles.
+  All 771 rendered frames match. Z10 presents two completed pages on
+  different VBlank boundaries. Continue profiling sprite and actor costs
+  against the full battle windows to close the 30 fps gap.
+  [Projectile lookup measurements](audits/2026-12-04-projectile-animation-index.md)
+
+- **Walking-frame selection and terrain shade cost.** A shared ARM
+  reciprocal multiply preserves the exact walking phase and replaces
+  the per-pose divide. The active Z10 skirmish sample saves 0.89% against
+  the pre-route build and the dense Z7 continuation after the routing
+  release saves 0.053%. The four-way shaded tile cache keeps the same
+  pixel storage and saves 0.56% of loop cycles in dense Z7, with matching
+  sampled worlds and images. Z9 reaches the same victory and rejoins Z10
+  with identical saves. Measure the remaining per-tile misses and the
+  cost of active unit drawing. Verify pacing on physical hardware.
+  [Walking phase measurements](audits/2026-12-04-walk-cycle-remainder.md)
+  [Terrain shade measurements](audits/2026-12-04-shaded-terrain-cache.md)
+
+- **Quiet Arbiter service.** On a due source tick, a roster with no
+  Arbiter or intrinsic cloak and only normalized live cache words
+  needs only the existing countdown and dead-row normalization.
+  P10 Blood Bath averages 2.55% fewer guest cycles. Active P7
+  averages 0.062% more with identical sampled worlds and saves.
+  Continue work on the active movement and aura-heavy budgets.
+  [Paired Arbiter measurements](audits/2026-12-04-arbiter-quiet-tick.md)
+
+- **Dense Z7 direction and validation costs.** A 64-input cycle
+  sample spends about 332,000 inclusive cycles in the point-prefix
+  path and nearly 98,000 in blocked contact masks. The separate
+  16-slot actor extent cache matches all 4,901 inputs and sampled
+  worlds but saves only 0.159% for 80 more EWRAM bytes. Retain the
+  result locally. A declined short certificate can use an existing
+  complete field for the same goal and walk grid before parking a
+  partial search. This saves 4.50% across the dense Z7 tape and
+  preserves all sampled worlds and images. Active Blood Bath and the
+  Z9 victory replays keep their existing timing. Profile remaining
+  full-field misses and compare complete field ties and peak times.
+  [Complete-field reuse](audits/2026-12-04-reuse-complete-movement-field.md)
+  The retained-tail same-seed loan removes one exact duplicate flood.
+  The largest dense sample drops from 7.87M to 7.17M guest cycles.
+  Whole-trace average changes by 0.01%.
+  [Retained-tail route checks](audits/2026-12-04-retained-tail-seed.md)
+
+- **Performance holdouts.** Reusing a collision result for actors at the
+  same position saves 0.77% in dense Z7 and costs 0.66% in active Z10.
+  The active trace has no repeated geometry keys before the expensive
+  checks. Try a cheap density signal before repeating that trial. A
+  transport roster saves 0.55% in a quiet Bunker case and costs 0.21%
+  through the Norad II Dropship continuation. Look for an existing
+  eligibility check before building a separate roster. Halfword terrain
+  DMA has zero eligible transfers while the camera snaps to four pixels.
+  A scalar shortcut for a single ready defense query saves only 0.096%
+  in dense Z7 and slightly slows both Z9 victory intervals. Exact
+  breakpoint counts show nine defense queries in the sampled Z7
+  updates. Look for index reuse with a proven mutation boundary.
+  [Replays and next checks](audits/2026-12-04-engine-performance-holdouts.md)
+
+- **Terran builder replacement.** A paid foundation keeps its progress
+  after the builder leaves. Select a spare SCV and use the existing
+  contextual A action over the foundation. The replacement retains the
+  current progress and can move past an idle allied blocker on the
+  approach. The native vacant-site group command dispatches all three
+  selected SCVs, then releases two while one finishes. The GBA currently
+  dispatches one worker. Match group approach and arbitration with the
+  existing order and save fields, and compare additional building types.
+  [Paired native and GBA checks](audits/2026-12-04-construction-clock.md#replacing-a-lost-builder)
+
+- **Packed Starport and attack sprites.** The completed Starport now
+  uses the existing word compositor on Terran, Z10, P10 and Showcase.
+  The current P10 battle saves 1.60% of guest cycles, and all 1,542
+  rendered battle frames match across paired neutral and recorded-control
+  windows. Paired Terran and Z10 timing is flat. The unshipped Marine and
+  Zealot pack adds 343 kB by itself. A compact row-extent prototype took
+  3.75% more total P10 cycles when placed in ROM. Leave it out and measure
+  larger reductions in orders and actor rendering against the same saves.
+  [Starport packing and checks](audits/2026-12-04-starport-word-packing.md)
+
+- **Native group Move and active builders.** The observed N64 group
+  includes a constructing SCV and three other workers. Move redirects
+  the three others and leaves the Refinery advancing. The shared GBA
+  command applies the same exception to a selected SCV in working range
+  of its own live foundation. En-route workers still move with the group.
+  [Native and GBA controls](audits/2026-12-04-group-move-builder.md)
+
+- **Native split-force orders.** Two fresh Wasteland runs show that selecting
+  and directing the fifth Marine leaves the other four Marines' eastbound
+  orders intact. Use disjoint selections and simultaneous, independently
+  observed destinations when checking group command changes.
+  [Native split-force replay](audits/2026-12-04-native-split-force.md)
+
+- **Construction timing cache.** Cached prepared art now identifies the
+  source-update clock used by its timelines. Keep source wait timing
+  current even when a bank was restored with newer file timestamps.
+  A native per-step link watch places the Refinery’s first gas image at
+  age 38 and the next at age 63. A longer native run verifies a nine-tick
+  overlap between two 16-tick children. The GBA construction renderer
+  needs independent child lifetimes. The native menu pause freezes both
+  children and preserves the remainder of their lifetimes on resume.
+  New child images draw before older siblings after their parent and
+  keep the parent-frame offset chosen at birth. Native C-Down refunds
+  75 minerals on the observed paid Refinery, restores the neutral
+  geyser and removes both live overlays. GBA L cancels a selected paid
+  human Refinery and preserves the gas account through cold reload.
+  Existing unmarked foundations remain valid and keep building.
+  In the native overlap fixture, three tested inputs on the selected
+  SCV left both children on the same schedule. C-Right issued Move
+  after the building finished. Qualify actual worker abandonment, stage
+  transitions and depleted effects before activating the overlays.
+  [Construction clock and live gas observations](audits/2026-12-04-construction-clock.md)
+
+- **Native formation orders and saves.** Fresh Wasteland runs assign the
+  same five destination offsets for Move and Attack Move. Two ordinary
+  FlashRAM reloads restore the pending Attack Move, positions and HP and
+  clear selection. Four target-word pairs initially floor to four-pixel
+  boundaries. Use intent and endpoint checks as well as trajectory when
+  comparing a GBA resume against native behavior.
+  [Native Attack Move and cold reload](audits/2026-12-04-native-wasteland-attack-resume.md)
+
+- **Frontier full-pool skirmish pacing.** Stone Gardens Free-for-All
+  holds 88–96 live units through 600 game frames and fills the 96-slot
+  pool for 57 frames. Reusing collision and target lookups, sharing CPU
+  planning scans, and drawing fewer HUD pixels cut late updates from
+  44 to five on each faction cartridge. The formation offset and
+  command panel changes brought this to two. Precomputed sight footprints
+  remove both remaining late updates on all three cartridges. A guarded
+  RAM word fill and a tighter building footprint clear the one late
+  update after loading the warm snapshot. Both probes show two VBlanks
+  per update in mGBA. Measure both on a physical GBA SP.
+  [Shared RAM fills and dense resume](audits/2026-12-04-ram-fills-and-warm-resume.md)
+  [Handheld pacing guide](FRONTIER-HANDHELD-PACING.md)
+  [Sight-mask measurements](audits/2026-12-04-frontier-sight-masks.md)
+  [Earlier paired full-pool measurements](audits/2026-12-04-frontier-full-pool-pacing.md)
+
+- **Frontier near-capacity team pacing.** On Stone Gardens, the same
+  90–95-unit battle went from 142 to 54 to 11 three-VBlank updates in
+  earlier releases. All 600 updates now present within two VBlanks in
+  mGBA on each faction cartridge and after reloading the dense Bulwark
+  save. Maintain the team and free-for-all windows in the replay matrix.
+  [Earlier paired battle measurements](audits/2026-12-04-frontier-battle-pacing.md)
+
+- **Frontier dense Transit Yard coverage.** A second controller tape holds
+  87–88 units through 600 game frames on Transit Yard. Foundry plays
+  against allied Rovers, Foundry and Bulwark. Keep both dense tapes in
+  the replay matrix as changes land.
+  [Transit Yard replay](audits/2026-12-04-frontier-transit-yard-battle.md)
+
+- **Frontier crowded battles.** Share one collision scan across eight
+  steering headings and draw unit bodies and health bars with packed
+  Mode 4 writes. The two crowded Stone Gardens Team tapes go from 74
+  and 27 late updates to zero. Both wins use Bulwark, including one
+  against two allied Foundry armies. Measure physical GBA SP pacing and
+  profile new lineups with a full unit roster.
+  [Crowded battle measurements](audits/2026-12-03-frontier-crowded-battles.md)
+
+- **Frontier mixed-team coverage.** Every human faction wins on both
+  maps against all three allied CPU factions. The replay tool reports
+  individual VBlank intervals and catches restarts throughout a match.
+  The crowded-battle checks above track the Stone Gardens Bulwark
+  pacing follow-up.
+  [Replay cases and pacing](audits/2026-12-03-frontier-mixed-lineups.md)
+
+- **Frontier fast RAM.** Discard six unused graphics routines at link
+  time to reclaim 2,936 bytes of IWRAM on each cartridge. All six stress
+  replays retain the same presentation intervals. Use the extra room
+  for hot paths only when full-match profiling shows a gain. Measure
+  a physical GBA SP.
+  [Link layout and validation](audits/2026-12-03-frontier-iwram-sections.md)
+
+- **Frontier combat pacing.** Faster targeting, planner scans, point
+  routing and selection drawing remove the final 31 late updates in
+  the two mixed-team tapes. All 118,463 gameplay updates across six
+  Foundry stress runs present within two VBlanks. The newer mixed-team
+  coverage above adds Rovers and Bulwark stress runs.
+  [Exact paths and timing](audits/2026-12-03-frontier-dense-orders.md)
+
+- **Frontier mixed-team performance.** The opaque terrain pass and
+  command-band reuse cut late updates from 416 to 24 on Stone Gardens
+  and from 435 to 7 on Transit Yard. Both matches use all three allied
+  CPU factions and win with normal controls. Profile the remaining
+  dense combat updates and measure physical GBA SP timing.
+  [Timing and replay coverage](audits/2026-12-03-frontier-terrain-command.md)
+
+- **Frontier minimap and resource band.** Gather the same minimap
+  samples into aligned words and reuse identical resources from the
+  displayed page. The four stress replays save about 29,600 draw
+  cycles per gameplay update, with every measured presentation
+  within two VBlanks. Next, measure the busy command and terrain
+  stages and capture GBA SP timing.
+  [Renderer changes and verification](audits/2026-12-03-frontier-minimap-hud.md)
+
+- **Frontier render headroom.** Clear only the world rows and let the
+  HUD paint its two bands. The three-CPU Transit Yard Team replay
+  drops from two late updates to zero. Across both maps and both
+  opponent modes, all 66,924 measured gameplay updates present within
+  two VBlanks. Continue with physical GBA SP timing and busier lineups
+  to extend pacing coverage. [Coverage and render timings](audits/2026-12-03-frontier-world-clear.md)
+
+- **Frontier walkability rebuilds.** Stamp new building footprints into
+  an already-current walk grid and pack cold route rows four tiles at a
+  time. All 44,459 gameplay updates in three stress replays present
+  within two VBlanks. Broader lineup and physical GBA SP timing remain
+  open. [Implementation and measurements](audits/2026-12-03-frontier-walkability-stamp.md)
+
+- **Frontier routes across blocked terrain.** Prove exact shortest
+  paths across a sparse row using the live walkability grid. In the
+  three-CPU Transit Yard replay, late updates fall from 12 to zero and
+  the two largest stalls go from six to two VBlanks. Attribute the
+  remaining Stone Gardens Team overrun and verify physical GBA SP pacing.
+  [Shortest-path proof and replay timings](audits/2026-12-03-frontier-route-separator.md)
+
+
+- **Frontier visibility.** Row spans cut 4,758–5,421 simulation cycles
+  per update across three busy replays. Transit Yard sees 12 late
+  updates instead of 14 and Stone Gardens Team sees one instead of two.
+  Continue with the remaining Transit Yard route spikes and physical
+  handheld timing. [Visibility oracle and match timing](audits/2026-12-03-frontier-visibility-spans.md)
+
+
+- **Frontier late detour frames.** Restrict each search layer to reachable
+  rows and stop an already closed horizontal pass. Transit Yard late
+  updates drop from 36 to 14 with the same route results and working RAM.
+  The longest stall still spans six VBlanks. The follow-up should look at
+  distinct goals whose blocked approach tiles overlap and measure on
+  physical GBA SP hardware. [Tail attribution and pacing](audits/2026-12-03-frontier-route-tail.md)
+
+
+- **Frontier routes around obstacles.** A bounded 16-step detour proves
+  additional exact shortest paths. Transit Yard late updates drop from
+  186 to 36 and Stone Gardens free-for-all drops from 35 to zero.
+  Characterize the remaining seven-VBlank Transit Yard stalls and test
+  on physical hardware. [Replay measurements and correctness proof](audits/2026-12-03-frontier-bounded-detours.md)
+
+
+- **Frontier long-distance movement.** The bit-span certificate cuts
+  Stone Gardens Team's late updates from 341 to 5 and Transit Yard's
+  from 323 to 186, with the same victory ticks. Attacks that require
+  detours still produce spikes. Profile those separately and check
+  physical GBA SP timing. [Replay and correctness evidence](audits/2026-12-03-frontier-monotone-routes.md)
+
+
+- **Frontier frame pacing.** Packed point and depot route queues save
+  8 KiB of working RAM. In the three-CPU Transit Yard replay, late
+  updates fell from 439 to 323 and the worst fell from 16 to 14 VBlanks.
+  The worst baseline update spent about 4.20 million cycles in point
+  routing. Profile the remaining long forward searches before trying a
+  different cache policy. [Measurements and candidate tradeoffs](audits/2026-12-03-frontier-route-pacing.md)
+
+
+- **Frontier cartridge qualification.** Foundry, Rovers and Bulwark each
+  won all 21 recorded normal-input skirmishes in mGBA. Setup and terminal
+  game tick matched across cartridges. The matches span both original
+  maps, one to three independent CPUs and eleven team cases. The mixed
+  teams contain Foundry, Rovers, and Bulwark. Physical GBA SP timing
+  remains open.
+  [Frontier build and replay instructions](../README.md)
+
+- **Wide route cache measurement.** Use the asset-free benchmark to check direction bytes and cache hit counts before changing descriptor and packet capacity. Twelve descriptors with the same total RAM doubled hits on two synthetic layouts and kept the winding lane's hit count. The ARM7TDMI probe saves 6.70–10.04% of route cycles on three layouts and ties on the winding lane. Low-reuse and rapidly changing grids tie on ARM7TDMI. A gameplay workload that uses this cache is still needed to establish full-loop savings. [Reproduction and capacity results](audits/2026-12-03-wide-route-synthetic.md)
+
+- **Campaign handoffs.** All ten Zerg and all ten Protoss victories on the #977 ROM link from blank SRAM through the finale. Each victory survived a fresh emulator reload. The #978 ROMs separately passed 30 chapter-result handoffs and 180 custom lobby launch/save/continue cases. Qualify full campaign play when shared rules or assets change. [Protoss replay](audits/2026-11-26-protoss-linked-release.md) · [Zerg replay and staged recovery](audits/2026-11-26-zerg-linked-release.md)
+
+- **Idle allies blocking movement.** The current Z7 engine spends 345,842
+  cycles scanning the actor pool for idle allies on a single busy update
+  with no new route builds. The existing collision buckets cut the full
+  4,901-input Z7 replay's total cycles by 7.51% with the same sampled state
+  and exact pause reload. Later windows improve 8.45–9.02% in the mean.
+  Keep profiling the remaining orders, first-demand floods and rendering.
+  [Bounded ally-yield scans and native allied approach](audits/2026-12-04-ally-yield-scan.md)
+
+- **Dense Z7 follow-up.** Release #978 averages 10.56 advancing world updates/s in the dense Z7 window. Orders take 879,273 cycles on average, exceeding the entire 30 Hz budget. Prioritize repeated one-to-seven route builds per update and measure contact blocking on zero-build updates. Four packing trials provided at most 0.72% over the whole battle and the fastest reduced stack headroom. Keep the existing placement. [Updated cycle measurements](audits/2026-11-26-post-facility-z7-profile.md)
+
+- **Route work on zero-build Z7 updates.** Current instruction samples
+  still spend time resuming partial routes and checking contact masks.
+  Localizing contact coordinates slowed the paired run. Unrolling
+  prefix unpacking lowered p95 by 0.39% with the same peak. Prioritize
+  avoiding an expensive resume or full flood.
+  [Current profiling cuts](audits/2026-12-04-race-skirmish-resume.md#dense-z7-routing-follow-up)
+
+- **Dense Z7 single-cell route bottlenecks.** The 128×128 Z10 route
+  memo reuses a complete nearby field when both floods enter the same
+  region through one cell. The worst sampled input drops from 17.40M to
+  8.04M guest cycles, with 20 to six full floods. Total and p95 cycles
+  drop 1.16% and 2.20%. The 23 peak direction fields, 72 sampled world
+  and display observations, and reciprocal fresh loads match. The
+  next priority is the six remaining cold floods and the orders budget
+  on updates with no new route builds. Capture a fresh continuous Z7
+  victory and measure handheld pacing.
+  [Wide route replay](audits/2026-12-04-dense-wide-cache-replay.md#bounded-single-cell-exits)
+
+- **Repeated wide fields.** The archived dense Z7 census recorded 3,024
+  full linear floods for 32 goal cells on the same grid. A scratch
+  lossless row codec decoded 99 synthetic 128×128 cases exactly, with
+  30 open or corridor fields fitting in 4,470 or 7,884 bytes.
+  A synthetic ARM replay matched all 256 checked decodes. Cache hits
+  decoded in about 108,000 cycles, 8.5 to 10.1 times faster than the
+  corresponding full floods. Encoding took 171,000 to 1,625,000 cycles
+  per field. The recovered 4,901-input Z7 replay validates path outputs
+  and exposes a tail regression in the first adaptive memo trial. Its
+  average advancing rate rises from 9.63 to 9.95/s, while its busiest
+  update takes 8.1% longer and one sample presents a different bitmap
+  page. Two narrower trials together cut the worst interval by 5.12%
+  with matching route fields and cross-loads. Two additional Z9 windows
+  match all 10,000 ordinary inputs, and their worst intervals are flat.
+  Both current ARM builds also win a resumed Z9 at tick 57,399 and cold-load
+  into the same Z10 opening. Re-qualify a continuous current playthrough
+  from the earlier briefing. Prioritize the 1.39 million non-flood order
+  cycles and first-demand flood spikes at the Z7 peak. Fifteen fields
+  first seen at that burst account for 11.10 million stock flood cycles.
+  Benchmark early preparation or an exact general-geometry solver against
+  the original request order and resulting game state.
+  A standalone ARM bucket A* trial matched all 208 retained-geometry
+  samples. A 3,500-pop cap reduced mean cost by 12.8% but raised the peak
+  from 748,164 to 1,747,497 cycles. With a 512-pop cap, the peak still rose
+  by 36.1%. Keep the released solver while an exact kernel with lower
+  peak cost is evaluated. Source-only receipt `wide-bucket-astar-12e104c1.tar.gz`.
+  [Recovered route benchmark](audits/2026-12-04-dense-wide-cache-replay.md)
+
+- **Crowded Z7 movement.** Copying aligned route fields four words per loop
+  saves 1.39% across the 4,901-input battle on top of the wide-field cache.
+  The Zerg cartridge now uses the wide facility FIFO from #977. On the
+  subsequent #978 build the battle still averages 10.64 updates/s, with only
+  three of 4,901 input intervals inside the 30 Hz guest-cycle budget. See the [movement-field measurements](audits/2026-11-25-wide-point-reuse.md#copying-cached-fields).
+
+- **Wholly unknown terrain.** The shared world-depth cache skips per-tile
+  drawing for completely unvisited viewports. The late Z10 Outpost camera
+  sweep cuts mean full-loop time by 7.15% and the measured linked P10 window
+  by 13.20%. Continue profiling visible combat, where this path rarely applies.
+  See the [paired terrain audit](audits/2026-11-26-wholly-unknown-terrain.md).
+- **Disjoint cycle budgets.** The two flagged Outpost samples reconcile using the guest loop timer. Measure simulation and actor-rendering changes together against the 30 fps budget across products, idle and combat; verify saves and both display pages. The Zerg, Terran and Protoss replay ceilings and their limits are in the [cycle-budget audit](audits/2026-11-26-disjoint-cycle-budgets.md).
+
+- **Packaged campaign qualification.** All 30 missions were played to victory
+  on the three `51c7f18f` race ROMs in mGBA. Every freshly reloaded victory
+  matched the corresponding standard-cartridge SRAM byte for byte. Keep
+  these journals for regression checks as shared engine changes land.
+  The newer `c23009f8` package passed 30 result loads and all four binaries
+  have 27 checked Custom Game launches, save loads and continuations apiece.
+  In P4, [grouped contact rescue](audits/2026-11-26-p4-rescue-roster.md)
+  saves 2.66% of linked victory replay cycles with the same ownership
+  transfers and fresh victory SRAM. The two busy windows build zero
+  ground route fields. Prioritize target acquisition and target index
+  rebuilds in P4 and check crowded three-AI windows. In P6,
+  the merged burrow optimization raised the full mission replay from 15.55 to
+  16.92 updates/s. Trigger validation took it to 17.32, and trap filtering
+  to 17.89 with the same victory save. Keep profiling remaining simulation
+  and drawing costs on the full replay.
+  Direct reads of door and trap state saved only about 2,000 cycles/update.
+  Retest visible combat at input 17,341, where actor drawing also peaks.
+  See the [P6 campaign measurements](audits/2026-11-26-p6-cycle-budgets.md).
+  [Mission coverage, pacing and reproduction](audits/2026-11-26-packaged-campaign-results.md).
+
+- **Custom Game defense targeting.** Skipping cells that contain only friendly
+  units reduced mean advancing-update cost by 2.08% in the crowded Zerg
+  Blood Bath replay (18.00 to 18.35 updates/s). Sparse Terran timing was
+  effectively flat. Validate the merged build on hardware and keep prioritizing
+  ground orders and actor drawing against the remaining frame budget.
+  [Paired timing and Terran placement measurements](audits/2026-11-26-z10-triple-zerg-pacing.md).
+  The [normal release comparison](audits/2026-11-26-skirmish-release-pair.md)
+  passes 108 ordinary lobby and fresh HOME pairs across all four products.
+  Three Blood Bath Melee pairs draw different valid starts. The exact
+  packaged Z10 replay from the retained battle save matches its gameplay
+  and bitmap data while reducing mean advancing cost by 2.08%.
+  New physical whole-match wins qualify Terran Outpost versus one Zerg
+  and Protoss Blood Bath Melee versus Terran and Zerg, including fresh
+  HOME reload of each victory.
+
+- **Cold Bunker acquisition.** A [typed live-slot scan](audits/2026-11-26-bunker-target-scan.md)
+  saves 2.69% in a staffed three-CPU Blood Bath battle on Z10. The
+  mixed Outpost battle and four P10, Terran and Showcase windows are
+  effectively flat. All six fresh saves match. Keep targeting work
+  focused on the measured hot paths and preserve live slot order.
+
+- **Busy three-opponent performance.** The release's six recorded battle
+  windows measured 11.29–16.73 loop updates/s. The original controls and
+  camera are reproducible from the match traces. Prioritize ground orders
+  and depth-sorted actor drawing in the slow Zerg windows, then measure the
+  other races on both maps. Reusing the HUD supply counts across six
+  256-update battle replays saved at most 0.20% of total cycles and cost
+  0.08% in Zerg Outpost. Both bitmap pages and the palette matched at all
+  1,542 samples. Keep the existing HUD and prioritize orders and drawing.
+  Compare total guest cycles, actual bitmap
+  changes, save continuation and on-device pacing. See the
+  [GBA measurements and native N64 field count](audits/2026-11-26-three-opponent-battle-pacing.md).
+  Fresh Blood Bath battle checkpoints run at 14.52, 12.07 and 15.74 loop
+  updates/s on Terran, Z10 and P10 with recorded controls. The P10 visible
+  combat profile spends about 680,000 cycles drawing, including 132,000
+  in the byte-sprite blitter and 53,000 in the mapped blitter. Use these
+  earned checkpoints to compare exact framebuffer output and frame time
+  when changing sprite and effect rendering.
+  [Active battle checkpoint procedure and measurements](audits/2026-12-04-active-battle-pacing.md).
+
+- **Independent skirmish seats.** The `77179474` package passed 72 additional
+  ordinary-input cases covering separated and Random seats and repeated races.
+  Retain the actual starting rosters when qualifying future lobby changes.
+  [Seat choices and save checks](audits/2026-11-22-native-custom-game-lobby.md#november-26-packaged-seat-and-roster-checks).
+
+- **Protoss against three mixed CPUs.** At world frame 11,308, the P10
+  Outpost and Blood Bath windows spent 59% and 62% of guest loop time in
+  orders. Nearest-target search costs far more on Outpost, while movement
+  and contact checks matter on both maps. Compare changes on both and
+  retain opponents, camera, SRAM and displayed-page checks. The grid and
+  sector target-search trials each saved less than 0.5% of total cycles.
+  Use the corrected Egg fallback reference for future comparisons.
+  [Two-map comparison and reproduction](audits/2026-11-26-p10-mixed-skirmish.md).
+
+- **Packed Pylon, Gateway and Forge rendering.** The opt-in renderer saved
+  0.64–3.29% of guest cycles across six regular P10 battle windows and
+  matched all sampled bitmap pages. The normal builds also match a busy
+  Showcase replay. The linked P4 holds save 3.63% and 0.78%, and a camera
+  sweep from earned SRAM saves 1.26% across its scrolled calls. Measure
+  handheld presentation alongside other release pacing.
+  [Cartridge evidence](audits/2026-11-26-protoss-base-building-draw.md).
+
+- **Zerg weapon lookup.** The Zerg release build omitted the indexed weapon
+  art lookup used by the other three products. The shared setting reduced
+  cycles in all six Zerg skirmish windows with the same art on both pages.
+  All six full matches and the Zerg finale reproduced their victory saves.
+  Hardware timing remains open. See the
+  [Zerg10 lookup audit](audits/2026-11-26-z10-weapon-lookup.md).
+
+- **Route field work.** The 128×128 cache applies to Z5–Z9. Five Z10 holdouts
+  (including Z1 as a smaller-map control) match all 325 observations and five
+  fresh saves, with negligible timing changes. Use the busy Z7 run to judge
+  the benefit. [Campaign sizes and holdouts](audits/2026-11-26-campaign-route-map-sizes.md).
+  In an 80-update Zerg Blood Bath sample, the 44
+  dense point floods all used distinct goals on the same walkability grid.
+  Serving the observed direct and nearby-root requests took 122,980 full
+  flood dequeues. Offline FIFO prefixes reached the observed origins in
+  25,706 dequeues. Test whether a bounded resumable implementation can
+  deliver a whole-frame gain while preserving every direction, secondary
+  query, topology invalidation and memory guard.
+
+- **Refinery economy and native timing.** The opt-in FIFO service admits one
+  worker per site, serves separate sites concurrently and restores queue order
+  from SRAM on all four products. All 18 race/map/opponent-count cells have
+  ordinary-input cartridge wins with fresh pause continuations and result
+  reloads. With identical starting positions and controller strategies, all
+  three release Blood Bath wins became losses on the trial. Native service
+  lasted 37 guest ticks across 18 fully observed visits. The GBA timer took
+  1.98 emulated seconds in a light Z1 sample and 3.09 in busy P10. Improve
+  busy-frame pacing and compare native elapsed time before enabling the
+  change by default. Back up pretrial SRAM for rollback. [Native and GBA
+  timings](audits/2026-11-26-gas-saturated-fifo.md), [three-opponent
+  battles](audits/2026-11-26-gas-fifo-skirmishes.md), [one- and two-opponent
+  battles](audits/2026-11-26-gas-fifo-small-skirmishes.md).
+
+- **Campaign playthroughs with the trial economy.** All 30 retained victories
+  advanced or restarted their finales and reloaded new pause saves. A blank
+  Terran campaign cleared T1–T10 from blank SRAM with ordinary result
+  advances and fresh result reloads. The actual T2 save carried through
+  strict T3 and T4 comparisons, a retained paid-input T5 route, then strict
+  T6–T10 comparisons. T5's uninterrupted HOST tape diverged and was not
+  treated as a match. [Carried trial evidence](audits/2026-11-26-fifo-terran-early-campaign.md).
+  P9→P10 and Z10 also cleared from retained predecessor victories. Track
+  first sustained divergences from the release plans as the earlier missions
+  are played. [Terran](audits/2026-11-26-fifo-terran-campaign.md),
+  [Protoss](audits/2026-11-26-gas-saturated-fifo.md),
+  [Zerg](audits/2026-11-26-z10-fifo-normal.md).
+
+- **Terran campaign after the Custom Game Larva merge.** The standard
+  cartridge cleared T1–T10 from blank SRAM. T5 used the committed paid
+  air route. Each subsequent mission loaded the preceding victory; T10
+  retained all ten completion bits (0x3ff0) after a fresh boot. Performance
+  remains open: the T4 main loop averaged 24.60 updates/s on this route.
+  [T1–T5](audits/2026-11-26-terran-linked-opening.md),
+  [T6–T7](audits/2026-11-26-terran-t6-t7-linked.md) and
+  [T8–T10](audits/2026-11-26-terran-t8-t10-linked.md).
+
+- **Standard Protoss cartridge after the Custom Game Larva merge.** P1 cleared
+  from HOME on cartridge SHA-256
+  `967e2b35152df87ac05f98d4ee0ccd81f3c1634066503306257eb7450296d4ff`.
+  The older recording diverged at call 6,000. A new controller recording
+  matched every 1,000-call checkpoint and the final state at call 28,253
+  (frame 27,764, zero enemy buildings, zero faults). The last dialogue
+  acknowledgement exposed victory immediately before the recorded neutral
+  release. A fresh boot loaded the same world and re-exported identical SRAM
+  (`a5183059b513536784634e374ce4ab56cba0ecca3abdbe38037ea46415ae7475`).
+  P2 carried that save to victory at frame 39,217. Its 42 checkpoints
+  and fresh cartridge reload passed. P3 carried the P2 result to victory at frame
+  48,801, with its primary objective complete and all three completion bits retained.
+  The same save then carried P4 to victory at frame 84,220, with both
+  heroes in extraction and a byte-identical fresh result readback. P5 then
+  cleared at frame 5,057 and retained all five completion bits after a fresh
+  load. P6 followed at frame 51,746, retaining the first six completion
+  bits after a fresh load. Homeland then won from the P6 result at frame
+  41,224, with all three heroes alive and seven completion bits after a
+  byte-identical fresh readback. P8 continued at frame zero and won at
+  frame 93,065. The Stasis Cell was destroyed, both heroes survived, and
+  all eight completion bits restored from a fresh boot. P9 and P10
+  then won from the preceding result at frames 101,649 and 53,225.
+  The final fresh readback retains all ten completion bits (0x3fc0000c)
+  and re-exports identical SRAM.
+  [Standard Protoss finale continuation](audits/2026-11-26-protoss-standard-finale.md).
+  [Homeland replay and evidence](audits/2026-11-26-protoss-p7-linked/README.md).
+  [Linked Protoss replay and evidence](audits/2026-11-26-protoss-opening-continuation.md).
+  Use
+  [the pinned-input verifier](../tools/sc64_early_protoss_home_replay.py)
+  to reproduce the HOME-to-result and fresh-load checks.
+
+- **Campaign save continuity on the finite-gas cartridges.** The packaged
+  Protoss10 cleared P9 and P10 from a retained P8 victory, with fresh result
+  saves after both. The older P9 tape diverges on both sides of the gas
+  change. [Route, SRAM hashes and repeatable check](audits/2026-11-26-protoss-finale-chain.md).
+  The release Terran cartridge cleared T8, T9 and T10 from a retained T7
+  victory. All three results reloaded with identical SRAM.
+  [Linked Terran replay](audits/2026-11-26-t8-finite-gas-route.md).
+
+- **Custom Game pack correction.** The `b206b062` race binaries used an
+  older 32-patch Blood Bath pack; Showcase used 56. All four cartridges
+  regenerated from `d39bd015` use 56 source patches (styles 176/177/178:
+  19/17/20). Tested older saves restored and matched for 512 updates; 72
+  lobby combinations and all 30 saved-result transitions passed. The product
+  build gate checks the header actually selected by include precedence.
+  Hardware pacing remains open.
+
+- **Zealot native vitals.** All 30 original campaign maps select the
+  ordinary Zealot defaults. Two completed Zealots in retained native
+  Blood Bath states had 80 HP and 80 shields. The shared rule uses
+  80/80 for raw 65. Older saves transfer HP above 80 into shields.
+  On the integrated race cartridges, fresh mGBA loads restored 51
+  Zealots across two Terran 9 saves, 30 in a Zerg 10 save, and 47
+  across three Protoss saves. All eight tested saves, including two
+  without Zealots, could be saved and reloaded again. The 72 skirmish
+  lobby combinations launched with the expected map, race and seats.
+  The retained Protoss 7 late assault won at frame 80,810 and its
+  victory save survived a fresh load. Terran 9 matched all 51 prior
+  checkpoints from the Terran 8 victory handoff, won at frame 47,266
+  and reloaded its victory save byte for byte. Zerg 10 won from an old
+  frame-60,123 save on the cartridge in mGBA. Its old full-mission tape
+  first differed at frame 8,354 and later restarted the mission. A new
+  host controller played a replacement route. From HOME in mGBA, the
+  Zerg cartridge replayed its 202,274 button updates, matched all 97
+  checkpoints, delivered the crystal and won at frame 198,954. A fresh
+  HOME load restored the victory and re-exported identical SRAM. The
+  same route from a retained Zerg 9 victory matched all 97 checkpoints,
+  retained all ten Zerg completion bits and reloaded byte for byte.
+  Separately, all 30 retained campaign victories advanced to the next
+  chapter or retried their finale. Each resulting pause save reloaded
+  in a fresh mGBA process with the same state and SRAM bytes.
+  With the combat optimization from #893 included, all 30 transitions
+  and 72 lobby launches passed again. On two busy Zerg skirmish saves,
+  1,024 further updates matched both display pages, actors and world
+  state at all 129 samples per map. Pause saves matched byte for byte.
+  Whole-update guest cycles fell 0.50% on Outpost and 0.12% on Blood Bath.
+  These short fixed-camera windows do not establish 30 fps on hardware.
+
+- **Blood Bath resource layout.** A fresh read-only N64 opening matches
+  all 56 mineral coordinates, amounts and styles in the prepared map.
+  The split-cartridge test now checks the full resource set after launch
+  and reload. Repacking the verified N64 map restores
+  56 mineral patches, with 32 containing 1,500 minerals and 24 containing
+  3,000. The original pack stopped after assigning eight patches per
+  starting site. The first 32 indices retain their previous coordinates
+  and amounts. New games on all three race ROMs and Showcase matched
+  the source coordinates, amounts and three mineral sprite types in mGBA.
+  Fresh loads restored mined amounts and continued play. Old 32-patch
+  saves re-exported byte for byte on all four ROMs and matched the
+  original builds for 512 further updates. In three-CPU matches with each
+  human race, workers mined a restored patch within 4,500–6,500 updates.
+  All three matches ran for 12,000 updates. Over the final 500 updates,
+  mGBA guest cycles corresponded to 24.55 updates/s on Terran, 17.99 on
+  Zerg and 19.60 on Protoss. These are different battle states. Continue
+  profiling late matches and verify frame cadence on hardware. All 72 lobby
+  launches across the four cartridges, both maps, three human races and
+  one to three independently chosen CPU seats reached gameplay. The
+  running matches retained the chosen races and occupied seats.
+
+- **Minimap visibility and sustained battles.** Minimap drawing checks
+  world coordinates before it samples a tile. Reusing that bound lowered
+  the tested Protoss Blood Bath and Outpost continuation means by about
+  1.5% and 1.3% in mGBA. A later Blood Bath capture pinned the largest
+  Protoss stall to Bunker boarding and 72 subsequent full collision
+  scans. Rejecting distant units before reading collision facts cuts that
+  update from 3.05 million to 1.88 million guest cycles. Ranking the
+  same approach points before live collision checks brings the sampled
+  interval to 1.61 million cycles and leaves the same display, save and
+  gameplay observations. The 1,200-input replay still averages about
+  769,000 cycles. In the next large stall,
+  a path-grid rebuild makes 64 workers miss their cached depot. An
+  ascending list of live depot slots cuts building visits from 10,240 to
+  544 and the affected update from 1.86 million to 1.34 million cycles.
+  Profile the costs common to ordinary battle updates to close the gap
+  to 30 updates per second. Rerun the busy save continuations and
+  measure cadence on a GBA SP.
+  [Minimap and Blood Bath fixture audit](audits/2026-12-04-minimap-and-blood-bath-fixture.md)
+  [Collision fallback audit](audits/2026-12-04-collision-fallback.md)
+  [Worker depot search audit](audits/2026-12-04-depot-search.md)
+  Regenerate the private skirmish header with
+  `tools/sc64_skirmish_pack.py` before building. Use `--cover` for
+  cover-enabled profiles and their existing generated output path.
+
+- **Next four-player N64 map.** Power Lines (008/055) has four connected
+  starts under the importer’s ground-walkability test, 74 mineral patches
+  and ten geysers on a 128×96 map. Its 361,216 bytes of deduplicated
+  terrain, tile indices and walk flags fit all four current ROMs. Before
+  enabling it, extend the Terran four-geyser limit and the Zerg custom
+  save format’s ten-bit coordinates and 64×64 fog. Check all four starts
+  with ground units and AI expansion in mGBA. Spaced Out (008/050)
+  fails the ground-connectivity test and needs transport-capable opponents.
+
+- **Gas depletion.** The owned Blood Bath scenario assigns 10,000 gas to
+  each of its four geysers. In the N64 emulator, selecting a geyser in a
+  fresh Blood Bath game showed 10,000 gas. Selecting a nearby mineral
+  field after workers started harvesting showed 1,492 minerals. The
+  skirmish importer now keeps each source site’s full 32-bit gas quantity
+  in both the map descriptor and private report. Regenerating Blood Bath
+  preserved the four existing coordinates and recorded 10,000 gas at each.
+  The [N64 and GBA gas audit](audits/2026-11-26-n64-gas-pickup.md)
+  records natural eight- and two-unit cargo and the shared worker
+  implementation. Rebuilding a preplaced refinery, preserving its balance
+  through save/load, the 30 chapter transitions and four product stack
+  budgets are verified. Terran 10, Protoss 10, Zerg 7 and Zerg 10 all reached victory
+  with finite reserves and fresh-loaded their results. The four candidate
+  cartridge builds and their HOST match authors now enable the same rule.
+  Each race won on both maps against one, two and three opponents in
+  ordinary-input mGBA matches. All 18 pause continuations reached the same
+  victory and all terminal saves reloaded. The three-opponent Zerg Blood
+  Bath win used three allied Zerg CPUs. A win against the mixed Terran,
+  Zerg and Protoss alliance and hardware timing remain open.
+  The conditional native AI bonus still needs an observed qualifying case.
+
+- **Packaged Terran campaign.** All ten missions now have individual
+  opening-to-victory runs on Terran10 `5f758095` (ROM SHA-256
+  `1779e2ef70d4858a599cce2a32249fcaff9fc129e80e30a26fad425879975960`).
+  The final outstanding replay, T8, matches the historical checkpoints
+  through input 143,260, finishes at frame 139,216 and restores the victory
+  in a fresh emulator. T5 uses new attack orders and its own pause saves.
+  T9 reaches victory with the old inputs and 13 divergent checkpoints.
+  Every chapter's victory journal re-exports byte for byte. The private
+  ten-mission receipt index hashes to
+  `c632a63424a53882bb092bc01911a3ff2ebb0d7ec3dc8e9ec8542c29856a2937`.
+  On a continuous save, T2, T3 and T4 win at frames 29,366, 54,000
+  and 8,911. The T5 opening reloaded at frame 19,419 with the four
+  completion flags (0xf0). That run cleared T5 at frame 145,471 with
+  both heroes alive and all enemy buildings destroyed. Fresh SRAM
+  re-exported byte for byte with all five bits (0x1f0). The same save
+  cleared T6 at frame 23,536, T7 at 3,931 and T8 at 139,216. Each
+  victory reloaded and re-exported byte for byte. T8 retains all eight
+  flags (0xff0). Starting with that T8 victory journal, T9 matched the
+  packaged physical reference through victory at frame 47,266. T10 then
+  matched all six checkpoints and won at frame 3,361. A fresh load
+  retained all ten Terran bits (0x3ff0) and reproduced the final SRAM
+  (SHA-256 `49c9e531cd692502487592025127543b57d6d7c2d692f69b648a7bc25865ce6a`).
+  Pressing A retried T10, and a frame-61 pause save reloaded with all ten
+  bits. This completes the continuous ten-mission runs on all three race
+  cartridges in package `5f758095`. T9 averaged 17.74 emulated updates/s
+  and T10 averaged 18.52, including presentation waits and menu input.
+  On the finite-gas release, a newly authored T8 tape was replayed from
+  a retained T7 victory in mGBA. All 467 checkpoint ticks matched without
+  wallet or objective exceptions; T8 won at frame 285,946 and its result
+  reloaded with identical SRAM. Its actual victory save advanced to T9,
+  where a newly authored finite-gas tape matched all 54 checkpoints and won
+  at frame 49,486. Its victory advanced to T10, which matched all six
+  checkpoints and won at frame 3,361 with completion mask `0x3ff0`.
+  Both results reloaded and re-exported identical SRAM. This carried
+  T7-victory-to-T10 segment is documented in the [finite-gas T8 audit](audits/2026-11-26-t8-finite-gas-route.md).
+  Late-campaign speed and hardware frame pacing remain priorities.
+
+- **Zerg campaign after the Custom Game Larva merge.** Z1 cleared by two
+  ordinary routes from blank SRAM on the standard Z10 cartridge. The
+  continuous HOST-matched route handed its actual victory to Z2, which
+  delivered the Chrysalis and reloaded with both completion bits. The linked
+  Z3 paid route won at frame 68,639, with the Chrysalis at 170 HP. A fresh
+  boot re-exported identical SRAM and A advanced to Z4 with all three bits.
+  Z4 carried that result through victory and a fresh SRAM reload at frame
+  64,147. Z5 then matched all 14 recorded stage worlds and won at frame
+  18,974. The old Z6 route ended without victory. Paid reinforcements and
+  a replacement assault cleared Z6 at frame 212,428 and its fresh result
+  reloaded with all six bits. Z7 continued from that save, matched all 206
+  same-cartridge observations and won at frame 267,585.
+  The previous Z8 recording diverges at call 9,696. The optional
+  `--gather-west` controller cleared Z8 from HOME with Kerrigan at full
+  health. The earned Z7 save also cleared Z8 at frame 70,229 with all
+  29 checkpoints matching. The Z8 result carried into Z9 and Z10, which
+  matched 30 and 26 checkpoints and won at frames 67,745 and 57,633.
+  The fresh Z10 result retained all ten completion bits (`0x3fc003`).
+  [Z3–Z10 carried results](audits/2026-11-26-zerg-linked-middle.md).
+  [Z1 replay and Z2 handoff](audits/2026-11-13-z1-normal-home.md).
+
+- **Zerg campaign progression.** Z1 now wins from HOME on the packaged
+  Zerg ROM. The opening tape reaches a frame-984 pause, then 17 normal
+  controller segments load saves made in this run. Victory at frame
+  49,270 re-exports byte for byte on fresh HOME and matches the earlier
+  victory journal (`6122561e55f2ab688b55a6217f09b22188b53fe826113860bdfff04bd90992eb`).
+  Advancing to Z2, saving and reloading preserves the Z1 bit at frame 101.
+
+  Continuing that Z1 save, Z2 delivers the Chrysalis at frame 10,209.
+  Z3 uses 32 controller segments and wins at frame 68,639 with the
+  first three completion bits (16,387). The Z3 victory journal SHA-256
+  is `277b5e01e2e8293b7c5c719d7ea84e24f9f71a508c8bdd13b3cfbd985ab8534d`.
+  From this result, Z4 rebuilds the Spawning Pool, upgrades to Lair,
+  produces 20 Mutalisks and destroys the final Command Center at frame
+  64,147. Z5 follows on the same save and wins at frame 18,974 with
+  all five completion bits (114,691). Each chapter victory re-exports
+  byte for byte after loading it in a fresh emulator.
+
+  The same save clears all 52 Z6 controller segments and wins at
+  frame 177,044. After a fresh load, Z1–Z6 remain marked complete
+  (245,763) and the re-exported SRAM hashes to
+  `f64dd51818b990c66e9c45d077d2ae89ee51049eea8af1f01045b9b21fc1f288`.
+  The separate Z5 HOME recording remains active after 3,000 additional
+  neutral inputs beyond the end of its tape.
+
+  From the six-chapter save, Z7 also wins at frame 267,585 with all
+  206 observations matching. A fresh load preserves all seven chapter
+  flags (507,907) and reproduces the victory SRAM byte for byte. The
+  same save then clears Z8 at frame 86,969, matching 36 checkpoints.
+  A fresh load preserves all eight completion flags (1,032,195) and
+  re-exports SRAM with SHA-256
+  `2b9cbe6a24cb73e26ebd42bf3da87b8b7c14f3f05bd6366a699ec698bcc88497`.
+
+  Independently, Z7 wins from HOME on this ROM at frame 267,585 with all
+  206 checkpoints matching. The fresh-loaded victory advances to Z8.
+  The Z8 field save restores at frame 107 with the Z7 completion bit and
+  re-exports byte for byte. Z9 now wins from the crystal-spawn save on
+  the packaged ROM. A Mutalisk diversion north of the return location
+  let the Drone deliver the crystal from the south. Loading victory at
+  frame 59,957 advances to Z10. The Z10 frame-101 pause save restores the
+  Z9 completion flag and re-exports byte for byte. Starting at that
+  Z9 victory, Full Circle plays through all 28 checkpoints to victory
+  at frame 63,523, with both final chapter flags (3,145,728) and zero
+  unsupported events. A fresh process restores the campaign and world,
+  re-exporting the same SRAM. A on the finale result retries Z10 and
+  keeps both flags through a pause save and fresh load.
+
+  The continuous Z1–Z8 save now clears Z9. The crystal spawned at
+  frame 46,365 and a Drone delivered it at frame 57,787. The victory
+  journal re-exported byte for byte (SHA-256
+  `71e4d60f9e6a6f99c84ce3a7fb00d31a77c0fa6e8eba7e3af252c52e150e4b97`).
+  Z10 resumed at frame 101 with all nine prior flags (2,080,771).
+  Full Circle then won at frame 63,523 with all 28 checkpoints matched,
+  zero unsupported events and all ten flags (4,177,923). A fresh load
+  restored the victory state and re-exported identical SRAM. Pressing A
+  retried Z10. Its frame-101 pause save reloaded with all ten flags.
+  This verifies the complete continuous Zerg campaign on the November
+  25 package in mGBA. Recheck affected chapters on later engine builds.
+  The authenticated Z9 scenario allows player 3 to research Ventral
+  Sacs. On the newer source merged in #874, Z9 passed paid research,
+  mid-job reload, boarding, loaded-cargo reload and unloading in mGBA.
+  The continuous campaign run above used the earlier package and a
+  ground delivery.
+
+- **Packaged Protoss campaign.** P2 now wins from HOME on the packaged
+  Protoss10 ROM with regenerated controller inputs. The 38,435-input run
+  reaches victory at frame 36,388 with zero unsupported actions. A fresh
+  HOME load restores the victory world and completion flag and re-exports
+  the same SRAM bytes.
+
+  P6 wins at frame 92,986 after all 105
+  checkpoints, six briefing pages and 17 dialogue pages match the
+  regenerated route. The full run averages 16.81 emulated updates/s.
+  It saves and reloads during play, and the victory SRAM re-exports
+  byte for byte after fresh HOME
+  (`b01855f7314bdc8f5eb017caefa434f6821cc488e8df54bc30832b818bcef031`).
+  From that P6 victory, P7 completes at frame 56,695 with all three
+  heroes alive and both objective Nexuses destroyed. The same route
+  also wins from HOME. Advancing the linked run to P8 and reloading
+  its frame-43 save preserves both P6 and P7 completion bits.
+  Separately, the P1 save clears P2 and P3, with matching checkpoint
+  observations and byte-identical victory readbacks. Its P4 frame-101
+  field save restores the first three completion flags (4,194,316).
+  The same save then clears P4 at frame 81,129, P5 at frame 5,057
+  and P6 at frame 92,986. All three victory saves restore and re-export
+  byte for byte, carrying all previously completed chapters. The P6
+  readback SHA-256 is
+  `e3622fdc9c1796b205a5b44e1a4c4a6d72ecd1233d7e0427cabf0e11a8f46be1`.
+  The continuous P1 save then clears P7 and P8. After P8 at frame
+  98,849, fresh SRAM retains all eight flags (264,241,164), SHA-256
+  `dd39755042242391d0a78f825565e6fe9409d1872c741d57e683801aa41fd121`.
+  This journal cleared P9 at frame 134,481, then P10 at frame 53,225
+  with all ten bits (1,069,547,532). Each of the ten victory journals
+  was independently opened from HOME again on the packaged ROM. Every
+  mission number and cumulative flag matched, and every SRAM re-export
+  matched its input byte for byte. Final victory SRAM SHA-256 is
+  `bad33ae45804fd192f1dfdf439cb52a1e9eb064fa7fb30f9e1b88a010a42cb32`.
+  Retrying P10 and reloading its frame-11 pause preserved all ten flags.
+  The separate P6–P7 save also clears P8 at frame 98,849. Its fresh-loaded
+  victory retains all three completion bits (234,881,024). Continuing
+  into P9 reproduces all 57 checkpoint observations and wins at frame
+  134,481. A fresh process restores P6–P9 complete.
+
+  A regenerated P8 controller tape
+  plays The Trial of Tassadar from HOME to victory on the packaged
+  Protoss10 ROM. After 100,630 inputs the stasis cell is gone, all three
+  trigger runners are free of faults, and victory registers at frame
+  98,849. Fresh HOME restores the result and re-exports identical SRAM
+  (`b8624a22d8e77fccd3942ef7f647c67d41c5dd9f16e29d49d418e0bec2445ef4`).
+  Advancing to P9 and saving and loading at frame 101 preserves the
+  P8 completion bit. The tape SHA-256 is
+  `8cd63fc978c64ca7e639cd89432f88c439d1de5bc655be1792b431cdfd1c04d0`.
+  Continuing from that P8 victory save, P9 wins at frame 134,481 and P10
+  at frame 53,225. Both played through the normal chapter advance with
+  controller input on package `5f758095`. All 57 P9 and 22 P10 checkpoint
+  observations matched the recorded frame and result state. Each victory
+  restored its world fingerprint, mission runtime and completion flags
+  in a fresh mGBA process and re-exported byte-identical SRAM. The final
+  mask is `0x38000000` (P8–P10). P3 also wins from HOME at frame 47,661
+  and preserves its completion bit through a fresh-process save reload.
+
+  P4 also wins from HOME on this package at frame 81,129 after a
+  regenerated normal-input controller builds an escort and clears the
+  extraction area. Both required heroes survive. A fresh process restores
+  the victory and re-exports identical SRAM
+  (`2ee0921b6ed24c222ffaa55113ff65fb04f9a4908c80c11d5f5ec16c73814304`).
+  The earlier tape diverged by 100 minerals at input 18,000.
+
+  P10 completes from HOME on the same Protoss10 package with a
+  regenerated controller. The old tape first differs by 100 minerals at
+  input 7,095. The new run matches all 22 checkpoints, reads ten briefing
+  pages and 14 dialogue pages, and reloads its in-game save at frame
+  31,156. The Overmind is destroyed at frame 53,225 with zero unsupported
+  actions. The victory remains stable for eight neutral inputs after a
+  fresh HOME load and re-exports byte for byte
+  (`4bb1ae15b1eb691cfaf1d09e7c10fe17510b5ffe6975a67bb75fd54ce6a3dc49`).
+  The 54,493-input run averages 12.91 emulated main-loop updates/s.
+
+- **Combined campaign qualification.** All 30 original missions now have
+  ordinary-input victories on recent normal ARM builds. Z7, Z8 and Z10
+  finish on the padded-journal Z10 build. The vitals build repeats the
+  [full Z7 win](audits/2026-11-12-z7-normal-physical.md#november-25-vitals-release-replay)
+  through all 206 named checkpoints and repeats the full Z8 route and
+  late Z10 suffix with identical victory journals. The [selection-ring
+  release](audits/2026-11-12-z7-normal-physical.md#november-25-selection-ring-release-replay)
+  repeats all 206 Z7 checkpoints through victory. The combined collision
+  and production build repeats the full Z8 win and confirms a byte-identical
+  victory re-export from fresh HOME. The [adaptive Pylon builds](VALIDATION.md#qualification-with-the-queue-and-contact-changes)
+  repeat full Terran 2 and Protoss 5 wins with fresh save and result loads,
+  a full Zerg 8 win with fresh victory readback, and the late Zerg 10 win.
+  Wasteland and Desperate Alliance also pass full runs on the Pylon
+  release, including fresh pause and result loads.
+  The [fogged-viewport build](audits/2026-11-25-fogged-tracer-viewport.md)
+  repeats Terran 1–4, Protoss 1 and 5, and Zerg 2 and 8 from HOME,
+  with fresh victory readbacks on all eight runs.
+  [Terran 6–10](audits/2026-11-25-visible-drawing-and-campaigns.md#exact-campaign-checks)
+  also pass with fresh pause and result loads, bringing Terran to nine
+  exact wins on that ROM. The archived T5 route opens pause and hits
+  the restart shortcut at input tick 20,403. A P7 continuation stays
+  active past the old tape's late input boundary with the three
+  heroes alive and the enemy Nexus standing.
+  The [T5 air continuation](audits/2026-11-25-visible-drawing-and-campaigns.md#combined-supply-and-paired-outline-qualification)
+  goes from an ordinary frame-88,779 pause to a fresh-load-verified
+  victory at frame 143,281, with both heroes alive. It matches all 13
+  stage journals on the supply and paired-outline builds. Advancing to
+  T6 on the supply build also produces a byte-identical frame-101
+  pause and HOME reload. On the packaged `5f758095` Terran ROM, a new
+  opening-to-victory T5 route restores its own pause saves throughout. The
+  replay reaches the first pause at frame 19,419 with identical save bytes;
+  the frame-21,519 save differs from its historical counterpart. The release
+  route reaches frame 88,779, then replays the 13 retained input segments.
+  Three additional selection and attack sequences finish the six remaining
+  buildings. A fresh HOME process restores victory at frame 145,471 with
+  both heroes alive, zero enemy buildings, and byte-identical SRAM
+  (`0a327a1841ff9a75cc1a0bd127323e8eaf8e91db344655280fd44c3543332393`).
+  The paired-outline build repeats [Z7 from HOME through all 206
+  named checkpoints](audits/2026-11-12-z7-normal-physical.md#november-25-combined-supply-and-outline-release-replay)
+  and wins at frame 267,585. It also replays T3 from HOME to victory
+  at frame 54,000, including a pause restore. The recovered P7 assault wins
+  at frame 80,828. Z8 repeats the full HOME replay to frame 86,969 and
+  Z10 wins from the late frame-60,123 pause. All four restore the
+  victory journal byte for byte through fresh HOME.
+  Re-qualify the remaining missions on the combined Terran, Zerg and
+  Protoss package. Continue native parity and GBA SP timing.
+  [Native Protoss supply](audits/2026-11-25-waiting-training-supply.md#native-protoss-follow-up)
+  now has paired idle refusal and paid waiting at 9/9. The packaged
+  P10 build repeats idle refusal, fresh-load queue persistence and
+  resumption after Pylon completion. On native Challenger, selecting a
+  Probe at 9/9 exposes its Build command. C-left opens the build card
+  with a 100-mineral Pylon selected. A enters placement. Moving the
+  green preview toward the geyser turns it red. Confirming there shows
+  “You can’t build there” and keeps supply at 9/9. Confirming the green
+  preview on a second run starts a blue warp-in. The HUD still shows 9/9
+  at step 14,330 and reads 10/17 by step 16,330 with no further orders.
+  This agrees with the GBA check that paid waiting production resumes
+  on Pylon completion. At step 17,330 the native HUD reads 11/17 after
+  the second waiting order. See the [native placement and recovery
+  observations](audits/2026-11-25-waiting-training-supply.md#restore-native-supply-with-a-pylon).
+
+  The packaged Terran ROM at `5f758095` restores a retained pause and
+  victory save from earlier builds for each of T1–T10 (20 fresh emulator
+  processes). Each pause restored the expected mission and frame and ran
+  eight more updates. Each victory restored the mission completion bit
+  and held the terminal frame through eight updates. All 20 SRAM exports
+  matched their inputs byte for byte. The private receipt SHA-256 is
+  `f8920c61db85532b944c56f51fb638a1275fb3741f6b8d8a0131fcef504235d4`.
+  T1, T2 and T4 also replay from the ordinary campaign menu through
+  victory on these exact ROM bytes, with a mid-mission pause and fresh
+  HOME reload of each victory. Their terminal frames are 10,120, 29,366
+  and 8,911 respectively. The earlier full T3 run on the same bytes
+  ends at frame 54,000. T6, T7 and T10 also finish with fresh result
+  reloads at frames 23,536, 3,931 and 3,361 respectively.
+  On the same cartridge, all nine intermediate victory screens advance to
+  the expected next mission with A. After acknowledging opening dialogue,
+  each next mission can be paused, saved, and restored through HOME with
+  the same mission, frame, prior completion bit and byte-identical SRAM.
+  The T10 victory screen retries T10 with A and returns to the title with B.
+  The chapter-transition receipt SHA-256 is
+  `de52a012fd670f66f3a9b78d6c21c4c779777026b76358af128d4ba315011ebc`.
+  Each transition used an individual mission victory save.
+
+  On the packaged Protoss ROM, P1 reaches victory at frame 15,305 through
+  16 matched checkpoints. On the packaged Zerg ROM, Z2 reaches victory
+  at frame 10,209 with objective flags 17. Z2's input replay checks the
+  terminal objective state. Both victory saves reload byte for byte in a
+  fresh emulator process. All nine intermediate Protoss chapter transitions
+  also reach the expected next mission on this package. Each following
+  mission saves and reloads with the same frame and completion mask.
+  Z1–Z9 pass the corresponding transitions. The three finales retry
+  the final chapter with A and preserve its completion bit through a new
+  pause save. The new T5 victory also advances into T6 and reloads at
+  frame 101. On T9 the strict historical comparison first diverges at
+  input 15,000 (198 minerals and 70 gas versus 498 and 270). The same
+  buttons still finish the mission at frame 47,266 with a fresh pause
+  reload during play and a byte-identical victory readback. The diagnostic
+  replay recorded the differing checkpoints and kept the terminal objective
+  and save checks active. Repeat these checks from retained victory SRAM with
+  `python3 tools/sc64_chapter_transition.py --help` for the required paths.
+  Continue Z9 and the remaining opening-to-victory routes. The original
+  P2 inputs leave the mission active, and the historical Z3 cursor
+  checkpoint diverges at input 7,269.
+
 - **Busy match pacing.** The [November 24 KODAK builds](audits/2026-11-24-kodak-package-checks.md#three-cpu-cartridge-pacing)
   start at 29.85–29.92 emulated updates/s across six three-CPU cases
   and fall to 14.14–17.90 in the last measured window. Every sampled
   busy update exceeds two VBlanks. The exact Protoss 10 late sample
   spends 396,340 guest cycles per update on depth-ordered actor
-  drawing and 152,204 on movement orders. Prioritize those paths for
-  the race cartridges.
+  drawing and 152,204 on movement orders. The full packaged Z7 replay
+  averages 12.83 emulated main-loop updates/s over 270,585 inputs,
+  including presentation waits and UI. For a reproducible campaign
+  performance target, use input ticks 136,697–141,598. Both endpoints
+  are in play and the simulation advances on 4,866 of 4,901 updates.
+  Mean cost is 2,106,169 guest cycles/update (7.97 updates/s); the
+  player's unit count stays at 69 and the observed enemy count falls
+  from 158 to 157. This is the slowest adjacent checkpoint pair with
+  at least 1,000 updates and at least 98% simulation advancement.
+  A fresh SRAM restore of this interval identified repeated integer division
+  while drawing the command panel border. Sampling its border incrementally
+  reduced mean guest cycles from 1,963,913 to 1,113,925 on the four open-menu
+  updates in the first 64. The other 60 averaged 1,606,884 before and 1,609,231
+  after. Over all 4,901 updates the improvement was 0.22% (8.221 to 8.240
+  emulated updates/s). Both builds reached the same endpoint and matched at
+  all 72 sampled world and video checkpoints. Paired pause screens matched
+  across all four products, as did victory screens on the three race builds.
+  In a read-only census on the menu-renderer build, the route-build
+  counter advanced on 3,681 of 4,866 advancing updates. Orders averaged
+  1,578,347 cycles on those updates versus 552,404 on the other 1,185.
+  On the same interval, a read-only instruction trace counted 3,024
+  calls to the linear field builder for 32 distinct destination cells.
+  All calls saw the same 2,048 walkability bytes. Two destinations
+  accounted for 347 calls each. Guest clocks, world and both display
+  pages matched the uninstrumented control. These fills consumed
+  2,240,666,503 guest cycles, 22.45% of the window. For the two
+  most frequent destinations a fill averaged about 735,000–737,000
+  cycles. Investigate exact reuse on an unchanged grid, preserving
+  the existing cache eviction and path decisions. Measure the entire
+  update including lookup and invalidation costs.
+  The [bounded cache of complete movement fields](audits/2026-11-25-wide-point-reuse.md#z10-release-qualification)
+  now targets the Z10 cartridge's 128×128 maps. The 4,901-input Z7 battle
+  uses 9.40% fewer guest cycles, with p95 falling from 3,852,238 to
+  3,548,716. All 72 sampled worlds and video states match. The late Z7
+  route saves 2.27%, matches all 45 checkpoints and exports identical
+  victory and fresh-reload SRAM. Z1, Z5, Z6,
+  Z8 and Z9 pause and reload checks match in 325 samples, with a maximum
+  0.042% mean cost increase across those holdouts. The Z10 link leaves
+  10,056 B below the EWRAM guard and 432 B beyond the IWRAM stack guard
+  margin. The [campaign map inventory](audits/2026-11-26-campaign-route-map-sizes.md)
+  describes the 128×128 coverage. Measure physical GBA timing and profile
+  the remaining peak orders on Z7.
+  [Linking the hottest ROM functions into the unused IWRAM stack
+  reserve](audits/2026-11-25-iwram-hot-placement.md) saves 6.87–8.46%
+  in five late three-CPU pairs and 2.95% in Protoss Blood Bath, with
+  matching state, pixels and saves. Each ROM's stack bound is checked
+  at build time. Late updates still exceed two VBlanks. Measure the
+  relinked ROMs on hardware and in full campaign replays.
+  On the sprite-row release's paired three-CPU P10 Outpost cut,
+  automatic targeting takes 131,032 inclusive cycles per update
+  and movement takes 161,711 within orders. The fogged viewport
+  reduces tracer drawing to 20,305. A separate verified visible
+  three-CPU Terran Blood Bath cut spends about 235,488 cycles per
+  update in `move_toward`, 9,885 in automatic targeting, and 12,406
+  in tracer drawing on matched frames. Prioritize movement there.
+  The draft monotone route witness lowers mean frame cycles by 2.25%
+  here and 0.58% in a separate P10 Outpost cut. The Z10 release has
+  no active monotone probe. Keep the witness in draft while checking
+  Z10 integration, long-run pacing and saves. Enabling the monotone
+  probe alone on Z10 adds 56 IWRAM bytes and exceeds the stack guard
+  by 8 bytes. It also bypasses point-field cache insertion on successful
+  probe misses. Review the resulting route behavior before enabling it.
+  Keep targeting as a separate priority for Outpost.
+  The [qualified Z10 Blood Bath win against three Zerg CPUs](audits/2026-11-26-z10-triple-zerg-pacing.md)
+  spends 296,616 cycles per advancing update in orders, its largest
+  single measured stage; actors take 180,057. The overall 920,546-cycle
+  mean exceeds the nominal 30 fps budget by 361,305 cycles. Prioritize
+  collision and movement inside orders and actor drawing; the measured
+  depot-validation inlining trial saves only 0.356% over its 512-update
+  window and needs broader verification.
+  [Sharing the byte lane across thin selection edges](audits/2026-11-25-visible-drawing-and-campaigns.md#drawing-matching-one-pixel-selection-edges)
+  lowers the visible P7 and Z9 frame means by about 0.9–1.0%
+  with matching pixels. [Pairing opposite rows on the supply release](audits/2026-11-25-visible-drawing-and-campaigns.md#combined-supply-and-paired-outline-qualification)
+  saves a further 1.51–1.54% in selected-army samples. Fixed P10 and
+  panned Z10 Custom Game samples are unchanged. Keep profiling the
+  larger draw and order costs in dense matches.
+  The paired-outline race builds pass 144 physical-button Custom Game
+  starts, pause saves, and fresh continuations. The tested cases cover
+  every occupied CPU-slot pattern and repeated computer races.
+  [One-CPU Blood Bath](audits/2026-11-22-blood-bath-melee-victory.md#november-25-packaged-terran-verification)
+  now wins on the packaged Terran ROM after an ordinary mid-match
+  save and fresh continuation. The victory itself reloads byte for
+  byte. Repeat full matches on Outpost and with two or three CPUs.
+  Continue hardware timing.
+  [Whole two- and three-CPU matches](audits/2026-11-25-custom-game-full-matches.md)
+  now win and replay on the race cartridges, each with a mid-battle
+  save continued in a fresh process; its table lists the open cases.
+  With Larva and Eggs all 18 lobbies win and replay, including Zerg on
+  Blood Bath against three Zerg CPUs
+  ([Larva and Egg audit](audits/2026-11-25-custom-larva-eggs.md#custom-game-full-matches)).
   [Runs with one or two CPUs on the same cartridges](audits/2026-11-24-kodak-package-checks.md#pacing-with-one-or-two-cpus)
   put late one-CPU Blood Bath near 30 emulated updates/s. Late
   one-CPU Outpost drops to 26.13–28.25, and every late two-CPU
@@ -114,9 +1170,68 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   both maps. Orders consume 45–56% of total cycles. Profile movement
   and depot/route work across the three cartridges first. The eight
   instruction-attributed updates per case put 51–129k cycles in
-  uncached contact masks. Terran Blood Bath also spends about 81k
-  direct cycles in the monotone route probe. Pair those workloads
-  separately and keep both maps in the actor and effect draw tests.
+  uncached contact masks. [Reusing the query origin and dimensions](https://github.com/ggu/starcraft-gba/pull/828)
+  matches 450 observed masks and saves 5.96–6.06% in the paired
+  IWRAM kernel fixture. The [full-frame pairs](audits/2026-11-24-kodak-package-checks.md#reusing-contact-scan-coordinates-in-complete-frames)
+  are flat on canonical P10 and within 0.02% on the unpacked
+  Terran and Showcase variants. Prioritize larger measured
+  reductions. Terran Blood
+  Bath also spends about 81k direct cycles in the monotone route
+  probe. Pair those workloads separately and keep both maps in
+  the actor and effect draw tests.
+  The [Terran witness-table pairs](audits/2026-11-24-kodak-package-checks.md#monotone-route-witnesses-on-two-current-terran-saves)
+  are flat in two-CPU Outpost and cut 1.56% of mean frame
+  cycles in three-CPU Blood Bath. Both save continuations
+  match. The [current 96-update Blood Bath pair](audits/2026-11-24-kodak-package-checks.md#witness-use-on-the-pylon-release)
+  regresses by 0.44% with just 13 hits in 419 lookups. Leave the cache
+  off in production. Any follow-up needs a live workload with sufficient
+  retained paths and a cheaper miss path. Prioritize repeated draw and
+  movement costs on both maps.
+  The [exact crop and tracer census](audits/2026-11-24-kodak-package-checks.md#sprite-crop-and-projectile-draw-calls)
+  finds only seven redundant crops across 48 updates. On Outpost the
+  base projectile pass takes 39.6–64.7k cycles per update across the
+  three race cartridges. No sampled tracer draw has a ground depth layer.
+  Profile motion and raster work with the merged FOLLOW viewport
+  cull in the fixed-camera cut and a visible holdout. Retain the
+  current ground-trail picker until a measured workload exercises it.
+  The [current sprite-entry census](audits/2026-11-24-kodak-package-checks.md#direct-sprite-entries-on-the-pylon-release)
+  finds only one misaligned generic sprite draw in eight dense Z9 updates
+  and none in eight panned P10 updates. Dense Z9 spends about 53.8k cycles
+  per update in the packed path, mostly unit walk frames. Prioritize
+  packed walk draws in Z9 and tracer preparation in P10. In the same
+  P10 cut the camera sees zero visible tiles and all 264 sampled
+  rasters exit through fog. [Skipping source tracer drawing in that viewport](audits/2026-11-25-fogged-tracer-viewport.md)
+  brings panned P10 and Z10 mean costs down by 15.48% and 18.12%.
+  The camera sweep into and out of fog matches both pages and tracer
+  state on every update. Visible battles remain above budget. Profile
+  tracer preparation and packed walk frames while units are in view.
+  The [visible Showcase fight and P7 army](audits/2026-11-25-visible-drawing-and-campaigns.md)
+  put generic sprite drawing at 18.1% of the Showcase sample and
+  about 191k cycles per P7 update. The shared ARM quad and pair trial
+  improves P7 by 1.78% and three Showcase scenes by 1.91–3.95%.
+  Carry it through source and product checks. Profile the remaining
+  body raster and selected-unit ellipse work. P7's Arbiter tick also
+  takes about 182k self cycles per update. The first owner-mask cache
+  increases total loop cost. Pursue cheaper optical list preparation
+  and aura traversal with the existing refresh schedule.
+  The [Outpost camera holdout](audits/2026-11-24-kodak-package-checks.md#pan-from-the-base-to-the-outpost-fight)
+  moves the same battle into view. Zerg and Protoss now use 325–391k
+  tracer cycles per update, roughly half of those inside the watched
+  raster entry. The [tile-row trial](audits/2026-11-24-kodak-package-checks.md#reusing-effect-visibility-for-each-tile-row)
+  improves the panned P10 loop mean by 8.16% with matching pixels
+  and world, while the fixed mean is flat and its p95 rises 0.45%.
+  [The shared renderer](https://github.com/ggu/starcraft-gba/pull/823)
+  passes authored ARM and Mode 0 host differentials. The retained
+  P10 [Blood Bath and save holdouts](audits/2026-11-24-kodak-package-checks.md#blood-bath-holdout-and-late-skirmish-journals)
+  are flat on timing, match the selected scanout, and reproduce both
+  maps' late saves and 180-update continuations. The retained pair also
+  [wins Protoss 7 from a campaign save](audits/2026-11-24-kodak-package-checks.md#protoss-7-victory-from-a-saved-campaign)
+  with matching sampled state and scanout and byte-identical victory
+  journals. The full replay timing is flat. The [four canonical profiles](audits/2026-11-24-kodak-package-checks.md#canonical-renderer-qualification-on-all-four-profiles)
+  qualify the merged renderer. Panned three-CPU Outpost
+  gains are 8.45% on P10 and 7.23% on Z10. The fixed
+  views are flat and the panned fights still exceed the
+  two-VBlank budget.
   [The route-call census](audits/2026-11-24-kodak-package-checks.md#monotone-route-search-outcomes)
   finds that all 280 late Terran and Protoss calls succeed within
   the existing budget. Terran Blood Bath averages 88.8k probe cycles
@@ -131,8 +1246,12 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   resumes the same search after the clear cells. It saves 3.38%
   across the captured late Terran route calls and reduces frame
   budget misses from 18 to 13 in the authored 280-update test.
-  Keep it opt-in until the intended race profiles pass busy
-  frame, save and memory checks.
+  The [four late Terran and Protoss probe replays](audits/2026-11-24-monotone-clear-prefix.md#exact-package-route-call-coverage)
+  match every route result and save 204–2,413 probe cycles per
+  sampled update. Both Z10 far-read call sites are unused in the
+  four matched Z10 cuts. Keep the option disabled until a linked
+  release passes frame, save and memory checks. Prioritize recurring
+  movement/contact and actor drawing for the larger frame-budget gap.
   The eight-entry exact
   endpoint cache simulation covers at most 0.20% of loop cycles in
   the expanded Terran Blood Bath window, before cache overhead.
@@ -492,6 +1611,11 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   The 8,192-pop cutoff alone reaches the shared scratch limit after
   4,412 pops. Compare in-place queue compaction on the exact tape and
   measure later reads and queue evictions.
+  A [render-side live-entity roster](audits/2026-11-26-live-entity-census.md)
+  costs 10–16k more guest cycles per late update than it saves; not merged.
+  [Skipping the repeated can-attack test and gating campaign predicates](audits/2026-11-26-can-attack-chain.md)
+  saves 21.8k (Terran), 8.5k (Zerg) and 16.9k (Protoss) guest cycles per
+  Outpost update on the #882 relink, with bit-identical paired runs.
 
 - **World depth and sprite lifetime.** The [shared collapse ordering fix](audits/2026-11-21-attached-death-continuity.md)
   keeps attached images in their actor's draw position, including after
@@ -554,12 +1678,28 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   continuation checks matching. A third fresh HOME process reads
   the [victory journal](audits/2026-11-22-z7-route-observer-purity.md#full-normal-victory-on-the-steering-release)
   and re-exports identical SRAM.
+  [November 24 intercepts](audits/2026-11-24-kodak-package-checks.md#intercept-the-northern-and-eastern-approaches)
+  preserve the Hatchery at 730 HP through fresh HOME frame
+  12,492. [East, west and north Sunkens](audits/2026-11-24-kodak-package-checks.md#sunken-coverage-on-three-approaches)
+  fresh-load with the Hatchery at full health. Three
+  static defenses still lose the base. Split mobile defenders
+  between the approaches and sustain gas production.
   The refreshed [Z10 late-chapter tape](audits/2026-11-22-cloak-query-cost.md#combined-with-the-missile-trail-release)
   restores the frame-2,526 pause and wins at frame 63,523 on both
   combined builds. All 25 checked world fingerprints, indexed pages
   and the victory SRAM match.
 
-- **Fresh N64 gameplay verification.** The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)
+- **Fresh N64 gameplay verification.** Pinned ares cold boots reached
+  Wasteland's opening after two briefings and a four-side Blood Bath match.
+  A later cold boot confirmed the Zerg human slot and reached defeat after
+  the last registered structure was destroyed. A opened the four-player
+  result overview. An independent cold Wasteland reload preserved the
+  five Marines' active Move orders and cleared the selection.
+  [Wasteland save and fresh load](audits/2026-12-04-native-wasteland-cold-resume.md)
+  Sample surviving mobile units at the defeat boundary
+  in additional matches and verify a normal-input victory.
+  [Blood Bath cold-boot defeat](audits/2026-12-04-native-blood-bath-cold-defeat.md)
+  The [headless Challenger replay](audits/2026-11-21-native-headless-replay.md)
   reaches the Protoss mineral line against Zerg from reset. Four of five
   frame captures match the retained ordinary-input reference. Allow for
   asynchronous frame callbacks. The
@@ -619,6 +1759,17 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   The [follow-on Blood Bath cut](audits/2026-11-21-native-blood-bath-lurker.md#follow-on-egg-observation)
   narrows a likely Zergling pair hatch to 33 native updates. The ordinary
   GBA counterpart verifies a queued pair and fresh HOME continuation.
+  Prioritize a matched-clock, paid same-Hatchery multi-Larva trial: a
+  [native witness](audits/2026-11-21-native-blood-bath-lurker.md#concurrent-hydralisk-eggs-at-two-structures)
+  sees two overlapping Hydralisk Eggs near separate structures, each
+  raw-Egg-to-Hydralisk in 438 guest-counter increments. It does not settle
+  payment, or conversion to GBA updates. A [later witness](audits/2026-11-21-native-blood-bath-lurker.md#concurrent-eggs-referencing-one-hatchery)
+  sees two overlapping Eggs whose actor records both point to one Hatchery;
+  verify that field’s meaning and capture the issuing commands and payment.
+  [Measured emulator clocks](audits/2026-11-21-native-blood-bath-lurker.md#observed-clock-intervals-on-n64-and-gba)
+  show 26.78–27.47 s to raw Hydralisk plus 0.88–0.93 s to native completion,
+  versus 17.59 s on GBA in a different Outpost scene. Reproduce with matched
+  workloads and clocks before attributing or changing production duration.
   The [normal CPU Drone comparison](audits/2026-11-21-native-blood-bath-lurker.md#cpu-drone-production-and-fresh-home-continuation)
   follows a native Larva, Egg and Drone in the same slot, and a
   current GBA Hatchery debit, queue and new-slot Drone through
@@ -973,6 +2124,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   A [fresh native opening sample](audits/2026-11-22-steady-order-cost.md#matched-blood-bath-credit-and-elapsed-time)
   brackets the first service claim at ares steps 5,941–5,955.
   The November 23 normal Terran release exposes Blood Bath as Free for All.
+  The [matched Blood Bath defeat](audits/2026-11-26-blood-bath-defeat-parity.md)
+  pairs two retained N64 captures with a passive physical GBA match from
+  the same four start anchors. Both lose their final structure. The GBA
+  shows four living SCVs on its result panel and retries with A or goes
+  HOME with B after a byte-identical defeat reload. The earlier native
+  survivor capture records neutral ownership at defeat. A on native
+  defeat opens the four-player Overview score page. Check its other
+  tabs, exit controls and elapsed-time accounting.
   The [current four-profile Melee preview](audits/2026-11-22-native-custom-game-lobby.md#november-23-preview-on-current-cartridge-inputs)
   passes 20 ordinary save continuations and 20 cross-version
   Free for All loads or Melee rejections. Random seats and four
@@ -983,8 +2142,81 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   keeps the RAM guards and repeats the campaign and skirmish
   startup and save checks, including the single-CPU active Terran
   win. Confirm local release integration, hardware pacing and
-  active multi-CPU results. The [late Melee samples](audits/2026-11-22-native-custom-game-lobby.md#instructions-in-late-three-cpu-melee)
+  active multi-CPU results. The [installed P10 pause probe](audits/2026-11-24-kodak-package-checks.md#pending-impacts-can-reject-an-ordinary-protoss-pause-save)
+  rejects nine impacts and keeps the earlier journal intact. The
+  [expanded P10 journal](IMPACT-EVENTS.md#typed-p10-layout) accepts
+  that exact save and fresh-loads its ordered queue. It also passes
+  a constructed campaign replay and the maximum 32-event ARM save.
+  Measure the longer pause-save operation on a GBA SP.
+  The [Z10 campaign journal](IMPACT-EVENTS.md#z10-campaign-with-the-carrier-cartridge-layout)
+  saves the exact Z3 12-impact burst and restores all 32
+  rows in the maximum fixture.
+  The [depot-raid fix](SKIRMISH-AI.md#depot-raid-recovery)
+  restores Terran recovery in three cases across the race
+  profiles. Qualify busy ARM matches and address the six
+  remaining host failures, including one new mineral-float
+  failure in the mixed Zerg-profile match.
+  The [late Melee samples](audits/2026-11-22-native-custom-game-lobby.md#instructions-in-late-three-cpu-melee)
   place the largest costs in orders and depth-ordered drawing.
+  The [current one- and two-CPU budget](audits/2026-11-24-kodak-package-checks.md#late-frame-budget-with-one-or-two-cpus)
+  measures the extra order cost at 66–73% of the Outpost
+  increase. Its instruction cuts place 61–81% of the extra
+  order cost in movement. Target contact work first for Outpost.
+  The [rectangular memo trial](audits/2026-11-15-z7-contact-cost.md#column-bounds-in-the-current-replay-windows)
+  retains more cache entries in the late three-CPU Outpost fight
+  but records zero hits and raises p95. Z7 and Z9 checkpoint windows
+  also record zero hits. Keep the current row memo and prioritize
+  the uncached scan and visible actor drawing.
+  The [screen-edge raster trial](audits/2026-11-24-kodak-package-checks.md#screen-edge-visibility-in-the-whole-raster-path)
+  preserves both framebuffer pages across seven ARM windows, with
+  no reduction in budget overruns and slower drawing in all three
+  panned Outpost windows. Keep the current raster.
+  The [selection-ring renderer](audits/2026-11-22-dense-release-attribution.md#selection-ring-work-in-zerg-9)
+  cuts Z9 overlay cost by 25.4% and the separate busy window's
+  mean loop time by 2.20%, with unchanged video-page bytes and RAM
+  guard endpoints. The window remains above the two-VBlank budget.
+  Continue profiling actor and effect drawing in dense battles.
+  [Vital meter rows](audits/2026-11-22-dense-release-attribution.md#drawing-filled-vital-cells-in-one-pass)
+  cut the selected-actor bar cost by 46.9% and mean Z9 loop time by
+  another 2.25%. The two changes together save 4.40% in that window.
+  [Rasterizing complete rings by row](audits/2026-11-22-dense-release-attribution.md#rasterizing-unobstructed-selection-rings-by-row)
+  saves a further 0.62% in Z9 and 0.26–0.72% in five Showcase scenes.
+  Prioritize movement and targeting setup in the dense Custom Game
+  samples. Those core simulation costs are larger and apply throughout
+  a battle.
+  The [adaptive Pylon lookup](VALIDATION.md#qualification-with-the-queue-and-contact-changes)
+  is enabled across all four canonical ROMs. On the combined engine it
+  reduces mean loop cycles by 1.96% and 1.11% in two 69-Pylon Z9 windows.
+  RAM endpoints, sampled stack high-water writes, both framebuffer pages,
+  state and fresh save continuation match. Isolated display-register
+  samples differ. The 54 Custom Game openings and fresh loads, full
+  Terran 2 and Protoss 5 replays, and Zerg 10 late checkpoint through
+  victory all passed. Keep whole-program peak stack, physical frame
+  delivery and the 30-mission sweep on one release trio open.
+  The [actual contact inputs](audits/2026-11-24-kodak-package-checks.md#contact-queries-in-those-outpost-windows)
+  favor the guarded early axis check in the placed ROM kernel
+  fixture. The [opt-in](https://github.com/ggu/starcraft-gba/pull/839)
+  covers both ROM kernels. The [canonical pairs](audits/2026-11-24-contact-axis-bias.md#canonical-terran-and-z10-whole-frame-pairs)
+  measure 1.55–4.81% reductions on Z10 and byte-identical
+  P10 and Showcase links. Terran one-CPU Outpost averages
+  within the budget while 52 individual updates still miss it.
+  The [combined renderer and collision pair](audits/2026-11-24-kodak-package-checks.md#compose-the-renderer-and-rom-collision-option)
+  saves another 1.03% of mean time in the panned Z10 fight
+  with a higher p95 in that earlier sample.
+  The [current contact and movement census](audits/2026-11-24-contact-axis-bias.md#current-paired-frames-and-contact-attribution)
+  measures 1.05–2.70% gains in four busy changed-ROM
+  windows. Three-CPU frames remain above budget and
+  individual slower frames occur. The [default-on pairs with the row renderer](audits/2026-11-24-contact-axis-bias.md#default-on-with-the-selection-ring-renderer)
+  match gameplay, both framebuffer pages, all seven pause journals,
+  and fresh continuation. The Wasteland win and the late Z10 victory
+  also replay on the new ROMs. Measure physical GBA SP frame delivery.
+  P10 spends 131,466 cycles per
+  sampled update in direct nearest-target queries and
+  36,473 in rebuilding the target index. [Per-row occupancy trials](audits/2026-11-24-contact-axis-bias.md#per-row-target-mask-trials)
+  raise both costs. Reuse facts from the existing index
+  when testing further pruning, and retain stable entity ties.
+  Keep a one-CPU Blood Bath tail check, where a near-budget
+  mean masks 25–77 overruns per 120 updates.
   Prioritize repeated contact work and safe reuse across the two
   video pages. Trials in raster fog lookup, audio decoding and a
   single-direction contact bound did not improve these samples.
@@ -998,7 +2230,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   path. The [contact census](audits/2026-11-22-native-custom-game-lobby.md#terrain-filtering-in-the-contact-scan)
   finds at most two new early exits in 80 Terran queries. The
   [ARM decoder trial](audits/2026-11-22-native-custom-game-lobby.md#first-order-audio-on-arm)
-  increases late Protoss Melee cycles by 2.33%. Reusing
+  increases late Protoss Melee cycles by 2.33%. A compact
+  [IWRAM decoder and voice sum](audits/2026-11-25-audio-interrupt-cost.md)
+  later cut the audio interrupt by 40–48%. DMA captures on all three
+  race cartridges also match the previous mixer with four voices active.
+  On the relinked cartridges, orders alone averaged 332k–430k guest
+  cycles in three late skirmish windows. Prioritize orders in these saves
+  and actor drawing on Zerg and Terran. Keep the 561,792-cycle whole-loop
+  budget as the performance gate. Physical GBA timing remains open. Reusing
   [unit admission checks](audits/2026-11-22-native-custom-game-lobby.md#reusing-actor-admission-during-the-draw)
   reduces the late 600-update mean by 0.20%, while p95 rises
   0.46%. Late orders and drawing still need work to reach the
@@ -1166,8 +2405,108 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   increases the force to eleven Hydralisks at fresh HOME frame
   64,983. Attacking the Pylon first leaves seven for the Nexus.
   A direct bypass splits the force and leaves the Nexus at full
-  health and shields. Stage the eleven together near one approach
-  before issuing the objective attack.
+  health and shields. The [single-approach staging replay](audits/2026-11-12-z8-normal-physical.md#stage-the-eastern-formation-together)
+  fresh-loads all eleven at frame 65,165 with Kerrigan separate
+  at 400 HP. An attack from the same approach removes 48 Nexus
+  shields and costs ten Hydralisks. A [reinforced assault](audits/2026-11-12-z8-normal-physical.md#reinforce-and-destroy-the-eastern-nexus)
+  fields sixteen and destroys the eastern Nexus at frame 70,971.
+  Fresh HOME retains the result and Kerrigan at full health.
+  A separate defensive branch removes three attackers and
+  fresh-loads the southern Hatchery, Pool and both Dens. Its
+  second defense keeps the new Den and Kerrigan, with the Hatchery
+  at 359 HP. A paid worker recovery restores a miner, a queued
+  Drone and a replacement Pool under construction at frame
+  75,299. A [separate same-chain recovery](audits/2026-11-12-z8-normal-physical.md#rebuild-after-the-eastern-nexus-falls)
+  continues directly after destroying the eastern Nexus and
+  fresh-loads a full-health Hatchery and Pool at frame 77,041.
+  An earlier direct Move to the Reaver's approach leaves
+  Kerrigan at her starting position. The [connected approach](audits/2026-11-12-z8-normal-physical.md#intercept-the-reaver-from-the-connected-approach)
+  reaches the Reaver through six ordinary waypoints and
+  defeats it. Fresh HOME at frame 77,066 preserves Kerrigan
+  at 204 HP and the Hatchery at full health. A [later Pool](audits/2026-11-12-z8-normal-physical.md#pool-completion-under-the-next-attack)
+  completes with Kerrigan still at 204 HP, but both buildings
+  take damage before the first reinforcements hatch. Five
+  Hydralisks reach the first connected waypoint with three
+  injured. Both tested follow-up paths lose two. Test an
+  earlier ground intercept. The [worker evacuation](audits/2026-11-12-z8-normal-physical.md#evacuate-workers-before-the-eastern-reaver-reaches-the-base)
+  preserves all five Drones, 19 Hydralisks and Kerrigan at
+  fresh HOME frame 72,755. The [replacement base](audits/2026-11-12-z8-normal-physical.md#found-a-replacement-base-without-moving-the-whole-refuge)
+  completes with four surviving Drones, then produces
+  a fifth that brings in 72 minerals. Fresh HOME at frame
+  76,885 retains the miner and both enemy Nexuses. A follow-up
+  Pool spends a Drone and the miner disappears. [Two guards and
+  a second Pool](audits/2026-11-12-z8-normal-physical.md#two-defenses-restore-the-pool-and-expose-the-next-defeat)
+  restore mineral deliveries and fresh-load at frame 80,708.
+  Trigger 17 makes the southern Dark Templar invincible
+  on entry and declares defeat at 80,798 after dialogue.
+  An earlier guard defeats the Templar by 80,636. Fresh
+  HOME at 80,900 retains 16 Hydralisks, five Overlords
+  and full-health Kerrigan. With no workers or buildings,
+  the force damages the eastern Nexus and fresh-loads at
+  frame 82,525 before losing on the neutral continuation.
+  A [second guarded interception](audits/2026-11-12-z8-normal-physical.md#intercept-the-second-southern-raid)
+  fresh-loads at frame 82,409 with Kerrigan and 12 Hydralisks.
+  The eastern group falls on the continued attack. An
+  [alternate route with the economy intact](audits/2026-11-12-z8-normal-physical.md#keep-the-replacement-economy-through-both-southern-raids)
+  kills both Templars and fresh-loads at the same frame with
+  full-health Hatchery and Kerrigan, the Pool and one Drone.
+  Use the preserved production to assemble the next assault.
+  The native
+  scenario permits Ventral Sacs for the alternate transport
+  route. Qualify human Z8 research, boarding and fresh SRAM
+  as one path. A builder can wait indefinitely at a disconnected
+  footprint. The pending order charges resources only on arrival.
+  A shared reachability check must distinguish an exhausted
+  search from budget-limited work before cancelling that order.
+  [Zerg 9 on the installed cartridge](audits/2026-11-13-z9-normal-physical.md#november-24-installed-cartridge-opening-and-air-production)
+  fresh-loads an Extractor, Lair, Den, Spire and three full-health
+  paid Mutalisks at frame 8,925. At frame 12,531, a fresh HOME
+  load restores all five full-health Mutalisks at the first
+  rally and three gas workers. The next fresh save has eight
+  full-health Mutalisks. A successful interception keeps the
+  full-health Extractor and all three workers. Fresh HOME at
+  frame 26,691 restores fourteen full-health Mutalisks. The
+  combined air group destroys the first road Cannon. A fresh
+  frame-27,561 load keeps all fourteen and the gas line.
+  The [road assault and crystal return](audits/2026-11-13-z9-normal-physical.md#road-assault-crystal-return-and-victory)
+  clear four more Cannons, start the 600-second countdown and
+  return the crystal at 27 HP. Z9 declares victory at frame
+  57,089 and restores RESULT and byte-identical SRAM from HOME.
+  A advances into Z10, whose opening save also restores from HOME.
+  The [first Z10 raid](audits/2026-11-21-z10-current-full-circle.md#november-24-cartridge-opening-and-first-raid)
+  leaves the eastern Sunken at 28 HP with the mining line still
+  active. The [earlier defense](audits/2026-11-21-z10-current-full-circle.md#earlier-defense-and-reaver-pursuit)
+  brings paid Hydralisks out before the raid. The mobile flank
+  loses the mining line. The [four-Sunken branch](audits/2026-11-21-z10-current-full-circle.md#four-sunkens-before-the-raid)
+  preserves both miners. After a focused attack the Reaver
+  disappears, four Hydralisks survive and the Den falls.
+  The [recovery](audits/2026-11-21-z10-current-full-circle.md#rebuild-after-the-first-raid)
+  rebuilds the Den, puts four Drones on minerals and starts a
+  second Hatchery. Fresh HOME at frame 15,812 has six
+  Hydralisks and the new hall at 714 HP. A two-sided raid
+  destroys both halls. [Relocated workers](audits/2026-11-21-z10-current-full-circle.md#relocate-workers-and-restore-mineral-income)
+  establish a full-health Hatchery and resume mineral
+  deliveries at fresh HOME frame 24,934. The next Reavers
+  destroy the hall during passive play. A [second relocation](audits/2026-11-21-z10-current-full-circle.md#second-relocation-and-worker-recovery)
+  restores the Hatchery and Pool, then adds an Overlord and
+  three paid Drones. Fresh HOME at frame 34,571 preserves
+  four Drones and 801 minerals. The attack arrives around
+  35,300. A [separate production branch](audits/2026-11-21-z10-current-full-circle.md#hydralisks-before-the-raid)
+  trains an Overlord and three Hydralisks before the raid,
+  with fresh HOME at 34,723. The first mobile intercept
+  loses all three. Test a closer defense with reinforcement.
+  [Z9 phase measurements](audits/2026-11-13-z9-normal-physical.md#opening-frame-cost)
+  average 19.15–20.46 emulated updates per second. A sparse-aware
+  Pylon row grouping trial roughly halves the authored dense
+  power-check cost. [Canonical ROM pairs](audits/2026-11-24-kodak-package-checks.md#pylon-lookup-in-dense-missions-and-panned-skirmishes)
+  save 1.02–1.95% with 69 completed Pylons and under 0.1%
+  with nine in panned Outpost. Every measured frame exceeds
+  budget. P10 tail latency increases, and three samples stop
+  with different display pages. Keep this trial off pending the
+  stack and presentation checks. The P10 and Z10 panned
+  samples spend about 860,000 and 668,000 cycles on the
+  update respectively. Prioritize current measurements
+  of orders and movement within that shared cost.
   The [shared distance-first cursor queries](audits/2026-11-13-p10-field-cursor-cost.md#current-four-cartridge-candidate)
   save another 1.24% over the full P9 victory and reload and 1.33%
   over the P10 victory tail. The P9 mean reaches 12.31 emulated
@@ -1329,8 +2668,8 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Native morph completion and the GBA campaign and custom fixtures
   preserve damage. Fresh ARM loads on all four profiles keep the stored
   current HP of older colonies and complete an older pending morph at
-  400 HP. Qualify Zealot HP and shields (80 each) against profile
-  overrides and the existing unit save representations.
+  400 HP. Zealot save compatibility and remaining campaign replay work
+  are tracked under current integration priorities.
   [Zerg opening defense audit](audits/2026-11-20-zerg-opening-defense.md)
   [Protoss opening Battery audit](audits/2026-11-20-protoss-battery-opening.md)
   [Native Cannon census](audits/2026-11-19-n64-skirmish-ai.md#protoss-cannon-opening)
@@ -1495,7 +2834,9 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   by protecting its miners with one early barracks and attacking with a
   larger force later. The same field input reached victory on Foundry,
   Rovers and Bulwark with identical opening state and at 28.53 updates
-  per second in mGBA. A corresponding Transit Yard replay remains open.
+  per second in mGBA. The checked-in Transit Yard replay now beats
+  three allied Rovers at tick 22,321 on all three cartridges using
+  button input from a fresh boot.
   To replay the checked-in inputs, build Foundry
   and pass the physical observer from `tools/sc64_headless_replay.c` to
   the optional test.
@@ -1771,16 +3112,21 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   Z3 wins after a paid economy and independently replayed assaults,
   bringing the exact-package victory count to 22 of 30. P4 also
   passes fresh field and victory save reloads.
-  An ordinary T5 retreat keeps Raynor at full health through
+  An ordinary T5 retreat keeps Kerrigan at full health through
   frame 129,658. Local box
   selection moves Marines with both heroes excluded. An explicit
-  Move near input call 22,000 stalls. Redirecting Kerrigan around
-  call 12,000 takes her to (856,398). A separate empty-ground order
-  moves Raynor away from his previous target. Both retain 294 and 250 HP
+  Move near input call 22,000 stalls. Redirecting Raynor around
+  call 12,000 takes him to (856,398). A separate empty-ground order
+  moves Kerrigan away from her previous target. Both retain 294 and 250 HP
   respectively through frame 19,288. The branch has only the two
   heroes and still needs a full win. A direct approach also enters
-  the recruitment zone, where Kerrigan dies before reinforcement.
-  Preserve enough of the allied force for a protected approach.
+  the recruitment zone with Raynor, who dies there. Recruitment
+  requires Kerrigan to enter.
+  An earlier checkpoint and three short escort waypoints preserve both
+  heroes and seven Marines at full health through frame 13,603. The
+  fresh [escort journal](audits/2026-11-24-kodak-package-checks.md#terran-chapter-5-input-divergence)
+  advances eight of the nine units. Advance the escort through
+  additional short waypoints and verify recruitment at the rebel base.
   The same audit records fresh N64 reset replays of the two-slot
   Challenger and four-slot Blood Bath Melee lobbies, plus the
   Wasteland opening bank and five-Marine R selection on both systems.
@@ -1819,18 +3165,149 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   [Z4's installed-ROM replay](audits/2026-11-24-kodak-package-checks.md#zerg-4-victory-and-zerg-5-deployment)
   hatches the Chrysalis, completes paid air production and wins at
   frame 47,951 with Kerrigan alive. The victory loads byte for byte
-  and Z5 deploys from HOME. The package now has 23 of 30 verified
-  victories. Continue with Z5 and the remaining T5 replay.
-  Wider campaign wins, deeper load checkpoints and GBA SP timing
-  remain open for this package.
+  and Z5 deploys from HOME.
+  [Z5's fourteen-stage replay](audits/2026-11-24-kodak-package-checks.md#zerg-5-victory-and-zerg-6-deployment)
+  advances the terminal pause and wins with Kerrigan alive. The
+  victory loads byte for byte and Z6 deploys. Z6 restores a paid Lair
+  and Extractor
+  after the first gas delivery at frame 3,519. Paid Ventral Sacs
+  completes, Kerrigan boards an Overlord, and fresh HOME restores
+  the cargo. The [Z6 ferry and assault replay](audits/2026-11-24-kodak-package-checks.md#zerg-6-ferry-and-mainland-assault)
+  unloads her on the island at full health. A later fresh save
+  retains 25 Hydralisks near region 4. Reinforced attacks clear
+  the region by frame 63,540 with Kerrigan at full health. The
+  [region 5 replay](audits/2026-11-24-kodak-package-checks.md#region-5-storm-attacks-and-evacuation)
+  cuts the defending army from 67 to 30 with paid Storm casts
+  and evacuates Kerrigan. A fresh continuation rebuilds a
+  30-Hydralisk force. After another ferry and two more Storms,
+  the fresh frame-130,610 checkpoint keeps Kerrigan on the island
+  at 400 HP and all 30 Hydralisks, with 26 defenders and 14
+  buildings left in region 5. A further ferry and coordinated advance
+  clear both Force 2 regions. The [Z6 victory replay](audits/2026-11-24-kodak-package-checks.md#zerg-6-victory-and-zerg-7-deployment)
+  moves Kerrigan across the island trigger and wins at frame 177,044
+  with 400 HP. The victory reload is byte-identical and Z7 deploys
+  through HOME. With Z9, the installed package has 27 of 30
+  verified wins.
+  The [Z7 guarded opening](audits/2026-11-24-kodak-package-checks.md#zerg-7-guarded-opening-and-production)
+  completes a full-health Hatchery, then the Pool, Lair, Den
+  and Sunken Colony. A paid defense save at frame 10,885
+  restores eight Hydralisks, three Mutalisks and four Drones.
+  After a northern interception, two watched Guardian slots
+  hold Zerglings and three Guardians remain at fresh HOME.
+  The ground push destroys the Pool. A combined defense with
+  a distant attack order also loses the Hydralisks and Drones.
+  Try a closer ground hold before sending the intercept north.
+  Two fresh loads agree on the three-Sunken checkpoint. Ordering
+  all 12 fighters east loses the whole base. The campaign stays
+  active with 16 surviving actors under its zero-total-actors loss
+  rule. Verify the equivalent state on N64 when a matching campaign
+  checkpoint is available.
+  The [regenerated Z7 winning input tape](audits/2026-11-12-z7-normal-physical.md#november-25-rendered-controller-recovery)
+  wins on the padded-journal ARM build at frame 267,585 after
+  matching all 206 named checks from empty HOME. The Z8 and Z10 results
+  below bring recent normal build coverage to all 30 missions.
+  The [Z8 Den and defense replays](audits/2026-11-12-z8-normal-physical.md#rebuilt-den-and-a-defensive-checkpoint)
+  preserve the economy at frame 87,554 and hold the Pool with four
+  Hydralisks through frame 89,195. Protect the forward detector before
+  pushing the Nexus. The [staged eastern attack](audits/2026-11-12-z8-normal-physical.md#stage-the-eastern-formation-together)
+  destroys a Pylon and lowers the Nexus to 170 shields before losing
+  the assault force. On HOST, [moving the southern guard forward at frame 32,000](audits/2026-11-12-z8-normal-physical.md#rendered-controller-interception-before-the-southern-escape)
+  stops the earlier escape. Keeping Kerrigan at her retreat destination
+  lets the controller destroy both Nexuses and [win on ARM at frame
+  86,969](audits/2026-11-12-z8-normal-physical.md#ordinary-arm-victory-after-the-delayed-retreat).
+  Kerrigan has 392 HP. Fresh HOME restores RESULT and identical SRAM.
+  The [Z10 relocated-base replay](audits/2026-11-21-z10-current-full-circle.md#hold-at-the-relocated-hatchery)
+  verifies three Hydralisks and a new mining Drone at frame 35,958.
+  Establish the defense earlier from frame 34,723 to survive the raid.
+  The [Z10 dialogue-aware replay](audits/2026-11-21-z10-current-full-circle.md#victory-after-acknowledging-the-late-dialogue)
+  advances the dialogue that froze the mission at frame 60,149, delivers
+  the crystal and wins on the padded ARM build at frame 63,523.
+  The crystal checkpoint and victory journal both fresh-load and
+  re-export byte for byte. The latest vitals build also reproduces
+  the same late-suffix inputs and result journal exactly.
+  The T5 escort
+  regroups through the south corridor and fresh-loads at frame
+  21,884 with both heroes and seven full-health Marines. A second
+  verified save at frame 22,304 has cleared a Vulture. At frame
+  27,001 the six Marines and both full-health heroes reload at
+  the south approach. Two focused attacks clear the first two
+  bunkers. Both heroes are at full health and five Marines
+  survive in the fresh frame-27,771 save. Kerrigan enters through
+  the east corridor and recruits the rebel base. Fresh HOME
+  restores 27 units and 19 buildings with both heroes alive.
+  The captured Factory and Starport complete paid Vulture and
+  Wraith orders. Two miners establish minerals and gas. The air
+  force destroys the eastern Command Center and Refinery.
+  Frame 57,882 fresh-loads seven Wraiths and both heroes. The
+  next western attack removes a Missile Turret. Fresh HOME at
+  frame 64,503 retains nine Wraiths, both heroes and 20 enemy
+  buildings. Seven hostile Wraiths remain. A [separate reinforcement branch](audits/2026-11-24-kodak-package-checks.md#expand-supply-and-reinforce-before-the-western-assault)
+  pays for a Depot and a tenth Wraith. Fresh HOME at frame
+  68,291 has room for more at 44/50 supply, with both heroes
+  and the gas worker alive. The reinforced wing destroys two
+  western turrets, the Starport and two northern Missile
+  Turrets. At frame 96,735, fresh HOME keeps eight Wraiths,
+  both heroes and 1,092 gas. The hostile Wraith count is zero
+  and 16 buildings remain. A new harvest order restores
+  mineral income and is retained at fresh HOME frame 97,618.
+  The [Terran 5 victory run](audits/2026-11-24-kodak-package-checks.md#terran-5-victory-and-fresh-home)
+  reinforces, removes the remaining production and clears the
+  last depots at frame 170,041. Fresh HOME restores RESULT
+  and identical victory SRAM. A advances into Terran 6.
+  Qualify the remaining routes on the latest combined package and
+  measure GBA SP timing.
   [Native Wasteland](audits/2026-11-24-kodak-package-checks.md#wasteland-opening-on-n64-and-kodak)
   reaches the base with Raynor at 270 HP through ordinary controls.
   The first FlashRAM slot reloads at the base, and the second
   retains the earlier crossing. The next native save fresh-loads
   a 60-health SCV moved to the rocky pass. A subsequent run
   reselects it and moves it farther south. The cursor over a
-  mineral patch shows B Harvest. Verify delivery and a fresh save,
-  then a Barracks, Marine production, the native win and mission unlock.
+  mineral patch shows B Harvest. The [harvest comparison](audits/2026-11-24-kodak-package-checks.md#wasteland-mineral-collection)
+  confirms native deposits from 40 to 72. A fresh first-slot
+  load from a separate save continues mining with no new order
+  and identical FlashRAM. The installed GBA cartridge also completes
+  two full-health SCV deliveries and resumes mining from a fresh HOME
+  load with matching SRAM. The [Barracks comparison](audits/2026-11-24-kodak-package-checks.md#wasteland-barracks-construction)
+  observes the 150-mineral charge on both systems. The native
+  construction resumes after a fresh load. The infantry advisor
+  activates the five-of-ten Marine counter. A new B Harvest
+  order raises the native bank from 10 to 34. A later native
+  run trains a Marine for the displayed price of 50. After fresh
+  load, a second paid Marine completes. A fresh seven-Marine
+  load then adds a third paid Marine and the objective reaches
+  eight of ten. Three further native saves and continuations
+  carry mining and paid infantry through ten of ten and victory.
+  Accepting the result opens Backwater Station. A fresh process
+  retains the unlock, opens its briefing and deploys to the playable
+  map at Raynor's first dialogue. The [Backwater comparison](audits/2026-11-24-kodak-package-checks.md#backwater-station-opening)
+  matches the starting bank and roster. N64 shows 5/26 and
+  starts the SCV gathering, while GBA shows 6/26 and the worker
+  starts idle. The native checkpoint fresh-loads and resumes
+  mining. [Both Backwater Barracks](audits/2026-11-24-kodak-package-checks.md#backwater-marine-production)
+  train a Marine for 50 minerals through ordinary controls.
+  The N64 unit table gives both Raynor variants zero
+  supply. [PR #837](https://github.com/ggu/starcraft-gba/pull/837)
+  applies it in the shared rule. All four product links
+  pass. Existing Wasteland and Backwater journals display
+  one fewer supply with their prior actors intact, and
+  Backwater trains a Marine for 50 minerals. Trace the
+  native SCV's first target and order separately. The [Cancel Last
+  comparison](audits/2026-11-24-kodak-package-checks.md#canceling-the-last-queued-unit)
+  confirms a 50-mineral refund and uninterrupted first-Marine training
+  on N64 and the updated GBA build. The HUD stays at 6/26 while
+  a second Marine waits. Both versions return to 5/26 when the sole
+  active Marine is canceled. A funded N64 Backwater run confirms one
+  active and four waiting Marines, matching the GBA queue size.
+  The [paired affordability check](audits/2026-11-25-visible-drawing-and-campaigns.md#backwater-marine-affordability)
+  confirms both games reject an order under 50 minerals with a
+  free slot and remaining supply.
+  The [paired local-cap replay](audits/2026-11-25-waiting-training-supply.md)
+  verifies idle refusal, paid waiting and Depot recovery on N64. The GBA build
+  accepts a waiting order, stalls its head at 18/18, reloads that
+  state and resumes from a completed Depot. Expand the native
+  checks to Protoss, multi-facility start priority and the global 200
+  limit. Continue fresh-load and exact campaign qualification on
+  the shared implementation.
   [Measured ROM headroom](audits/2026-11-24-kodak-package-checks.md#rom-space-available-for-cutscenes)
   leaves 1.96–2.81 MiB per race cartridge for all future content.
   The USA N64 ROM uses 1.30 MiB for the whole slideshow bank and
@@ -2104,6 +3581,9 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   samples spend 218k cycles per update on the sprite blitter and 288k on
   defenses. Prioritize exact Cannon power and target queries, then sprite
   drawing and exploration. Preserve the existing 64×64 route fast path.
+  The [adaptive Cannon power lookup](VALIDATION.md#qualification-with-the-queue-and-contact-changes)
+  cuts the dense lookup fixture from 80,203 to 41,838 cycles and
+  retains sampled stack and fresh save behavior on the combined build.
   [Late Zerg packed walk frames](audits/2026-11-12-late-zerg-walk-words.md)
   reuse the other products' renderer and save 0.81–2.80% in the Z10 battle
   windows with 24 identical sampled frames and palettes.
@@ -2295,7 +3775,14 @@ Keep N64 observations, pinned PC references and hypotheses clearly separate.
   the Z7 window and one 64×64 SRAM continuation pass. A current P10
   rerun with a smaller wide-only FIFO matches the win but raises mean
   cycles by 0.21%, with only 24 IWRAM bytes to the Showcase guard. Keep
-  it off. The [typed save reader](audits/2026-11-13-typed-save-reader.md)
+  it off. A November 26 Z10 wide-only retest now saves 6.35% over the
+  4,901-input Z7 battle while preserving the 64×64 frontier path; four
+  busy custom continuations change by +0.00087% to +0.00268%. One Z7
+  sample has a different displayed page despite matching framebuffers.
+  The [updated audit](audits/2026-11-13-bounded-facility-fifo.md#current-z10-wide-only-retest-november-26)
+  records the full corrected win, matching 45 checkpoints and fresh SRAM.
+  Enable it for Z10 only; other product benefit remains unproven. The
+  [typed save reader](audits/2026-11-13-typed-save-reader.md)
   cuts the P10 result update from 76.50M to 37.51M cycles with the same
   pause/result journals and fresh-load win. Keep it opt-in until broader
   save and hardware checks. Next: reduce facility grid conversion and the
@@ -2970,6 +4457,9 @@ save/source-owner and timing evidence; do not advertise unwired components.
   its shared Egg service applies to custom games, not Z8–Z10 production.
 - Campaign products retain Outpost/Blood Bath custom games, all human races
   and 1–3 independently raced AIs. Larger roster and behavior gaps remain below.
+  A [Zerg Blood Bath Melee win against three allied Zerg CPUs](audits/2026-11-25-custom-game-full-matches.md#zerg-against-three-allied-zerg-opponents)
+  completes one ordinary-input two- and three-opponent win per map and human
+  race on mGBA; a mixed Terran/Zerg/Protoss alliance remains unqualified.
 - The [repeat-command save audit](audits/2026-11-18-saved-repeat-command.md)
   traces a normal Terran Outpost reload that changed 22 attack-move orders
   to move orders. Preserving only the remembered command keeps selection
@@ -3213,9 +4703,16 @@ Other core rules to prioritize after this:
   the human repair action requires a completed structure. Add a shared
   recovery command if confirmed, preserving payment, progress and ownership
   through save/load and preventing duplicate builder assignments.
-- **Zerg production:** replace the normal custom Hatchery queue with stock
-  Larva and simultaneous Eggs for humans and AI. The isolated Egg checks
-  do not establish shared save or production behavior.
+- **Zerg production:** Custom Games now produce through Larva and
+  simultaneous Eggs for humans and computer opponents in every product
+  ([Custom Game Larva and Eggs](DEVELOPMENT.md#custom-game-larva-and-eggs)).
+  Open: Larva as actors that can be selected and killed, a hall link so
+  hatched units follow a rally point, Egg animation, Lurker and Guardian
+  morphs, and campaign adoption mission by mission with new replays.
+  Z7's mission Eggs spawn the second unit of a pair inside the order loop
+  without linking it into the target index; the Custom Game hatch now links
+  it ([audit](audits/2026-11-25-custom-larva-eggs.md)), and the Z7
+  path should get the same fix with a new Z7 replay.
 - **Tech and combat:** finish cross-cartridge and AI research, then
   extend omitted spells and ammo, including Defiler, Scarabs and
   Carriers on the remaining cartridges. Keep the exact damage fractions
@@ -3249,7 +4746,7 @@ remaining order and route costs and measure the release on hardware.
 | --- | --- | --- | --- |
 | C1 | P0 / in progress | A [paired 31k-call HOST trial](audits/2026-11-05-z10-damage-attribution/README.md) now attributes 12 lethal Drone hits and 63 lethal Hydralisk hits to the generic Reaver path. Trace/control and original-input sequence matched; all 99 observed AI unit purchases paid their expected costs. | Finish source attribution for generic placeholders, construction removals, target priorities and income; compare relevant native behavior. This HOST-stage result is not a guest win or proof that native ammunition alone changes Z10's outcome. |
 | C2 | P0 / partial | Shared Reaver/Scarab behavior. **Done on the Protoss P10 ROM** by [PR #761](https://github.com/ggu/starcraft-gba/pull/761) ([details](PAID-SCARABS.md)): Reavers hold Scarabs (capacity 5), a player or computer opponent buys one at a time for the rule-table 15 minerals and 105 source ticks, an empty Reaver cannot fire, an attack launches one Scarab that flies, splashes 100/50/25 within 60 source px and is lost when its target or route is lost; custom games open the Support Bay and Reaver, Protoss opponents build and stock them; campaign Reavers placed at mission start hold 0 and computer-owned campaign Reavers restock on the 105-tick timer without payment; state lives in existing unit-row fields, so `RaceSave` stays 16,332 bytes and the existing SRAM save carries a Scarab in flight. **Open:** Zerg Z10 (and Z8/Z9) enemy Reavers still use the generic 100-damage attack (next stage: town-bank payment and Z10 requalification); the Terran, Zerg and Showcase ROMs compile none of it; placed Reavers start with their source hangar count (P7 owner 0 holds 5, the rest 0); Reaver Capacity and Scarab Damage research do not exist; launch delay, steering and the 90-tick life are not established against the N64; no cancel command; the ARM replay of a Scarab in flight is done on the mission 2 pad tape (the custom-game tape needs a bank fixture, so it stays HOST-only); the P7 controller was changed (it paints every frame, and releases a wave when supply is spent) and wins at frame 79,213 against the restocking enemy Reavers; the P10 controller wins since #750 (frame 49,001, identical on base); no hardware timing. | HOST product, ordinary-controls and save tests; ten Protoss controllers; AI and scripted-human matrices; ARM idle-cost window (all in the PR text). Remaining: extend it to the other release profiles, including Zerg campaign enemy Reavers, with source/native ammunition and attack-event checks, paid training, flight and splash, AI purchases, memory guards and fresh-process saves across those profiles and the full profile matrix; check the earliest ordinary legacy campaign save with a placed Reaver. |
-| S1 | P0 / in progress | Finish shared Egg/Guardian production. The [opt-in late service](audits/2026-11-06-current-native-qualification/late-eggs.md) now has four actual ARM campaign Egg/SRAM continuations; normal activation across products and Guardian gameplay remain unfinished. | All real profile codecs and journals, interleaved tag contexts, old raw-36 Overlords, bad-newer fallback, atomic rejection, paired births, trigger reservations and Carrier/Egg capacity boundaries. Then ARM/RAM/stack, ordinary controls and genuine SRAM continuation before common activation. |
+| S1 | P0 / in progress | Finish shared Egg/Guardian production. Custom Games use Larva and Eggs in every product ([Custom Game Larva and Eggs](DEVELOPMENT.md#custom-game-larva-and-eggs)); that release needs no save tag, so it replaces the custom preview. The [opt-in late service](audits/2026-11-06-current-native-qualification/late-eggs.md) has four actual ARM campaign Egg/SRAM continuations; campaign activation and Guardian gameplay remain unfinished. | All real profile codecs and journals, interleaved tag contexts, old raw-36 Overlords, bad-newer fallback, atomic rejection, paired births, trigger reservations and Carrier/Egg capacity boundaries. Then ARM/RAM/stack, ordinary controls and genuine SRAM continuation before common activation. |
 | S3 | P0 / open | Qualify saves throughout each combined campaign, including early Protoss missions under the P10 product. [One early physical P1–P7 save point each](audits/2026-11-06-early-protoss-save/README.md) now reloads with matching selected-state continuation on the pre-#323 `ff94a2ea` P10 ROM; P1 also has a matching mid-mission controller-tail continuation, but its historical tape no longer wins on the packaged product; [Regular P10 on November 17](audits/2026-11-17-protoss-early-replays.md) now proves a P1 fresh load through victory. P2/P3 win uninterrupted. P2 reload resets the remembered menu row and misses a Gateway; P3 reload has 100 fewer minerals at the next checkpoint. The [November 18 repeat-command release](audits/2026-11-18-saved-repeat-command.md#early-protoss-campaign-continuation) wins both saved routes on normal P10 from the same cuts. [Four current cartridges](audits/2026-11-17-save-ui-product-matrix.md) pass 32 custom-game fresh loads, and Races/Unified pass the opt-in host fixture. The candidate also wins Z1 and falls back to a valid older P3 bank after a malformed newer UI record. T1 saves and loads before the old input tape diverges. The [regenerated T1 route](audits/2026-11-17-save-ui-product-matrix.md) reaches Barracks with one fewer menu move and wins in both HOST builds. Both rebuilt ARM ROMs now win after the pause reload on their own tapes with the same named victory state and all 11 checkpoints. [Current P10 Homeland](audits/2026-11-13-p7-carried-normal-home.md#november-20-normal-cartridge-and-fresh-sram) now wins from a fresh load at frame 8,845, with all 49 remaining checkpoints matching uninterrupted play. The normal loader clears the selected Gateway and retains its four queued units. Continue qualifying other campaign save points with the normal loader and the current controls. | Fresh-process ordinary save/load and continued wins across all campaign entries on current combined flags, with source-owned effects, actors, clocks and objectives preserved. Reproduce and fix each rejection; do not infer arbitrary-save support from one point. |
 | C3 | P1 / partial | All 30 mission controllers have won with ordinary input on their qualified HOST revisions. Z10 has its first win (`tests/sc64_z10_campaign_run.c`: a Sunken Colony fortress with Hydralisks through the first waves, then a Lair, Spire and 34 Mutalisks to the Temple, escorting the crystal Drone; frame 58,795, with a fresh-process save continuation to the same win). The [Z10 ARM replay](audits/2026-11-12-z10-arm-qualification.md) now reproduces that win and 59 matching checkpoints after a fresh SRAM load. Z10 also passes all ten HOST campaign starts/saves and the 234 custom startup/save lineups. [Carried Z7](audits/2026-11-12-z7-normal-physical.md) wins from HOME on the normal Z10 cartridge at frame 194,998 with 253 matching observations after the route-pure controller starts its paid air plan earlier. Its full replay averages 9.35 emulated updates per second. The November 13 Z10 KODAK cartridge also wins after a fresh SRAM load at frame 185,926 and one ordinary A press to reselect the Hatchery; all five remaining observations match. [Carried Z8](audits/2026-11-12-z8-normal-physical.md) wins from HOME on the same normal Z10 cartridge at frame 45,468, with 19 matching observations, both Nexuses destroyed and Kerrigan at 400 HP. [Carried Z9](audits/2026-11-13-z9-normal-physical.md) wins from HOME on that cartridge at frame 72,628, with 32 matching observations and a live Drone carrying the crystal back to the hive after the countdown. Several wins are timing-sensitive (Z6, Z8, Z10, P8). [Carried Z3](audits/2026-11-12-normal-campaign-replay-gaps.md) wins twice on HOST with identical route-pure tapes and wins from HOME on the normal Z10 ROM at frame 136,588 with 465 matching physical replay observations. [Carried Z4](audits/2026-11-12-z4-normal-physical.md) also has a route-pure HOST tape and a normal Z10 win at frame 34,984 with 42 matching observations on the nearest-first runtime. [Carried Z5](audits/2026-11-12-z5-normal-physical.md) wins at frame 48,347 on the same normal Z10 runtime, with 55 matching observations and separate physical acknowledgments for authored text and the source pause. [Carried Z6](audits/2026-11-12-z6-normal-physical.md) wins on the normal Z10 ROM at frame 56,913 with 65 matching observations, including Kerrigan boarding and leaving the Overlord. [T1 and T2](audits/2026-11-13-t1-t2-normal-physical.md) win from HOME on the exact KODAK Terran cartridge at frames 10,120 and 29,366 with all retained scalar checkpoints matching and authored pages acknowledged. [T3 and T4](audits/2026-11-13-t3-t4-normal-physical.md) also win from HOME on the exact KODAK Terran cartridge at frames 54,000 and 8,911, with all recorded checkpoints and authored acknowledgments verified. [T5](audits/2026-11-13-t5-normal-physical.md) now wins from HOME on the normal Terran T10 cartridge at frame 122,281 with 150 matching observations, both heroes alive and no hostile buildings. [T6](audits/2026-11-13-t6-normal-physical.md) now wins on exact KODAK Terran at frame 23,536 after replacing a host-only menu write with physical keys and isolating route queries. [T7](audits/2026-11-13-t7-t9-normal-physical.md) wins from HOME at frame 3,931 with Kerrigan alive and the Psi Emitter delivered. [T8](audits/2026-11-13-t8-normal-physical.md) wins from HOME at frame 139,216 with all 272 observations matched. The T7/T9 audit also verifies [T9](audits/2026-11-13-t7-t9-normal-physical.md#t9-new-gettysburg) through victory at frame 47,266 with all 51 observations matched, Kerrigan alive and all hostile Protoss buildings destroyed. [T10](audits/2026-11-13-t10-normal-physical.md) wins from HOME at frame 3,361 on the same Terran cartridge, with all six checkpoints matched, the Ion Cannon destroyed and Raynor alive. P3–P6 use isolated route observers. On the [November 17 regular P10](audits/2026-11-17-protoss-early-replays.md), P2–P6 win from HOME and P1 wins after a fresh load. | Keep the distinct Z9 save path; qualify a neutral carried Z7 save cut or persist the selection safely; Temple/crystal text and results screens; finish latest-ROM and fresh SRAM replays; keep all 30 winning as the engine changes. |
 | N1 | P1 / in progress | Validate N64 actor records, game clock and event cadence before behavior-changing timing optimizations. The [matched T1 Marine STOP/no-STOP replay](https://github.com/ggu/starcraft-gba/blob/5445fb3d/docs/audits/2026-11-07-n64-stop-control/README.md#2026-11-12-matched-replay-without-stop) has identical RAM and frames at both pre-press boundaries. C-Down clears the move order and target by step 7,230; with no press the same Marine is farther along and still has the destination pending. The [matched native Start trial](https://github.com/ggu/starcraft-gba/blob/d44739a695afe28ef1ac9070c4d140029cd26bbf/docs/audits/2026-11-07-n64-stop-control/README.md#2026-11-12-matched-start-pause-control) opens Game Paused while retaining the pending move and target. The [matched menu Resume trial](https://github.com/ggu/starcraft-gba/blob/f2898c66202c4c66a6ffd75086c856a92468877f/docs/audits/2026-11-07-n64-stop-control/README.md#2026-11-12-matched-options-and-resume-controls) continues the same move; a second Start opens Options on the N64, while GBA field controls use Start as a Resume shortcut. A RAM counter freezes and advances with Resume, but its purpose is unproven. The [November 18 native actor replay](audits/2026-11-07-native-actor-differential/README.md#november-18-reproduction-from-retained-inputs) recovered the original observer sources and reproduced three frames and both RAM captures from retained inputs; the callback log differs. | Trace actual writes, compare idle and other actors, and establish an independent game clock before using it for timing. Keep snapshots bounded and read-only, with no MMIO side effects. The paired samples do not establish the precise stop tick or a selected-unit pointer ABI. |
@@ -3259,7 +4756,7 @@ remaining order and route costs and measure the release on hardware.
 | U3 | P0 / partial | Shared Forge/Core research. Done: the Protoss P10 ROM's custom games (SRAM, integer combat; [audit](audits/2026-11-11-protoss-research-sram/README.md)). Open: campaign missions (needs the generated source-policy header), computer-opponent research, Terran/Zerg/Showcase ROMs, Storm and other paths that bypass shield armor, hardware. Q8 fractions and Flash stay staged and unused. | Authenticated owner and payer identity; source initial/max levels; atomic paid producer jobs, power/cancel/death/capture/reset behavior, active-job saves and legacy migration; weapon/armor/shield/range effects on every relevant path; ordinary building menus and cross-product campaign/custom/Showcase checks. |
 | U2 | P1 / partial | Carrier and Interceptor behavior. **Regular Protoss:** paid production, AI, flight and saves in custom games and P7–P10, including the shared Gantrithor service in P10. **Showcase, Terran and Z10 previews:** ordinary ARM controls paid for both units and saved and loaded both a live projectile and a docked Interceptor. The [ARM gate](CARRIER-PROJECTILES.md#pinned-arm-release-gate) qualified campaign openings, sampled custom lobbies, one generation of custom SRAM migration and short stack samples. All three combined previews now have exact computer purchase debits and active-shot ARM saves from blank three-AI Blood Bath matches. The [Z10 run](CARRIER-PROJECTILES.md#mixed-blood-bath-battle-from-blank-sram) also has a 1,000-update continuation through a fresh reload. **Regular Terran and Z10:** [Terran](CARRIER-PROJECTILES.md#normal-terran-cartridge) and [Z10](CARRIER-PROJECTILES.md#normal-z10-cartridge) pass paid human and AI combat, live and docked saves, stock migration and skirmish/campaign gates. Showcase still uses its separate preview. | Regular Showcase activation, full-pool saves, broader journal fallback and physical GBA stack and timing. Protoss: Gantrithor rescue stock is assumed; ARM Gantrithor combat replay and hardware timing remain open. |
 | S2 | P0 / in progress | Maintain one shared capability and persistence contract across products. The stale Nydus guard now follows the selected codec's existing seven-bit capacity; no wire or cap change. P1 HOST research/controller saving is composed in #361. Ammunition, remaining controller contexts, repair, detection and morphs still need shared persistence. | Per-product and per-mode inventory from actual flags/call sites, lossless versioned representations, source-owned permissions, lifecycle/death/capture checks and every applicable save codec. No Showcase-only engine fix or mission-objective predicate used as a service gate. |
-| K1 | P1 / partial | Qualify complete supported custom games for all race combinations and 1–3 AIs. Validate building/unit progression, economy, targeting, victory and long-game stability. The [2026-11-10 planner audit](audits/2026-11-10-custom-ai-reliability/README.md) fixed the opponent planner's stalls and economy failures on HOST: of 288 planner-driven matches (a mirrored-human fixture, both maps, every race mix, 1–3 AIs) 281 now reach the engine's victory or defeat instead of 271, all 144 on Blood Bath, and the AI matrix adds full-match, prerequisite, spending-audit and save/resume cases. The [ARM opening matrix](audits/2026-11-21-current-skirmish-matrix.md) covers every named or closed-seat lineup and 54 fresh continuations. Open: broader ordinary-input human wins, full-match ARM coverage, hardware, and K2/K3 below. Zerg opponents remain much weaker than Terran and Protoss (serial larva queues). | Both maps, each human race, homogeneous and mixed AI races, actual tech progression and save/load. Track global pool/queue pressure and ensure human production is not silently starved (measured: with three AIs at their shares the human keeps at least an equal share of unit and building slots). |
+| K1 | P1 / partial | Qualify complete supported custom games for all race combinations and 1–3 AIs. Validate building/unit progression, economy, targeting, victory and long-game stability. The [2026-11-10 planner audit](audits/2026-11-10-custom-ai-reliability/README.md) fixed the opponent planner's stalls and economy failures on HOST: of 288 planner-driven matches (a mirrored-human fixture, both maps, every race mix, 1–3 AIs) 281 now reach the engine's victory or defeat instead of 271, all 144 on Blood Bath, and the AI matrix adds full-match, prerequisite, spending-audit and save/resume cases. The [ARM opening matrix](audits/2026-11-21-current-skirmish-matrix.md) covers every named or closed-seat lineup and 54 fresh continuations. Open: broader ordinary-input human wins, full-match ARM coverage, hardware, and K2/K3 below. Zerg opponents now order through Larva and Eggs; they still tech slowly where gas is short, because gas workers wait for nine Drones. | Both maps, each human race, homogeneous and mixed AI races, actual tech progression and save/load. Track global pool/queue pressure and ensure human production is not silently starved (measured: with three AIs at their shares the human keeps at least an equal share of unit and building slots). |
 | K2 | P1 / fixed in #386 | [#386](https://github.com/ggu/starcraft-gba/pull/386) lets short-range ground attacks contact the blocked footprint edge and falls back to a perimeter field when the regular route cannot plan a step. Runtime `ecaa865` passes 640 Z7 sanitizer cases. The mirrored HOST Outpost fixture (Z7, Terran vs three Zerg AIs) goes from unresolved at 216,001 updates on base to Terran defeat at 34,091. The corrected ordinary-input Z8 controller wins on Z9 in HOST and mGBA at frame 45,468, with matching fresh-process save continuation. All nine ROM variants verify. The pinned Z9 ARM battle's mean loop cost rises 0.17%, still far above budget. See [the replay and performance audit](audits/2026-11-12-melee-perimeter.md). | Broaden exact N64 contact-distance evidence and continue K1/K3. The older Gateway placement fixture fails on control and candidate before depot logic; update its setup separately. |
 | K3 | P2 / open | Custom-game end states and worker rally. A game ends only when the human or every AI has no structure, so a world in which no owner can ever act again stays open (six of 288 audit matches, all four-owner Outpost games with every field mined out). Separately, a new worker and a resumed cargo carrier go to the nearest mineral field anywhere, including another owner's base while the owner's own second base has ore (about 1% of worker spawns). | Decide the native end-of-match behavior from N64 observation before adding any rule. Owner-aware rally in the shared spawn path with campaign controllers rerun. |
 | M1 | P0 / in progress | Keep expanded mechanics within GBA memory and global actor capacity. Z10 has reached the 240-actor pool, preventing its former 70-Hydralisk launch goal. | Unchanged safety reserves, ROM/EWRAM/IWRAM and stack checks, child/queue/trigger capacity accounting and sustained busy play. Document adaptation limits; do not present catalog capacity as native-scale simulation. |

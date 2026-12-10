@@ -163,7 +163,7 @@ int main(void)
     assert(race_transport_cargo_space(ship)==8);
     for(int i=0;i<8;i++)assert(SC64_TRANSPORT_LOADED(&u[passengers[i]]) && u[passengers[i]].target==ship);
     fixture_clear_selection();u[ship].selected=1;
-    assert(race_skirmish_dropship_menu_available());
+    assert(race_skirmish_transport_menu_available());
     int row=field_menu_count()-1;
     assert(!strcmp(race_menu_label(row),"UNLOAD CARGO"));
     choose_command(row);assert(mode==MODE_UNLOAD);

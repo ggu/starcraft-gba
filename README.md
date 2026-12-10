@@ -42,15 +42,17 @@ From the repository root, run:
 
 Playing is optional. Install mGBA using the instructions in [Development](docs/DEVELOPMENT.md), then run `./dev play starcraft`. The [StarCraft guide](starcraft/README.md) describes controls, gameplay, and current limits.
 
-## Frontier Skirmish
+## Frontier cartridges
 
-Run `make frontier-factions` to build three original skirmish cartridges.
+Run `make frontier-factions` to build the Foundry, Rovers and Bulwark cartridges.
 Use `./dev play frontier-foundry`, `./dev play frontier-rovers`, or
 `./dev play frontier-bulwark` to launch one in mGBA. Each cartridge starts
 with its own faction selected. The Player row lets you switch factions,
 and you can choose Transit Yard or Stone Gardens with any combination
 of one to three CPU factions. Up/Down selects a row, Left/Right edits
-it, A starts, and B loads.
+it, A starts, and B loads. Select a worker to open **Command Center**
+in the B menu. A new center costs 400 minerals. Friendly workers use the
+closest completed center to their mineral field or refinery.
 
 The Foundry Rifler has the longest reach. The Rovers Skimmer moves and
 fires faster. The Bulwark Warden hits hardest and has the most health,
@@ -59,6 +61,32 @@ Each cartridge keeps its own save file, including the selected player
 faction. Saves from earlier faction builds load on their respective
 cartridges. Foundry also accepts saves from the single-roster build,
 where all crews are treated as Foundry.
+
+Press Select on the setup screen to open the campaign for that cartridge.
+Each faction has ten original missions. Train a squad, raid a forward
+post, hold a relay depot, supply a second base, defend two fronts, escort a
+courier, shut down enemy production, repair two threatened shelters and
+synchronize two signal posts, then secure and defend the reactivated relay.
+A deploys, B returns to skirmish, and the game saves progress when you win. In a campaign mission, Start
+pauses. A resumes, R restarts and B returns to the mission list. A
+skirmish save remains available from the setup screen.
+[Campaign controls and verification](docs/audits/2026-12-04-frontier-finale.md)
+
+With the headless mGBA replay runner, add `--pacing` to
+`tools/frontier_win_replay.py` to record how many VBlanks each gameplay
+update takes and detect restarts during a match. See the
+[mixed-team replay audit](docs/audits/2026-12-03-frontier-mixed-lineups.md)
+for a complete command and the recorded matches.
+
+Near-capacity replays on [Stone Gardens](docs/audits/2026-12-03-frontier-near-capacity.md)
+and [Transit Yard](docs/audits/2026-12-04-frontier-transit-yard-battle.md)
+report unit counts, draw and update costs, and VBlank intervals on each cartridge.
+The [Stone Gardens free-for-all](docs/audits/2026-12-04-frontier-stone-gardens-ffa.md)
+reaches all 96 unit slots against three independent Foundry CPUs.
+
+Run `make frontier-pacing-probe` to build a self-timing GBA cartridge for
+the full-pool free-for-all. It plays the controller tape and displays
+its pacing results. [Handheld pacing guide](docs/FRONTIER-HANDHELD-PACING.md)
 
 ## Optional StarCraft 64 profiles
 

@@ -87,7 +87,8 @@ with (the Terran, Zerg Z9/Z10 and Protoss P10 release vectors among them).
 Results go to `release-check.json` and `release-check.md` (default
 `build/release-check/<rev8>/`, ignored by Git) with per-step PASS/FAIL/SKIPPED,
 durations, make commands, log paths, ROM sha256, length and game code, linker RAM
-margins (`__iwram_end` and `__bss_end` against the limits in `common/gba.ld`),
+margins (`__iwram_end` and `__bss_end` against the limits in `common/gba.ld`, or
+against the ROM's own `__iwram_hot_limit` when it is linked with `common/gba_hot.ld`),
 the full source revision, a dirty flag for modified tracked files, and tool
 versions. It exits non-zero if any step FAILED.
 
@@ -680,11 +681,17 @@ decodes; `SC64_AUDIO_FORMAT` in the generated header must equal
   prediction wrapped to eight bits, so decoding is exact: the pack tool decodes
   every stream again before writing the bank and records the PCM hash in the
   manifest. Clips are padded with silence to a multiple of eight samples.
-- Bits are packed least-significant first into little-endian halfwords, so the
-  decoder refills its accumulator with one ROM halfword load and extracts a
-  residual with a mask: constant work per sample, no tables, no per-sample
-  variable-length loops. Measured sizes and decode costs are in
-  [Validation](VALIDATION.md#compressed-audio-bank-2026-10-27).
+- Bits are packed least-significant first into little-endian halfwords, and
+  streams are word aligned, so the decoder refills its accumulator a ROM word
+  at a time, only when the next field needs one of its bits: constant work
+  per sample, no tables, no per-sample variable-length loops. Streams with a
+  linear predictor (the first two, all the default bank has) decode in
+  `audio_decoder_linear`, one 460-byte ARM loop for every width that runs
+  from IWRAM (a hand-written body beside its C reference in
+  `common/audio_codec.h`); the third predictor keeps a Thumb state machine in
+  ROM. Measured sizes and decode costs are in
+  [Validation](VALIDATION.md#compressed-audio-bank-2026-10-27) and the
+  [interrupt cost audit](audits/2026-11-25-audio-interrupt-cost.md).
 
 What is imported:
 
@@ -730,18 +737,24 @@ Engine design (`common/audio_mixer.h`, `common/gba.c`):
   DMA3 blit) the FIFO reads a few samples of silence instead of unrelated
   memory. The music buffer stays zero while no track plays.
 - A VBlank interrupt drains an 8-entry request ring, assigns requests to four
-  fixed voices, decodes one frame of each active voice into its own 176-byte
-  scratch slot, mixes 176 samples with saturation and decodes the next music
-  frame. Voice 0 is reserved for unit responses, which interrupt each other as
+  fixed voices, decodes one frame of each active voice, mixes 176 samples
+  with saturation and decodes the next music frame. A lone voice decodes
+  straight into the mix buffer. Two to four voices decode into the columns of
+  a table in the scratch area that interleaves them word by word, each sample
+  with its top bit flipped, so the sum reads them with one pointer; a voice
+  that ends inside the frame is padded with silence. A frame without voices
+  is written once per buffer half and then left alone. Voice 0 is reserved for unit responses, which interrupt each other as
   in StarCraft; effects take a free voice or steal a lower-priority, older
   one, and the same effect is not retriggered within four frames. An advisor
   line takes an effect voice above every effect's priority, so neither
   combat nor unit responses cut it off, and while one plays further advisor
   requests are refused: a repeated refusal is heard again once the line has
-  ended, never restarted or overlapped. The mixer
-  reads four decoded samples per word and adds them in two 16-bit lanes,
-  clamping only lanes that overflow. Decoder and mixer run as Thumb code from
-  ROM: IWRAM has no room for them.
+  ended, never restarted or overlapped. The sum
+  (`audio_mixer_sum`) reads four decoded samples per word and adds them in two
+  16-bit lanes, clamping only lanes that overflow. It is Thumb code in its
+  own `.text` section, and the handler around it is Thumb code in ROM; only
+  the linear stream decoder runs from IWRAM, which is why `common/gba.ld`
+  keeps IWRAM code below `0x03005200` and reserves 11 KiB for the main stack.
 - The mix and music buffers, the voice scratch, the five stream decoder
   states and the event snapshot live in the unused VRAM gap between the two
   mode-4 pages (`0x06009600`-`0x06009FFF`), so EWRAM holds only the mixer's
@@ -870,6 +883,30 @@ above are not measured on hardware.
 Check the engine with `make test-audio` (asset-free, part of `./dev test`) and
 `make test-game-audio-unified` (part of `make test-unified`). Measured costs
 and limits are in [Validation](VALIDATION.md#sampled-audio-2026-10-25).
+
+With the private bank prepared, three more checks cover the real streams:
+
+- `make test-audio-bank` decodes every stream with the C decoder against the
+  manifest hash, then plays the whole bank through the mixer
+  (`tests/audio_bank_mix.c`): every clip to its end with one to four voices,
+  every track, then 30,000 frames of random requests, each frame compared
+  with a plain bit-by-bit model.
+- `make audio-arm-probe` builds `build/StarCraft-Audio-Probe-GBA.gba`
+  (`tests/audio_codec_arm_probe.c`). On the ARM7TDMI it runs the two
+  hand-written routines (`audio_decoder_linear` and `audio_mixer_sum`)
+  against their C references: every frame of every stream of the bank,
+  taking the ten output layouts in rotation, 400 pseudo-random bit streams,
+  and 3,000 tables through the voice sum.
+  `make check-audio-arm-probe AUDIO_ARM_RUNNER=<sc64-headless-replay>` runs
+  it in the headless mGBA runner and compares its decoder sum with the
+  host's. Without the runner, run the ROM in mGBA with `-l 7`: it ends in
+  `audio arm probe: PASS`, and its decoder sum must equal the one
+  `make test-audio-bank` prints. Run this check after any change to either
+  routine; `./dev test` runs only their C references.
+- `build/test-audio-bank-timeline` (`tests/audio_bank_timeline.c`) replays a
+  request timeline, one line per VBlank, and writes the bytes the interrupt
+  leaves in the two DMA buffers, for comparison with a capture of VRAM
+  `0x06009600`-`0x0600993F` from an emulator run of the same timeline.
 
 ## T4 internal actor/world checks
 
@@ -1516,6 +1553,40 @@ mapping gaps and pool requirements rather than truncating source rows. Z4
 still needs gameplay mappings, larger building/mineral pools, its countdown
 and hatch sequence, victory/defeat behavior, persistence and controller/ARM
 qualification. Source staging alone does not establish a playable mission.
+
+### Race cartridge IWRAM placement
+
+The Terran, Zerg 10 and Protoss 10 cartridges link with `common/gba_hot.ld`.
+It runs the functions listed in `config/iwram-hot/<cartridge>.txt` from IWRAM,
+in the part of the old 11 KiB stack reserve that the stack cannot reach. The
+functions are ordinary Thumb code; only their address changes. After the link,
+`tools/gba_iwram_hot.py check` bounds the program's stack depth from the ELF's
+call-frame information and branches and from GCC's call graph and address-taken
+record, and fails the ROM unless the stack fits above the IWRAM code with a
+512-byte margin. The cartridges are already built with `-g`, which it needs. The report is
+`build/iwram-hot/<cartridge>/stack.json`; the GCC dumps beside it take about
+80 MB per cartridge.
+
+```sh
+make terran                    # relinked, stack-checked
+make terran SC64_IWRAM_HOT=0   # previous link, for matched comparisons
+make terran TERRAN_CARRIER_RELEASE=0   # stock comparison build: previous link too
+make test-sc64-iwram-hot       # asset-free tool and linker-script checks
+```
+
+When the check fails after a code change, either a listed function grew or a
+stack frame did. The message gives the highest address the IWRAM code may
+reach: lower `limit` in the list and drop functions from its end until the
+link fits. A new call cycle, or a change to a declared one, also fails the
+check. The message prints the `recursion` or `callback-cycle` line with the
+cycle's new fingerprint. Read the code first: the count on that line is how
+many activations of the cycle's functions can be live at once, and the check
+trusts it. `tools/sc64_setup_profile_build.py`, `sc64_render_profile_build.py`
+and `sc64_timing_profile_build.py` replay the cartridge link with a probe in
+place of `main`; their ELFs use the same placement but are not stack-checked
+and are for emulator measurement only. Add a function only with a paired cycle measurement; short
+functions that call back into ROM get slower. Method, measurements and limits
+are in [the placement audit](audits/2026-11-25-iwram-hot-placement.md).
 
 ### Canonical Zerg and Protoss builds
 
@@ -2785,6 +2856,102 @@ route fixtures remain unchanged. See
 for the measured intervals and qualification limits.
 
 
+### Custom Game Larva and Eggs
+
+`SC64_CUSTOM_LARVA_EGGS` is part of `SC64_SHARED_ENGINE_FLAGS`, so every
+race-engine build carries it and the production-build contract requires it
+([Shared engine](SHARED-ENGINE.md)). It takes effect in every build that has
+Custom Games in the shared transport save envelope: the Terran, Z7 to Z10, P7
+and P10 cartridges and Showcase. The older chapter profiles (T3, Z3, P3, Z4,
+P6 and the full-Terran and Zerg canonical profiles) store raw word rows with
+no Egg admission and keep the serial Hatchery queue. In a Custom Game, a Zerg
+human and every Zerg computer opponent
+produce only through Larva and Eggs; the serial Hatchery queue is not used.
+Campaign missions are unchanged: the producer is active only in a Custom Game,
+and Z7 keeps its own mission Eggs.
+
+| Rule | Behaviour | Basis |
+| --- | --- | --- |
+| Larva | Each completed Hatchery, Lair and Hive holds up to three. While it holds fewer, one more appears every 428 updates. A Lair or Hive keeps its Larva and its timer while it morphs. | Pinned OpenBW `bwgame.h` 8273–8289: a timer of 37 on a secondary order that runs every ninth frame, stopped at three connected Larva, is 342 frames; times 5/4 for this engine's update rate. |
+| First Larva | The match's starting hall begins with three. A Hatchery finished during the match begins with one and a cleared timer. | `bwgame.h` 21171–21172 (two spawned at the start, plus the zero timer) and 15896 (a new building's timer is zero). |
+| Order | The selected hall is the Larva source: R picks the product, A orders one. The order takes one Larva, the whole price and the supply at once and becomes one Egg. With no Larva, or no supply, nothing is charged. An Overlord needs no supply. | `bwgame.h` 6298–6316 (`order_ZergUnitMorph`) and 2217–2233 (`has_available_supply_for`). |
+| Egg | 200 hit points, armor 10, its product's build time. Every Egg counts down on every update on its own timer, so Eggs from one hall morph at once. | `bwgame.h` 6315–6326 (the Egg takes its product's build time and counts it down itself); BWAPI unit values. |
+| Pairs | One Zergling or Scourge Egg holds the supply of both units from the order and hatches two. | `bwgame.h` 2219–2220, 6346–6365. |
+| Cancel | Select the Egg, open the menu and choose **CANCEL EGG**: the whole mineral and gas price returns, the Egg and its Larva are gone. | `bwgame.h` 2383–2427 (`cancel_building_unit`: the full product refund at 2399–2401, then the Egg is killed at 2425). |
+| Death | A killed Egg is the unit lost. Nothing is refunded. | The Egg is an ordinary actor. |
+
+These are PC-reference facts from the pinned OpenBW revision. No StarCraft 64
+observation was made for this change; the [native Blood Bath
+observations](audits/2026-11-21-native-blood-bath-lurker.md) already record a
+native Larva, Egg and Drone in one actor slot and a Zergling pair hatch.
+
+Authored GBA choices, not reference behaviour:
+
+- Larva are a count on the town hall, shown beside its name, not actors. They
+  cannot be selected or killed one by one. The unit table is unchanged: an Egg
+  takes one slot, as a queued unit did when it was trained.
+- Eggs stand in a row of six places nine pixels apart, starting below the
+  point a trained unit appears at and running away from the hall. A place is
+  used only if a ground unit born there can walk away; a unit born from an Egg
+  steps up ten pixels, onto the row of that point, when it can walk away from
+  there. With no usable place an Egg takes the first one. The second unit of a
+  pair is born on whichever side of the first it can walk away from. In the
+  Terran and Showcase builds Eggs collide with the six-pixel radius most
+  units use; in builds with campaign actor tables (every Zerg cartridge, P7
+  and P10) they use the raw-36 source box, as Z7's Eggs do.
+- An Egg has no link to its hall. It survives the hall, and a hatched unit
+  does not follow a rally point. A hatched Drone goes to the nearest mineral
+  field, as a trained worker of any race does here.
+- The second unit of a pair is reserved at the order. If the unit table has no
+  free slot when a pair is due, the Egg waits at its last update until one is
+  free (the reference hatches one unit and drops the other).
+
+**Saves.** An Egg is an ordinary unit row: its product and remaining time use
+the row's target and timer fields, and Larva and Larva timers were already in
+every building row. No record layout and no save tag changed. A Custom Game
+record may hold Egg rows; a campaign record may not, except Z7's own, and the
+load preflight refuses one that does (`race_custom_egg_rows_valid`). A record
+without Eggs is left to the rules it was written under, so earlier saves load
+as before; a serial queue they hold keeps completing, and new orders are Eggs.
+A build from before this change refuses a record that holds Eggs and stays on
+the HOME screen. Products with no Z7 runtime append the Egg as their last unit
+identity, after every identity their saves can already hold.
+
+**Computer opponents.** `race_skirmish_ai.h` orders through the same service
+as the human. Each planning pass orders one unit for every Larva a hall holds.
+Because Larva let a Zerg owner fill its unit share in minutes, an order counts
+both units of a pair, the army leaves room for the Drones the owner still
+wants, and a full share orders no further Overlords. See
+[Skirmish AI](SKIRMISH-AI.md).
+
+With the private inputs prepared:
+
+```sh
+make test-custom-larva-eggs                 # all six profiles below
+make test-custom-larva-eggs-zerg-z10        # or terran, protoss-p10, showcase, zerg-z7, protoss-p7
+```
+
+Each profile builds `tests/sc64_custom_larva_eggs.c` under ASan and UBSan with
+that product's flags and runs the lifecycle (Larva, orders through the
+controls, simultaneous hatch, pairs, cancel, death, supply, a new Hatchery and
+a Zerg computer opponent), a pause save with Eggs on both sides that a fresh
+process resumes, and the load of an earlier serial-queue record. The Zerg
+profiles write that record with a build of the same sources without the
+capability, which must also refuse the record with Eggs; the other products
+append the Egg to their roster, so their fact tables cannot be built without
+it, and the test places the queue entries itself. On the ARM product ROM:
+
+```sh
+python3 tools/sc64_custom_larva_eggs_arm.py --runner RUNNER \
+  --rom build/StarCraft-Zerg-Z10-Transport1-GBA.gba --elf build/starcraft-zerg-z10.elf \
+  --output OUT
+```
+
+It plays from a blank save with the physical buttons only: a Zerg human orders
+three Drones at once while a Zerg computer opponent has Eggs in progress,
+saves through the pause menu, and a fresh process loads and continues. See
+[the Larva and Egg audit](audits/2026-11-25-custom-larva-eggs.md) for results and limits.
+
 ### Experimental independent Z7 Egg production
 
 `SC64_Z7_EGG_PRODUCTION` requires the race and Z7 runtimes and is active only
@@ -3420,7 +3587,7 @@ validates the resulting trace, saves during an in-flight Yamato shot, and
 loads that save through HOME/L in a fresh host process. It does not generate
 or modify imported inputs. The target creates a new ignored directory under
 `.local/build/bc-normal-input/` for its binaries, trace, transitions and SRAM.
-The fixed tick 17937 and frame 17658 are a source-bound witness for this
+The fixed tick 23064 and frame 22787 are a source-bound witness for this
 controller and runtime, not a general scenario or hardware guarantee; a
 runtime change that alters the controller timeline requires a fresh witness
 and review. This host test is not a physical-GBA or frame-rate qualification.
@@ -3480,3 +3647,10 @@ and pre-research-save checks on prepared P10 inputs. `PR_BASE_TREE` is the
 checkout whose build writes the genuine older save; without it that last check
 is skipped. See the [audit](audits/2026-11-11-protoss-research-sram/README.md)
 for scope, integer rounding and what is not covered.
+
+Imported skirmish products require current standard and CV5-cover map packs.
+If a build reports `Stale skirmish pack`, regenerate both using the commands in
+[the Custom Game audit](audits/2026-11-25-custom-game-full-matches.md#reproduce).
+The compiler checks the header selected by its actual include order, including
+the cover directory that can shadow the standard pack. Restart the product
+build after regeneration so its ROM and ELF are rebuilt.

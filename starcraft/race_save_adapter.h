@@ -68,6 +68,18 @@ static int race_research_campaign_candidate_rule(const RaceSave *candidate,
 
 #ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS_JOURNAL
 #define SC64_RESEARCH_JOBS_TRANSPORT_SAVE_VERSION SC64_SAVE_TAG_RESEARCH_JOBS(SC64_TRANSPORT_SAVE_VERSION)
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+#define SC64_P10_IMPACTS_TAG SC64_SAVE_TAG_P10_IMPACTS(SC64_TRANSPORT_SAVE_VERSION)
+static const u32 race_p10_impact_tags[] = {
+    SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,
+    SC64_TRANSPORT_SAVE_VERSION,
+    SC64_RESEARCH_TRANSPORT_SAVE_VERSION,
+    SC64_RESEARCH_JOBS_TRANSPORT_SAVE_VERSION,
+    SC64_P10_IMPACTS_TAG,
+};
+_Static_assert(sizeof(race_p10_impact_tags) / sizeof(race_p10_impact_tags[0]) <=
+               GBA_SAVE_MAX_ACCEPTED_TAGS, "P10 impact journal family fits the selector");
+#endif
 #ifdef SC64_P10_RESEARCH_EGG_SRAM_PROBE
 /* Combine the existing Egg feature selector and research namespace. Keep
  * the proven Egg inner version and the research building padding layout. */
@@ -161,8 +173,17 @@ static RaceSave race_data;
 #define SC64_ZERG_CARRIER_TAG SC64_SAVE_TAG_ZERG_CARRIER(SC64_TRANSPORT_SAVE_VERSION)
 #define SC64_ZC_SCRATCH ((u8 *)&sc64_zp_route_save_scratch)
 #ifndef SC64_PACKED_MINERAL_FIFO
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+#define SC64_Z10_IMPACTS_TAG SC64_SAVE_TAG_Z10_IMPACTS(SC64_TRANSPORT_SAVE_VERSION)
+#endif
 static const u32 race_zc_tags[]={SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,
-                                 SC64_TRANSPORT_SAVE_VERSION,SC64_ZERG_CARRIER_TAG};
+                                 SC64_TRANSPORT_SAVE_VERSION,SC64_ZERG_CARRIER_TAG
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+                                 ,SC64_Z10_IMPACTS_TAG
+#endif
+};
+_Static_assert(sizeof(race_zc_tags)/sizeof(race_zc_tags[0]) <= GBA_SAVE_MAX_ACCEPTED_TAGS,
+               "Z10 journal family fits the selector");
 #endif
 static u8 race_zc_packet[SC64_ZC_PACKET_MAX];
 static u16 race_zc_size;
@@ -209,13 +230,13 @@ static int race_scarab_stage_wire;
 #include "sc64_stage_save_auth.h"
 #define race_save_decode_unit race_save_decode_unit_raw_stage
 #endif
-#if defined(SC64_SHARED_EGG_JOURNAL_HOST_STAGE) || defined(SC64_GUARDIAN_EGG_CANDIDATE_HOST_STAGE) || defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE)
+#if defined(SC64_SHARED_EGG_JOURNAL_HOST_STAGE) || defined(SC64_GUARDIAN_EGG_CANDIDATE_HOST_STAGE) || defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE) || defined(SC64_CUSTOM_EGGS_ACTIVE)
 #include "sc64_shared_egg_wire_host.h"
 #endif
 /* Decode a candidate unit without touching the live world. The compact
  * late-Terran profile stores named fields; historical profiles retain their
  * exact s16 word rows and conversion behavior. */
-#if defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE) || defined(SC64_BATTLECRUISER_ENERGY_EXPERIMENT) || defined(SC64_SCARAB_RUNTIME) || defined(SC64_WORKER_CARGO_KIND)
+#if defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE) || defined(SC64_BATTLECRUISER_ENERGY_EXPERIMENT) || defined(SC64_SCARAB_RUNTIME) || defined(SC64_WORKER_CARGO_KIND) || defined(SC64_GAS_SERVICE_TRIAL)
 static int
 race_save_decode_unit(const RaceSave *candidate, unsigned slot,
                       unsigned world_width, unsigned world_height, Unit *out)
@@ -231,15 +252,20 @@ race_save_decode_unit(const RaceSave *candidate, unsigned slot,
     if (out->alive && sc64_race_raw_unit(out->type)==12 &&
         ((unsigned)candidate->state[27] & 0xffff0000u)==0x42450000u)
         out->carry=(u16)candidate->units[slot][offsetof(Unit,carry)/sizeof(int)];
+    if (out->alive && sc64_native_zealot(out->type,out->raw_type))
+        if (!sc64_native_zealot_restore(&out->hp,&out->maxhp,&out->shield,out->shield_remainder)) return 0;
     return 1;
 #elif defined(SC64_ZP_FULL_STORAGE) && !defined(SC64_SCARAB_NAMESPACE_STAGE) && !defined(SC64_GUARDIAN_COCOON_STAGE)
 #ifdef SC64_P7_TYPED_COMPACT_ENABLED
-    return sc64_p7_typed_unit_decode(out, &candidate->units[slot], world_width, world_height);
+    if (!sc64_p7_typed_unit_decode(out, &candidate->units[slot], world_width, world_height)) return 0;
 #elif defined(SC64_Z7_DERIVED_SAVE)
-    return sc64_derived_unit_decode(out, &candidate->units[slot], world_width, world_height);
+    if (!sc64_derived_unit_decode(out, &candidate->units[slot], world_width, world_height)) return 0;
 #else
-    return sc64_zp_unit_save_decode(out, &candidate->units[slot], world_width, world_height);
+    if (!sc64_zp_unit_save_decode(out, &candidate->units[slot], world_width, world_height)) return 0;
 #endif
+    if (out->alive && sc64_native_zealot(out->type,out->raw_type))
+        if (!sc64_native_zealot_restore(&out->hp,&out->maxhp,&out->shield,out->shield_remainder)) return 0;
+    return 1;
 #else
     Unit wire;
 #ifdef SC64_ZP_FULL_STORAGE
@@ -253,6 +279,8 @@ race_save_decode_unit(const RaceSave *candidate, unsigned slot,
 #else
     if (!sc64_unit_save_decode(&wire, &candidate->units[slot], world_width, world_height)) return 0;
 #endif
+    if (wire.alive && sc64_native_zealot(wire.type,wire.raw_type))
+        if (!sc64_native_zealot_restore(&wire.hp,&wire.maxhp,&wire.shield,wire.shield_remainder)) return 0;
 #ifdef SC64_SCARAB_NAMESPACE_STAGE
     if (wire.type==U_SCARAB || wire.raw_type==85) {
         if (!race_scarab_stage_wire || !sc64_scarab_flight_from_wire(&wire,out,1,0) ||
@@ -305,7 +333,7 @@ static int race_save_decode_unit(const RaceSave *candidate,unsigned slot,
 {
     Unit decoded;
     if (!out || !race_save_decode_unit_raw_stage(candidate,slot,width,height,&decoded)) return 0;
-#ifndef SC64_Z7_EGG_PRODUCTION
+#if !defined(SC64_Z7_EGG_PRODUCTION) && !defined(SC64_CUSTOM_EGGS_ACTIVE)
     if (decoded.type==U_SHARED_EGG_STAGE) return 0;
 #endif
     *out=decoded;return 1;
@@ -499,7 +527,7 @@ race_scarab_save_candidate_valid(const RaceSave *candidate, unsigned width, unsi
 #ifdef SC64_WORKER_CARGO_KIND
 #include "sc64_worker_cargo_save.h"
 #endif
-#if defined(SC64_T6_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE) || defined(SC64_BATTLECRUISER_RESEARCH_EXPERIMENT) || defined(SC64_BATTLECRUISER_YAMATO_EXPERIMENT) || defined(SC64_SHARED_TRANSPORT)
+#if defined(SC64_T6_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE) || defined(SC64_BATTLECRUISER_RESEARCH_EXPERIMENT) || defined(SC64_BATTLECRUISER_YAMATO_EXPERIMENT) || defined(SC64_SHARED_TRANSPORT) || defined(SC64_GAS_SERVICE_TRIAL)
 static int
 race_save_decode_building(const RaceSave *candidate, unsigned slot, Building *out)
 {
@@ -743,7 +771,9 @@ static int race_sk_transport_candidate_valid(const RaceSave *candidate)
 #endif
     for (int i = 0; i < SC64_SK_TRANSPORT_OWNERS; ++i) {
         const Sc64SkTransportJob *job = &race_skirmish_transport_candidate.owner[i];
-        int active = candidate->state[0] && (i == 0 || i <= candidate->state[4]);
+        int active = candidate->state[0] ? (i == 0 || i <= candidate->state[4]) :
+            (i == 0 && candidate->state[1] == R_ZERG &&
+             sc64_campaign_transport_allowed(candidate->state[2]));
         if (!sc64_sk_transport_job_valid(job, MAX_BUILDINGS)) return 0;
         if ((!active || candidate->players[owners[i]] != R_ZERG) &&
             (job->researched || job->remaining || job->producer_plus_one)) return 0;
@@ -753,7 +783,11 @@ static int race_sk_transport_candidate_valid(const RaceSave *candidate)
             if (!race_save_decode_building(candidate, (unsigned)slot, &q) ||
                 !q.alive || q.hp <= 0 || q.under_construction || q.owner != owners[i] ||
                 (q.type != B_LAIR && q.type != B_HIVE) ||
-                (q.raw_type >= 0 && q.raw_type != sc64_race_raw_building(q.type))) return 0;
+                (q.raw_type >= 0 && q.raw_type != sc64_race_raw_building(q.type)) ||
+                (!candidate->state[0] &&
+                 (!sc64_campaign_transport_source_owner_valid(candidate->state[2], q.raw_owner) ||
+                  !sc64_campaign_transport_producer_allowed(candidate->state[2],
+                      q.raw_type < 0 ? sc64_race_raw_building(q.type) : q.raw_type)))) return 0;
             for (int k = 0; k < i; ++k)
                 if (race_skirmish_transport_candidate.owner[k].producer_plus_one ==
                     job->producer_plus_one) return 0;
@@ -822,6 +856,59 @@ static int race_combined_egg_candidate_valid(const RaceSave *candidate,unsigned 
         }
     }
     return committed<=free_slots;
+}
+#endif
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+/* A Custom Game Egg belongs to a Zerg seat of that record and has no source
+ * owner. Seats and lobby words are validated by the ordinary preflight. */
+static int race_custom_egg_owner(int owner,int raw_owner,void *context)
+{
+    const RaceSave *candidate=context;
+    return candidate && raw_owner==-1 && owner>=0 && owner<5 &&
+           candidate->players[owner]==R_ZERG;
+}
+/* A Custom Game record may hold Eggs; a campaign record may not, except the
+ * Z7 mission's own. Every live Egg row must be an Egg of a Zerg seat with a
+ * product the Custom Game catalog trains from Larva and a timer within that
+ * product's build time. Only Egg rows, and the Egg identity in a production
+ * queue, are judged: a record without them is left to the rules
+ * it was written under, so every earlier save loads as before. A pair needs no slot guarantee here, because an Egg waits for one
+ * (race_z7_egg_tick_unit). */
+static int race_custom_egg_rows_valid(const RaceSave *candidate,unsigned width,unsigned height)
+{
+    if (!candidate) return 0;
+    for (unsigned i=0;i<MAX_UNITS;i++) {
+        Unit q;
+        int raw,admitted=0;
+        if (!race_save_decode_unit(candidate,i,width,height,&q)) return 0;
+        if (q.type!=SC64_SHARED_EGG_TYPE) continue;
+#ifdef SC64_Z7_EGG_PRODUCTION
+        /* The Z7 mission's Eggs keep their own validator (sc64_z7_save.h). */
+        if (!candidate->state[0] && candidate->state[2]==SC64_Z7_GLOBAL_ID) return 1;
+#endif
+        /* A dead row is a free slot. Writers that use the appended identity
+         * clear it; the Z7 identity is a legacy row and may stay. */
+        if (!q.alive) continue;
+        if (candidate->state[0]!=1 ||
+            !sc64_shared_egg_wire_valid(&q,1,race_custom_egg_owner,(void *)candidate)) return 0;
+        raw=sc64_race_raw_unit(q.target);
+        if (raw<0 || sc64_race_unit_from_raw(raw)!=q.target) return 0;
+        for (unsigned j=0;j<SC64_SKIRMISH_UNIT_COUNT;j++) {
+            const Sc64SkirmishRecord *product=&sc64_skirmish_unit_catalog[j];
+            if (product->raw_id==raw && product->kind==SC64_SK_TRAIN && product->race==R_ZERG) admitted=1;
+        }
+        if (!admitted) return 0;
+    }
+    /* The Egg is an actor, never a product: no live production queue may
+     * hold it, in any record. Queues of real products load as before. */
+    for (unsigned i=0;i<MAX_BUILDINGS;i++) {
+        Building q;
+        if (!race_save_decode_building(candidate,i,&q)) return 0;
+        if (!q.alive) continue;
+        for (int j=0;j<q.queue_count && j<5;j++)
+            if (q.queue[(q.queue_head+j)%5]==SC64_SHARED_EGG_TYPE) return 0;
+    }
+    return 1;
 }
 #endif
 
@@ -1741,6 +1828,11 @@ static int race_skirmish_saved_transport(const RaceSave *candidate, const Unit *
 #endif
             return owner >= 0 && race_skirmish_transport_candidate.owner[owner].researched;
         }
+        if (candidate->state[1] == R_ZERG &&
+            sc64_campaign_transport_allowed(candidate->state[2]) &&
+            ship->owner == SIDE &&
+            sc64_campaign_transport_source_owner_valid(candidate->state[2], ship->raw_owner))
+            return race_skirmish_transport_candidate.owner[0].researched;
 #ifdef SC64_Z6_TRANSPORT_ENABLED
         return candidate->state[2] == SC64_Z6_GLOBAL_ID &&
             candidate->z6.transport.researched && ship->owner == SIDE && ship->raw_owner == 3;
@@ -2042,6 +2134,84 @@ static int race_fifo_write_ranks(void)
 }
 #endif
 
+#ifdef SC64_GAS_SERVICE_TRIAL
+#ifndef SC64_SOURCE_GAS
+#error "gas service journal requires finite gas save support"
+#endif
+#include "sc64_race_save_unit_edit.h"
+#include "sc64_gas_service_save.h"
+/* Detached scratch belongs to the selected candidate, never the live world. */
+static Sc64GasServiceQueue race_gas_service_candidate;
+typedef struct { RaceSave *save; unsigned width, height; } Sc64GasSaveContext;
+static int race_gas_save_read(void *opaque, unsigned slot, Sc64GasQueueSaveRow *row)
+{
+    Sc64GasSaveContext *ctx = opaque; Unit unit;
+    if (!race_save_decode_unit(ctx->save, slot, ctx->width, ctx->height, &unit)) return 0;
+    *row = (Sc64GasQueueSaveRow){unit.alive, IS_WORKER(unit.type), unit.order == ORDER_GAS,
+                                  unit.target, unit.carry, unit.work_timer};
+    return 1;
+}
+static int race_gas_save_write(void *opaque, unsigned slot, int carry)
+{
+    Sc64GasSaveContext *ctx = opaque; Unit unit;
+    if (!race_save_decode_unit(ctx->save, slot, ctx->width, ctx->height, &unit)) return 0;
+    unit.carry = carry;
+    return race_save_encode_unit(ctx->save, slot, ctx->width, ctx->height, &unit);
+}
+static int race_gas_save_eligible(void *opaque, unsigned slot, unsigned site,
+                                  const Sc64GasQueueSaveRow *row)
+{
+    Sc64GasSaveContext *ctx = opaque; Unit unit; Building depot;
+    if (!race_save_decode_unit(ctx->save, slot, ctx->width, ctx->height, &unit) ||
+        !race_save_decode_building(ctx->save, site, &depot)) return 0;
+    unit.carry = row->carry;
+    if (
+#ifdef SC64_WORKER_CARGO_KIND
+        !sc64_worker_cargo_state_valid(&unit) ||
+#endif
+        sc64_worker_cargo_matches_order(&unit) || !depot.alive || depot.under_construction || !ui_gas_building(depot.type) ||
+        depot.owner != unit.owner || dist2(unit.x, unit.y, depot.x, depot.y) > 24 * 24) return 0;
+#ifdef SC64_NEAREST_RESOURCE_DEPOT
+    if (unit.build == -2 && !sc64_worker_gather_pending(&unit)) return 0;
+#endif
+#ifdef SC64_T6_RUNTIME
+    if (!ctx->save->state[0] && ctx->save->state[2] == SC64_T6_GLOBAL_ID &&
+        sc64_t6_burrowed_get(&ctx->save->t6, slot)) return 0;
+#endif
+#ifdef SC64_P6_COMBAT_ENABLED
+    if (!ctx->save->state[0] && ctx->save->state[2] == SC64_P6_GLOBAL_ID &&
+        (unit.flags & 2u)) {
+        int raw = race_p6_combat_raw_unit(&unit);
+        if (raw == 37 || raw == 38 || raw == SC64_P6_RAW_INFESTED_TERRAN) return 0;
+    }
+#endif
+    return 1;
+}
+#endif
+
+#ifdef SC64_GAS_SERVICE_TRIAL
+/* A command can cancel a worker, or combat can destroy its refinery, after
+ * the last orders pass. Serialize the queue the next pass will service.
+ * Keep both the live queue and worker timers intact while attempting a save. */
+static __attribute__((noinline)) int race_gas_save_snapshot(Sc64GasSaveContext *ctx)
+{
+    race_gas_service_candidate = gas_service;
+    for (unsigned slot = 0; slot < MAX_UNITS; ++slot) {
+        unsigned id = gas_service.site[slot];
+        if (!id || sc64_gas_service_eligible(slot, id - 1)) continue;
+        sc64_gas_service_remove(&race_gas_service_candidate, slot);
+        if (u[slot].order == ORDER_GAS && u[slot].work_timer) {
+            Unit wire;
+            if (!race_save_decode_unit(ctx->save, slot, ctx->width, ctx->height, &wire)) return 0;
+            wire.work_timer = 0;
+            if (!race_save_encode_unit(ctx->save, slot, ctx->width, ctx->height, &wire)) return 0;
+        }
+    }
+    return sc64_gas_queue_save_encode(ctx, &race_gas_service_candidate,
+        race_gas_save_read, race_gas_save_write, race_gas_save_eligible);
+}
+#endif
+
 static int race_save_game(void) {
 #ifdef SC64_ROUTE_POINT_TAIL_PROBE
     /* Everything that writes the route/save union comes through this entry
@@ -2338,9 +2508,10 @@ static int race_save_game(void) {
 #endif
 #endif
     }
-#elif defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE)
+#elif defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE) || defined(SC64_CUSTOM_EGGS_ACTIVE)
     for (int i=0;i<MAX_UNITS;i++) {
         Unit wire=u[i];
+        /* A dead Egg is a free slot, not an identity to carry in the record. */
         if (race_mode && wire.type==SC64_SHARED_EGG_TYPE && !wire.alive) memset(&wire,0,sizeof(wire));
 #ifdef SC64_P7_TYPED_COMPACT_ENABLED
         if (!sc64_p7_typed_unit_encode_for(&race_data.units[i],&wire,(unsigned)(race_cols*16),(unsigned)(race_rows*16),race_mode)) return 0;
@@ -2414,7 +2585,7 @@ static int race_save_game(void) {
         if (!sc64_unit_save_encode(&race_data.units[i],&wire,(unsigned)(race_cols*16),(unsigned)(race_rows*16))) return 0;
 #endif
     }
-#elif defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE)
+#elif defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE) || defined(SC64_CUSTOM_EGGS_ACTIVE)
     {
         Unit wire=u[i];
         if (race_mode && wire.type==SC64_SHARED_EGG_TYPE && !wire.alive) memset(&wire,0,sizeof(wire));
@@ -2576,7 +2747,9 @@ static int race_save_game(void) {
 #ifdef SC64_NATIVE_SKIRMISH_ELIMINATION
     race_skirmish_neutral_ventral_candidate = race_mode ? race_skirmish_neutral_ventral : 0;
 #endif
-    if (race_mode) race_skirmish_transport_candidate = race_skirmish_transport_tech;
+    if (race_mode || (race_human == R_ZERG &&
+        sc64_campaign_transport_allowed(race_selected_mission)))
+        race_skirmish_transport_candidate = race_skirmish_transport_tech;
     else memset(&race_skirmish_transport_candidate, 0, sizeof(race_skirmish_transport_candidate));
     if (!race_sk_transport_candidate_valid(&race_data)) return 0;
 #endif
@@ -3087,6 +3260,10 @@ static int race_save_game(void) {
     if (race_mode && !race_combined_egg_candidate_valid(&race_data,
             (unsigned)race_cols*16u,(unsigned)race_rows*16u SC64_GCTX_ARG)) return 0;
 #endif
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+    if (race_mode && !race_custom_egg_rows_valid(&race_data,
+            (unsigned)race_cols*16u,(unsigned)race_rows*16u)) return 0;
+#endif
 #ifdef SC64_EXPERIMENTAL_RESEARCH_JOBS_JOURNAL
 #ifdef SC64_RESEARCH_SRAM_PRODUCT
     if (race_mode==1) {
@@ -3119,6 +3296,30 @@ static int race_save_game(void) {
         !sc64_pr_padding_write((u8 *)race_data.buildings, MAX_BUILDINGS, SC64_PR_ROW_WIDTH,
                                SC64_PR_USED_BITS, race_mode ? 5u : 8u,
                                &sc64_experimental_research_levels)) return 0;
+#endif
+#ifdef SC64_SOURCE_GAS
+    /* All semantic candidate validators above see ordinary coordinates.
+     * Pack only after they finish, immediately before authenticated writing. */
+    if (!sc64_gas_save_pack(race_data.geysers, sc64_geyser_consumed,
+                            race_mode,
+#ifdef SC64_IMPORTED_SKIRMISH
+                            race_skirmish_map,
+#else
+                            0,
+#endif
+                            race_selected_mission, sc64_gas_site_capacity)) return 0;
+    for (unsigned i = 0; i < 2u * MAX_RACE_GEYSERS; ++i)
+        if (sc64_geyser_consumed[i]) {
+            race_data.state[16] |= SC64_GAS_SAVE_MARKER;
+            break;
+        }
+#endif
+#ifdef SC64_GAS_SERVICE_TRIAL
+    {
+        Sc64GasSaveContext gas_ctx = {&race_data, WORLD_W, WORLD_H};
+        if (!race_gas_save_snapshot(&gas_ctx)) return 0;
+        race_data.state[16] |= SC64_GAS_QUEUE_SAVE_MARKER;
+    }
 #endif
 #ifdef SC64_IMPACT_EVENTS
     /* This runs after validators that share the scratch tail. */
@@ -3173,6 +3374,9 @@ _Static_assert(SC64_PR_PAD_TUPLE_VALID(MAX_BUILDINGS,SC64_PR_ROW_WIDTH,SC64_PR_U
 /* Candidate-only load outputs live outside the route/save scratch union. */
 typedef struct {
     int building_damage_marker;
+#ifdef SC64_GAS_SERVICE_TRIAL
+    int gas_queue_tagged;
+#endif
 #ifdef SC64_PACKED_MINERAL_FIFO
     Sc64StageSaveAuth mineral_fifo_auth;
 #endif
@@ -3289,7 +3493,12 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
         construction_save_marker != SC64_CONSTRUCTION_SAVE_MARKER) return 0;
 #endif
     if(v[0]<0||v[0]>1||v[1]<0||v[1]>2||v[2]<0||v[2]>=SC64_RACE_MAP_COUNT||v[4]<1||v[4]>3||
-       v[3]<0||v[3]>=(1<<SC64_RACE_MAP_COUNT)||v[5]<0||v[6]<0||v[7]<0||v[10]<0||v[10]>=SC_RU_COUNT||v[16]<0||v[16]>MAX_RACE_GEYSERS)return 0;
+       v[3]<0||v[3]>=(1<<SC64_RACE_MAP_COUNT)||v[5]<0||v[6]<0||v[7]<0||v[10]<0||v[10]>=SC_RU_COUNT||
+#ifdef SC64_SOURCE_GAS
+       !sc64_gas_save_count_valid(v[16]))return 0;
+#else
+       v[16]<0||v[16]>MAX_RACE_GEYSERS)return 0;
+#endif
 #ifdef SC64_CAMPAIGN_RACE
     if(!v[0]&&!sc64_catalog_mission_allowed(v[2],SC64_CAMPAIGN_RACE)
 #ifdef SC64_T4_RUNTIME
@@ -3441,6 +3650,23 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
     if(v[0]&&v[20]>0){width=sc64_skirmish_maps[v[20]-1].width;height=sc64_skirmish_maps[v[20]-1].height;}
 #endif
     if(!sc64_race_storage_geometry_valid(width,height))return 0;
+#ifdef SC64_SOURCE_GAS
+    if (!sc64_gas_save_debts_valid(race_data.geysers, v[16], v[0],
+#ifdef SC64_IMPORTED_SKIRMISH
+                                   v[20],
+#else
+                                   0,
+#endif
+                                   v[2], sc64_gas_site_capacity)) return 0;
+#endif
+#ifdef SC64_GAS_SERVICE_TRIAL
+    plan->gas_queue_tagged = ((unsigned)v[16] & SC64_GAS_QUEUE_SAVE_MARKER) != 0;
+    if (plan->gas_queue_tagged) {
+        Sc64GasSaveContext gas_ctx = {&race_data, (unsigned)width * 16u, (unsigned)height * 16u};
+        if (!sc64_gas_queue_save_decode(&gas_ctx, &race_gas_service_candidate,
+                race_gas_save_read, race_gas_save_write, race_gas_save_eligible)) return 0;
+    }
+#endif
 #ifdef SC64_PACKED_MINERAL_FIFO
     if ((plan->mineral_fifo_auth.features & SC64_STAGE_SAVE_MINERAL_FIFO) &&
         !race_save_prepare_mineral_fifo(&race_data, (unsigned)width * 16u,
@@ -3529,6 +3755,10 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
 #if defined(SC64_SHARED_EGG_JOURNAL_HOST_STAGE) || defined(SC64_SHARED_EGG_CUSTOM_CANDIDATE)
             if (!sc64_stage_save_auth_matches(&plan->egg_auth,&race_data,
                                      race_data.version,SC64_STAGE_SAVE_EGG)) return 0;
+#elif defined(SC64_CUSTOM_EGGS_ACTIVE)
+            /* Custom Game Eggs are checked as a whole below; a later
+             * campaign mission still has none. */
+            if (!v[0]) return 0;
 #elif defined(SC64_GUARDIAN_EGG_CANDIDATE_HOST_STAGE)
             if (!sc64_stage_save_auth_matches(&plan->guardian_auth,&race_data,
                                      race_data.version,SC64_STAGE_SAVE_EGG)) return 0;
@@ -3546,6 +3776,15 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
 #endif
         if(RACE_U(i,alive)<0||RACE_U(i,alive)>1)return 0;
         if(!RACE_U(i,alive))continue;
+#if !defined(SC64_LATE_TERRAN_STORAGE) && !defined(SC64_ZP_CAMPAIGN_STORAGE)
+        /* Raw legacy rows do not pass through the candidate decoder. Check
+         * the migration before touching live state, as compact rows do. */
+        if (sc64_native_zealot(RACE_U(i,type), RACE_U(i,raw_type))) {
+            int hp=RACE_U(i,hp), maxhp=RACE_U(i,maxhp), shield=RACE_U(i,shield);
+            if (!sc64_native_zealot_restore(&hp,&maxhp,&shield,
+                                             RACE_U(i,shield_remainder))) return 0;
+        }
+#endif
 #ifdef SC64_NATIVE_SKIRMISH_ELIMINATION
         int docked_interceptor = 0, queued_interceptors = 0;
 #ifdef SC64_P7_CARRIER_TRAINING_ENABLED
@@ -3734,6 +3973,7 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
             return 0;
 #endif
         if(RACE_B(i,alive)<0||RACE_B(i,alive)>1)return 0;
+        if (!refinery_payment_valid(RACE_B(i,type), RACE_B(i,level))) return 0;
 #ifdef SC64_CONSTRUCTION_HP
         /* The legacy clock saved no incremental HP. Its partially built
          * foundations and morphs cannot be converted without inventing lost
@@ -3859,6 +4099,9 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
     if ((plan->guardian_auth.features & SC64_STAGE_SAVE_EGG) &&
         !race_combined_egg_candidate_valid(&race_data,(unsigned)width*16u,(unsigned)height*16u SC64_GCTX_ARG)) return 0;
 #endif
+#ifdef SC64_CUSTOM_EGGS_ACTIVE
+    if (!race_custom_egg_rows_valid(&race_data,(unsigned)width*16u,(unsigned)height*16u)) return 0;
+#endif
 #ifdef SC64_SHARED_BUNKER
     if (!race_bunker_save_world_valid(&race_data, width, height SC64_GCTX_ARG)) return 0;
 #endif
@@ -3896,8 +4139,10 @@ static int race_load_preflight_candidate(RaceLoadPlan *plan) {
                                       (unsigned)(height * 16), &decoded)) return 0;
     }
     for (int i = 0; i < MAX_RACE_GEYSERS; ++i)
-        if (race_data.geysers[i].x < 0 || race_data.geysers[i].x >= width * 16 ||
-            race_data.geysers[i].y < 0 || race_data.geysers[i].y >= height * 16) return 0;
+        if (sc64_gas_save_coordinate(race_data.geysers[i].x) < 0 ||
+            sc64_gas_save_coordinate(race_data.geysers[i].x) >= width * 16 ||
+            sc64_gas_save_coordinate(race_data.geysers[i].y) < 0 ||
+            sc64_gas_save_coordinate(race_data.geysers[i].y) >= height * 16) return 0;
 #else
     for(int i=0;i<MAX_MINERALS;i++)if(race_data.minerals_map[i].amount<0||
         race_data.minerals_map[i].amount>65535)return 0;
@@ -4891,6 +5136,12 @@ static int race_worker_cargo_prepare_selected(const void *raw,u32 len,u32 tag,vo
 #endif
 #ifdef SC64_SHARED_TRANSPORT
     if (tag != SC64_TRANSPORT_SAVE_VERSION && tag != SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION
+#ifdef SC64_Z10_PADDED_IMPACT_SAVE
+        && tag != SC64_Z10_IMPACTS_TAG
+#endif
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+        && tag != SC64_P10_IMPACTS_TAG
+#endif
 #ifdef SC64_SHOWCASE_CARRIER_PROBE
         && tag != SC64_SHOWCASE_CARRIER_TAG
 #endif
@@ -4928,6 +5179,15 @@ static int race_worker_cargo_prepare_selected(const void *raw,u32 len,u32 tag,vo
         ) ? SC64_TRANSPORT_SAVE_VERSION :
 #endif
         tag,plan->impact_candidate,&plan->impact_candidate_count)) return 0;
+#ifdef SC64_P10_PADDED_IMPACT_SAVE
+    /* Keep the true outer tag through impact decoding. Research and job
+     * validation then use the established tag for the decoded game mode. */
+    if (tag == SC64_P10_IMPACTS_TAG) {
+        if (race_data.state[0] == 0) tag = SC64_TRANSPORT_SAVE_VERSION;
+        else if (race_data.state[0] == 1) tag = SC64_RESEARCH_JOBS_TRANSPORT_SAVE_VERSION;
+        else return 0;
+    }
+#endif
 #if defined(SC64_BATTLECRUISER_ENERGY_EXPERIMENT) && !defined(SC64_SHARED_TRANSPORT)
     if (race_data.version != tag) return 0;
 #else
@@ -5084,6 +5344,8 @@ static int race_worker_cargo_select(RaceLoadPlan *plan,GbaSaveSelection *selecti
     const u32 tags[]={SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,SC64_TRANSPORT_SAVE_VERSION,SC64_GUARDIAN_TRANSPORT_SAVE_VERSION};
 #elif defined(SC64_PACKED_MINERAL_FIFO)
 #define tags race_fifo_tags
+#elif defined(SC64_P10_PADDED_IMPACT_SAVE)
+#define tags race_p10_impact_tags
 #else
     const u32 tags[]={SC64_WORKER_CARGO_LEGACY_TRANSPORT_SAVE_VERSION,SC64_TRANSPORT_SAVE_VERSION
 #ifdef SC64_SHOWCASE_CARRIER_PROBE
@@ -5132,7 +5394,7 @@ static int race_worker_cargo_select(RaceLoadPlan *plan,GbaSaveSelection *selecti
 #endif
 #endif
 #endif /* Z10 Carrier probe */
-#ifdef SC64_PACKED_MINERAL_FIFO
+#if defined(SC64_PACKED_MINERAL_FIFO) || defined(SC64_P10_PADDED_IMPACT_SAVE)
 #undef tags
 #endif
 }
@@ -5338,7 +5600,7 @@ static int race_load_game(void) {
 #endif
     minerals=v[5];gas=v[6];frame=v[7];cx=v[8];cy=v[9];train_type=v[10];
     weapons_level=v[11];armor_level=v[12];weapons_research=v[13];armor_research=v[14];seed=(u32)v[15];
-    geyser_count=v[16];mission_objective_stage=v[17];won=v[18];lost=v[19];
+    geyser_count=sc64_gas_save_count(v[16]);mission_objective_stage=v[17];won=v[18];lost=v[19];
     race_cols=race_mode?64:sc64_race_maps[race_selected_mission].width;
     race_rows=race_mode?64:sc64_race_maps[race_selected_mission].height;
     if(race_mode)race_skirmish_geometry();
@@ -5386,6 +5648,13 @@ static int race_load_game(void) {
         memcpy((u8*)&u[i]+j*sizeof(int),&n,sizeof(n));
     }
 #endif
+#ifdef SC64_RACES
+    /* Move legacy HP above the native cap into available shield capacity.
+       This preserves total vitals for old saves within the former caps. */
+    for (int i=0; i<MAX_UNITS; ++i)
+        if (u[i].alive && sc64_native_zealot(u[i].type, u[i].raw_type))
+            if (!sc64_native_zealot_restore(&u[i].hp, &u[i].maxhp, &u[i].shield,u[i].shield_remainder)) return 0;
+#endif
 #if defined(SC64_T6_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE)
     for(int i=0;i<MAX_BUILDINGS;i++) {
 #ifdef SC64_P7_TYPED_COMPACT_ENABLED
@@ -5416,6 +5685,7 @@ static int race_load_game(void) {
             b[i].maxhp==300)
             b[i].maxhp=SC64_SUNKEN_COLONY_HP;
 #endif
+    for (int i = 0; i < MAX_BUILDINGS; ++i) refinery_payment_reconcile(&b[i]);
     /* Historical completed saves predate fractional burn and attacker storage.
      * Initialize their previously unused Terran shield word explicitly; zero
      * would otherwise falsely credit player zero for an environmental death. */
@@ -5442,7 +5712,13 @@ static int race_load_game(void) {
     memcpy(race_player,race_data.players,sizeof(race_player));
     memcpy(race_minerals,race_data.ore,sizeof(race_minerals));
     memcpy(race_gas,race_data.vespene,sizeof(race_gas));
-    memcpy(geysers,race_data.geysers,sizeof(race_data.geysers));race_campaign=race_data.campaign;
+#ifdef SC64_SOURCE_GAS
+    sc64_gas_save_publish(race_data.geysers, geysers, sc64_geyser_consumed);
+    sc64_gas_rebuild_sites();
+#else
+    memcpy(geysers,race_data.geysers,sizeof(race_data.geysers));
+#endif
+    race_campaign=race_data.campaign;
     SC64_PSC_WORLD_LOADED();   /* the actors are in place: a flight or a Scarab in the making may be among them */
 #ifdef SC64_UNIFIED
     backwater=race_data.backwater;
@@ -5739,6 +6015,12 @@ static int race_load_game(void) {
     mineral_fifo_enabled = (plan.mineral_fifo_auth.features & SC64_STAGE_SAVE_MINERAL_FIFO) != 0;
     if (mineral_fifo_enabled) mineral_fifo = race_fifo_candidate;
     else memset(&mineral_fifo, 0, sizeof(mineral_fifo));
+#endif
+#ifdef SC64_GAS_SERVICE_TRIAL
+    if (plan.gas_queue_tagged) {
+        sc64_gas_service_reset();
+        gas_service = race_gas_service_candidate;
+    } else sc64_gas_service_migrate_legacy();
 #endif
     screen=won||lost?SCREEN_RESULT:SCREEN_PLAY;toast(7);return 1;
 }

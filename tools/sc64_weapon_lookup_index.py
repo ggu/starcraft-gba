@@ -47,7 +47,8 @@ def make_index(source: str) -> str:
         if counts[image] > 255: raise ValueError('animation span too large')
     def array(name, typ, data):
         return f'static const {typ} {name}[] = {{' + ','.join(map(str, data)) + '};\n'
-    tables = (array('sc64_vfx_image_index', 'uint8_t', image_index) +
+    tables = (f'#define SC64_WEAPON_SOURCE_INDEXED_IMAGE_MAX {maxid}u\n' +
+              array('sc64_vfx_image_index', 'uint8_t', image_index) +
               array('sc64_vfx_anim_start', 'uint16_t', starts) +
               array('sc64_vfx_anim_count', 'uint8_t', counts))
     names = ('sc64_weapon_source_image_lookup', 'sc64_weapon_source_animation_lookup')

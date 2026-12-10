@@ -1,5 +1,8 @@
 #ifndef SC64_P6_STORM_ADAPTER_H
 #define SC64_P6_STORM_ADAPTER_H
+#ifndef SC64_CMD_FORGET
+#define SC64_CMD_FORGET(i) ((void)0) /* standalone host tests */
+#endif
 
 #ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
 #include "sc64_research_q8_storm.h"
@@ -143,7 +146,7 @@ static int race_p6_storm_cast_selected(int x, int y)
         (u16)u[caster].x, (u16)u[caster].y, &u[caster].carry,
         race_p6_storm_technology_researched());
     if (cast) {
-        u[caster].order=ORDER_IDLE; u[caster].target=-1;
+        u[caster].order=ORDER_IDLE; u[caster].target=-1; SC64_CMD_FORGET(caster);
         u[caster].tx=u[caster].x; u[caster].ty=u[caster].y;
     }
     return cast;
@@ -202,7 +205,13 @@ static int race_p6_storm_tick(int user_paused)
             if(!sc64_pr_q8_storm_commit(i,hp_q8,shields_q8))return 0;
 #else
             u[i].hp = hp_q8 / SC64_STORM_ENERGY_ONE;
+#ifdef SC64_SHIELD_FLASH_ENABLED
+            { int shield_before = u[i].shield;
+              u[i].shield = shields_q8 / SC64_STORM_ENERGY_ONE;
+              SC64_SHIELD_DEBIT(i, shield_before - u[i].shield, u[i].shield); }
+#else
             u[i].shield = shields_q8 / SC64_STORM_ENERGY_ONE;
+#endif
 #endif
             if (u[i].hp <= 0) {
                 /* P6 source-death accounting must run while source identity is intact. */
@@ -239,7 +248,13 @@ static int race_p6_storm_tick(int user_paused)
 #ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
             if(!sc64_pr_q8_storm_commit(MAX_UNITS+i,hp_q8,shield_q8))return 0;
 #else
+#ifdef SC64_SHIELD_FLASH_ENABLED
+            { int shield_before=q->shield;
+              q->hp=hp_q8/SC64_STORM_ENERGY_ONE; q->shield=shield_q8/SC64_STORM_ENERGY_ONE;
+              SC64_SHIELD_DEBIT(MAX_UNITS+i,shield_before-q->shield,q->shield); }
+#else
             q->hp=hp_q8/SC64_STORM_ENERGY_ONE; q->shield=shield_q8/SC64_STORM_ENERGY_ONE;
+#endif
 #endif
             if (q->hp<=0) {
                 race_p6_note_building_death(q); q->hp=0; q->alive=0;

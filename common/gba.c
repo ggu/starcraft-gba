@@ -17,7 +17,7 @@ static u32 gba_host_elapsed_ms;
 #endif
 #ifdef GBA_HOST
 #include <stdio.h>
-static u16 host_fb[2][19200];
+_Alignas(u32) static u16 host_fb[2][19200];
 u8 gba_vram_scratch[GBA_VRAM_SCRATCH_BYTES] __attribute__((aligned(4)));
 static u8 host_save[32768];
 /* A fresh emulated cartridge has erased SRAM. Initialize once at process
@@ -34,6 +34,18 @@ static u16 host_palette[256];
 #define HOT
 #else
 #define HOT __attribute__((section(".iwram"),long_call,target("arm")))
+#endif
+/* Frontier leaves these optional sprite and cache helpers unreferenced.
+ * Isolate their sections so the cartridge link can discard them. */
+#if defined(SC_ORIGINAL_SKIRMISH) && !defined(GBA_HOST)
+#define FRONTIER_OPTIONAL_HOT(name) __attribute__((section(".iwram." #name),long_call,target("arm")))
+#else
+#define FRONTIER_OPTIONAL_HOT(name) HOT
+#endif
+#if defined(SC64_TILE_RENDERER) && !defined(GBA_HOST)
+#define FRONTIER_OPTIONAL_HOT_MODE4(name)
+#else
+#define FRONTIER_OPTIONAL_HOT_MODE4(name) FRONTIER_OPTIONAL_HOT(name)
 #endif
 #if defined(SC64_TILE_RENDERER) && !defined(GBA_HOST)
 #define HOT_MODE4
@@ -62,6 +74,12 @@ static volatile u16 *pixels=(volatile u16*)0x0600a000;
 #define GBA_PRESENT_VBLANK_EPOCH_ACTIVE 1
 static volatile u32 vblank_epoch;
 static u32 last_flip_epoch;
+#ifdef SC_FRONTIER_PACING_PROBE
+u32 frontier_pacing_flip_epoch(void)
+{
+    return last_flip_epoch;
+}
+#endif
 
 /* The BIOS enters the callback in ARM state. Only VBlank is enabled. */
 __attribute__((target("arm"), noinline)) static void present_epoch_irq(void)
@@ -491,7 +509,7 @@ void gfx_begin(u8 color) {
 }
 /* Select the next backbuffer without clearing it. Only renderers proven to
  * overwrite every pixel may use this; partial scenes need gfx_begin(). */
-#if defined(SC64_NO_FRAME_CLEAR) || defined(GBA_HOST)
+#if defined(SC64_NO_FRAME_CLEAR) || defined(SC_FRONTIER_WORLD_CLEAR) || defined(GBA_HOST)
 void gfx_begin_preserve(void) {
 #ifdef GBA_SCENE_CLIP
  gfx_clip_top=0; gfx_clip_bottom=160;
@@ -516,7 +534,10 @@ void gfx_begin_preserve(void) {
 static int gfx_band_valid(int y,int height,const void *buffer) {
  return buffer&&(((uintptr_t)buffer&3)==0)&&y>=0&&height>0&&height<=160&&y<=160-height;
 }
-HOT_MODE4 int gfx_read_band(int y,int height,u8 *dst) {
+#ifndef SC_ORIGINAL_SKIRMISH
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_read_band)
+#endif
+int gfx_read_band(int y,int height,u8 *dst) {
  if(!gfx_band_valid(y,height,dst))return 0;
 #ifdef GBA_HOST
  for(int row=0;row<height;row++) {
@@ -534,7 +555,10 @@ HOT_MODE4 int gfx_read_band(int y,int height,u8 *dst) {
 #endif
  return 1;
 }
-HOT_MODE4 int gfx_blit_band(int y,int height,const u8 *src) {
+#ifndef SC_ORIGINAL_SKIRMISH
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_band)
+#endif
+int gfx_blit_band(int y,int height,const u8 *src) {
  if(!gfx_band_valid(y,height,src))return 0;
  GFX_TILE_TOUCH(0,y,240,y+height);
 #ifdef GBA_HOST
@@ -610,10 +634,40 @@ void gfx_blit_opaque(int x,int y,int width,int height,const u8 *src) {
   if(col<right)*d=(*d&0xff00)|s[col];
  }
 }
+#ifdef SC_FRONTIER_FACTION
+/* Fixed 24x24 minimap at an odd x origin. Preserve the two neighboring
+ * pixels and transfer the six interior words without an inner loop. */
+void gfx_frontier_minimap_blit(const u32 *in)
+{
+#ifdef GBA_SCENE_CLIP
+    if (gfx_clip_top > 129 || gfx_clip_bottom < 153) {
+        gfx_blit_opaque(197, 129, 24, 24, (const u8 *)in);
+        return;
+    }
+#endif
+    GFX_TILE_TOUCH(197,129,221,153);
+    typedef u32 __attribute__((may_alias)) word;
+    volatile word *out = (volatile word *)(pixels + 129 * 120 + 98);
+    for (int row = 0; row < 24; ++row) {
+        u32 a = in[0], b = in[1], c = in[2], d = in[3], e = in[4], f = in[5];
+        out[0] = (out[0] & 255u) | (a << 8);
+        out[1] = (a >> 24) | (b << 8);
+        out[2] = (b >> 24) | (c << 8);
+        out[3] = (c >> 24) | (d << 8);
+        out[4] = (d >> 24) | (e << 8);
+        out[5] = (e >> 24) | (f << 8);
+        volatile u16 *tail = (volatile u16 *)(out + 6);
+        *tail = (*tail & 0xff00u) | (u16)(f >> 24);
+        out += 60;
+        in += 6;
+    }
+}
+#endif
+
 /* Opaque clipped 240-pixel window from aligned, padded source rows. Areas
    outside the source keep the framebuffer's current background. The shifted
    word path preserves every camera pixel without unaligned ARM7 loads. */
-HOT_MODE4 int gfx_blit_window(int y,int height,const u8 *source,int stride,int rows,int left,int top) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit_window) int gfx_blit_window(int y,int height,const u8 *source,int stride,int rows,int left,int top) {
  if(!source||((uintptr_t)source&3)||stride<=0||(stride&3)||rows<=0||
     y<0||height<=0||height>160||y>160-height)return 0;
  GFX_TILE_TOUCH(0,y,240,y+height);
@@ -788,7 +842,7 @@ HOT void gfx_pixel(int x,int y,u8 c){if((unsigned)x>=240)return;
 #endif
  c=GFX_TILE_COLOR(c);GFX_TILE_TOUCH(x,y,x+1,y+1);
  volatile u16*p=pixels+y*120+(x>>1);u16 old=*p;*p=(x&1)?((old&255)|((u16)c<<8)):((old&0xff00)|c);}
-HOT_MODE4 void gfx_blit16(int x,int y,const u8 *src) {
+FRONTIER_OPTIONAL_HOT_MODE4(gfx_blit16) void gfx_blit16(int x,int y,const u8 *src) {
  if(!src||x>=240||x<=-16)return;
 #ifdef GBA_SCENE_CLIP
  if(y>=gfx_clip_bottom||y+16<=gfx_clip_top)return;
@@ -857,7 +911,30 @@ void gfx_blit16_rows(int x,int y,const u8 *src,int row0,int row1) {
  }
 }
 #endif
-HOT void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
+#if (defined(GBA_SPRITE_WORDS) || defined(SC64_SHOWCASE_ENABLED)) && \
+    !defined(GBA_DISABLE_SPRITE_ROW_WORDS)
+#define GBA_SPRITE_ROW_WORDS 1
+typedef u16 __attribute__((may_alias)) GbaSpriteHalfword;
+static inline void gfx_sprite_store_pair(volatile u16 *dst, u16 pair) {
+ if(!pair)return;
+ if(!(pair&255u))pair|=*dst&255u;
+ else if(pair<256u)pair|=*dst&0xff00u;
+ *dst=pair;
+}
+
+#ifdef GBA_HOST
+typedef u32 __attribute__((may_alias)) GbaSpriteWord;
+
+static inline void gfx_sprite_store_word(volatile u32 *dst, u32 color) {
+ if(!color)return;
+ /* Remove the borrow matches on nonzero lanes before preserving VRAM. */
+ u32 zero=(color-0x01010101u)&~(color|(color<<7))&0x80808080u;
+ if(zero)color|=*dst&((zero<<1)-(zero>>7));
+ *dst=color;
+}
+#endif
+#endif
+FRONTIER_OPTIONAL_HOT(gfx_blit_sprite) void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
  if(!src||width<=0||height<=0||width>256||height>256||x>=240||x+width<=0)return;
 #ifdef GBA_SCENE_CLIP
  if(y>=gfx_clip_bottom||y+height<=gfx_clip_top)return;
@@ -873,6 +950,61 @@ HOT void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
   int col=left;const u8*s=src+row*width;
   volatile u16*d=pixels+(y+row)*120+((x+col)>>1);
   if((x+col)&1){if(s[col])*d=(*d&255)|((u16)s[col]<<8);d++;col++;}
+#ifdef GBA_SPRITE_ROW_WORDS
+  if(!((uintptr_t)(s+col)&1u)) {
+   if(col+5<right&&((uintptr_t)d&2u)) {
+    gfx_sprite_store_pair(d,*(const GbaSpriteHalfword *)(const void *)(s+col));
+    col+=2;
+    ++d;
+   }
+   if(col+3<right&&!((uintptr_t)d&3u)) {
+    unsigned halfwords = (uintptr_t)(s+col)&2u;
+#ifndef GBA_HOST
+    const u8 *q=s+col;
+    unsigned remaining=(unsigned)(right-col)>>2;
+    col+=(int)(remaining*4);
+    /* Load one aligned word or two aligned halfwords. The rest of the
+     * loop preserves exactly the zero lanes and advances the same clip. */
+    __asm__ volatile(
+     "1: cmp %[halfwords], #0\n\t"
+     "ldreq r2, [%[src]], #4\n\t"
+     "ldrneh r2, [%[src]], #2\n\t"
+     "ldrneh r3, [%[src]], #2\n\t"
+     "orrne r2, r2, r3, lsl #16\n\t"
+     "cmp r2, #0\n\t"
+     "beq 2f\n\t"
+     "sub r3, r2, %[ones]\n\t"
+     "orr ip, r2, r2, lsl #7\n\t"
+     "bic r3, r3, ip\n\t"
+     "ands r3, r3, %[high]\n\t"
+     "movne ip, r3, lsl #1\n\t"
+     "subne r3, ip, r3, lsr #7\n\t"
+     "ldrne ip, [%[dst]]\n\t"
+     "andne ip, ip, r3\n\t"
+     "orrne r2, r2, ip\n\t"
+     "str r2, [%[dst]]\n"
+     "2: add %[dst], %[dst], #4\n\t"
+     "subs %[remaining], %[remaining], #1\n\t"
+     "bne 1b"
+     : [src] "+&r"(q), [dst] "+&r"(d), [remaining] "+&r"(remaining)
+     : [halfwords] "r"(halfwords), [ones] "r"(0x01010101u), [high] "r"(0x80808080u)
+     : "r2", "r3", "ip", "cc", "memory");
+#else
+    for(;col+3<right;col+=4,d+=2) {
+     const u8 *q=s+col;
+     u32 word;
+     if(halfwords) {
+      const GbaSpriteHalfword *pair=(const GbaSpriteHalfword *)(const void *)q;
+      word=pair[0]|((u32)pair[1]<<16);
+     } else {
+      word=*(const GbaSpriteWord *)(const void *)q;
+     }
+     gfx_sprite_store_word((volatile u32 *)(void *)d,word);
+    }
+#endif
+   }
+  }
+#else
 #ifdef GBA_SPRITE_WORDS
   /* Advancing both pointers by two preserves their alignment difference. */
   int word_right=(((uintptr_t)d^(uintptr_t)(s+col))&3u)?0:right;
@@ -904,6 +1036,40 @@ HOT void gfx_blit_sprite(int x,int y,int width,int height,const u8 *src) {
    else if(a)*d=(*d&0xff00)|a;
    else if(b)*d=(*d&255)|((u16)b<<8);
   }
+#endif
+#ifdef GBA_SPRITE_ROW_WORDS
+#ifndef GBA_HOST
+  unsigned pairs=(unsigned)(right-col)>>1;
+  if(pairs) {
+   const u8 *q=s+col;
+   col+=(int)(pairs*2);
+   /* A pair with only one nonzero byte preserves its other VRAM byte. */
+   __asm__ volatile(
+    "1: ldrb r2, [%[src]], #1\n\t"
+    "ldrb r3, [%[src]], #1\n\t"
+    "orrs r2, r2, r3, lsl #8\n\t"
+    "beq 2f\n\t"
+    "tst r2, #255\n\t"
+    "ldreqh r3, [%[dst]]\n\t"
+    "andeq r3, r3, #255\n\t"
+    "orreq r2, r2, r3\n\t"
+    "cmp r2, #255\n\t"
+    "ldrlsh r3, [%[dst]]\n\t"
+    "bicls r3, r3, #255\n\t"
+    "orrls r2, r2, r3\n\t"
+    "strh r2, [%[dst]]\n"
+    "2: add %[dst], %[dst], #2\n\t"
+    "subs %[pairs], %[pairs], #1\n\t"
+    "bne 1b"
+    : [src] "+&r"(q), [dst] "+&r"(d), [pairs] "+&r"(pairs)
+    :
+    : "r2", "r3", "cc", "memory");
+  }
+#else
+  for(;col+1<right;col+=2,++d)
+   gfx_sprite_store_pair(d,(u16)(s[col]|((u16)s[col+1]<<8)));
+#endif
+#endif
   if(col<right&&s[col])*d=(*d&0xff00)|s[col];
  }
 }
@@ -968,9 +1134,9 @@ void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *src,
   }
  }
 }
-#ifdef SC64_UNIT_WORD_SPRITES
-/* Phase-aligned four-pixel raster used only for generated unit frames.
- * The sidecar's transparent lanes are already zero-padded at frame edges. */
+#if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
+/* Phase-aligned four-pixel raster for prepacked unit frames.
+ * Transparent lanes are zero-padded at frame edges. */
 HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  if(!frame||!frame->width||!frame->height||frame->width>256||
     frame->height>256||x>=240||x<=-(int)frame->width||
@@ -1001,12 +1167,49 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
 #ifndef GBA_HOST
  unsigned count=(unsigned)(last-first)>>2;
 #endif
+ typedef u32 __attribute__((may_alias)) word;
+#if defined(SC_FRONTIER_PACKED_ACTORS) && !defined(GBA_HOST)
+ /* Branch into the suffix that draws the visible groups. The last group
+  * is one word before end, including when the sprite was clipped. */
+ if(count <= 4) {
+  for(int dy=top;dy<bottom;dy++) {
+   volatile word *dst=(volatile word *)dst_row;
+   const u32 *src=(const u32 *)src_row;
+   volatile word *end = dst + count;
+   __asm__ volatile(
+    "cmp %[count], #3\n\t"
+    "bhi 1f\n\t"
+    "beq 2f\n\t"
+    "cmp %[count], #2\n\t"
+    "beq 3f\n\t"
+    "b 4f\n\t"
+    ".irp group,1,2,3,4\n\t"
+    "\\group:\n\t"
+    "ldmia %[src]!, {r2, r3}\n\t"
+    "cmp r3, #0\n\t"
+    "beq 9f\n\t"
+    "cmn r3, #1\n\t"
+    "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
+    "bicne ip, ip, r3\n\t"
+    "orrne r2, r2, ip\n\t"
+    "str r2, [%[end], #-(20 - 4 * \\group)]\n"
+    "9:\n\t"
+    ".endr\n"
+    : [src] "+&r"(src)
+    : [end] "r"(end), [count] "r"(count)
+    : "r2", "r3", "ip", "cc", "memory");
+   src_row+=groups*2*sizeof(u32);
+   dst_row+=240;
+  }
+  return;
+ }
+#endif
  for(int dy=top;dy<bottom;dy++) {
-  volatile u32 *dst=(volatile u32 *)dst_row;
+  volatile word *dst=(volatile word *)dst_row;
   const u32 *src=(const u32 *)src_row;
 #ifndef GBA_HOST
-  /* Each packed word is followed by its opacity mask in ROM. Load the
-   * pair in one sequential transfer, and read VRAM only for mixed lanes. */
+  /* Load the packed word and opacity mask together. Read VRAM only
+   * for mixed groups. */
   unsigned remaining=count;
   __asm__ volatile(
    "1: ldmia %[src]!, {r2, r3}\n\t"
@@ -1125,6 +1328,294 @@ HOT void gfx_rect(int x,int y,int w,int h,u8 color) {
         if(left)*dst=(*dst&0xff00)|color;
     }
 }
+
+static inline void gfx_outline_span(volatile u16 *row,int y,int left,int right,u16 color)
+{
+    (void)y;
+    if (left < 0) left = 0;
+    if (right > 240) right = 240;
+    if (left >= right) return;
+    GFX_TILE_TOUCH(left, y, right, y + 1);
+    volatile u16 *dst = row + (left >> 1);
+    if (left & 1) {
+        *dst = (*dst & 255u) | (color & 0xff00u);
+        ++dst;
+        ++left;
+    }
+    for (; left + 2 <= right; left += 2) *dst++ = color;
+    if (left < right) *dst = (*dst & 0xff00u) | (u8)color;
+}
+
+static void gfx_outline_symmetric(int x, int y, const u8 *half, int ry, u16 pair)
+{
+    volatile u16 *above = pixels + y * 120;
+    volatile u16 *below = above;
+    int outer = half[0], inner = half[1] + 1;
+    if (inner > outer) inner = outer;
+    gfx_outline_span(above, y, x - outer, x - inner + 1, pair);
+    gfx_outline_span(above, y, x + inner, x + outer + 1, pair);
+    for (int dy = 1; dy < ry; ++dy) {
+        above -= 120;
+        below += 120;
+        outer = half[dy];
+        inner = half[dy + 1] + 1;
+        int left = x - outer, right = x + outer;
+        if (inner >= outer) {
+            GFX_TILE_TOUCH(left, y - dy, left + 1, y - dy + 1);
+            GFX_TILE_TOUCH(right, y - dy, right + 1, y - dy + 1);
+            GFX_TILE_TOUCH(left, y + dy, left + 1, y + dy + 1);
+            GFX_TILE_TOUCH(right, y + dy, right + 1, y + dy + 1);
+            unsigned shift = (left & 1) * 8;
+            unsigned keep = 0xffffu ^ (255u << shift);
+            unsigned ink = (unsigned)(u8)pair << shift;
+            int first = left >> 1;
+            int last = first + outer;
+            above[first] = (above[first] & keep) | ink;
+            above[last] = (above[last] & keep) | ink;
+            below[first] = (below[first] & keep) | ink;
+            below[last] = (below[last] & keep) | ink;
+            continue;
+        }
+        gfx_outline_span(above, y - dy, left, x - inner + 1, pair);
+        gfx_outline_span(above, y - dy, x + inner, right + 1, pair);
+        gfx_outline_span(below, y + dy, left, x - inner + 1, pair);
+        gfx_outline_span(below, y + dy, x + inner, right + 1, pair);
+    }
+    outer = half[ry];
+    gfx_outline_span(above - 120, y - ry, x - outer, x + outer + 1, pair);
+    gfx_outline_span(below + 120, y + ry, x - outer, x + outer + 1, pair);
+}
+
+/* Draw a full unobstructed outline with one clipping pass. The center
+ * half width bounds the other rows, including the two flat ends. */
+void gfx_ellipse_outline_rows(int x,int y,const u8 *half,int ry,int top,int bottom,u8 color)
+{
+#ifdef GBA_SCENE_CLIP
+    if (top < gfx_clip_top) top = gfx_clip_top;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+#else
+    if (top < 0) top = 0;
+    if (bottom > 160) bottom = 160;
+#endif
+    if (top < y - ry) top = y - ry;
+    if (bottom > y + ry + 1) bottom = y + ry + 1;
+    if (top >= bottom) return;
+    color = GFX_TILE_COLOR(color);
+    const u16 pair = color | ((u16)color << 8);
+    if (ry > 0 && top == y - ry && bottom == y + ry + 1 &&
+        x >= half[0] && x + half[0] < 240) {
+        gfx_outline_symmetric(x, y, half, ry, pair);
+        return;
+    }
+    volatile u16 *row = pixels + top * 120;
+    for (int py = top; py < bottom; ++py, row += 120) {
+        int dy = py < y ? y - py : py - y;
+        int outer = half[dy];
+        if (dy == ry) {
+            gfx_outline_span(row, py, x - outer, x + outer + 1, pair);
+        } else {
+            int inner = half[dy + 1] + 1;
+            if (inner >= outer) {
+                int left = x - outer;
+                int right = x + outer;
+                if (left >= 0 && right < 240) {
+                    /* Both outline pixels occupy the same halfword lane. */
+                    GFX_TILE_TOUCH(left, py, left + 1, py + 1);
+                    GFX_TILE_TOUCH(right, py, right + 1, py + 1);
+                    volatile u16 *first = row + (left >> 1);
+                    volatile u16 *last = first + outer;
+                    unsigned shift = (left & 1) * 8;
+                    unsigned keep = 0xffffu ^ (255u << shift);
+                    unsigned ink = (unsigned)color << shift;
+                    *first = (*first & keep) | ink;
+                    *last = (*last & keep) | ink;
+                    continue;
+                }
+                inner = outer;
+            }
+            gfx_outline_span(row, py, x - outer, x - inner + 1, pair);
+            gfx_outline_span(row, py, x + inner, x + outer + 1, pair);
+        }
+    }
+}
+
+#ifdef SC_ORIGINAL_SKIRMISH
+static inline void frontier_ring_pixel(volatile u16 *row, int x, u16 pair)
+{
+    unsigned shift = (unsigned)(x & 1) * 8u;
+    unsigned ink = 255u << shift;
+    volatile u16 *dst = row + (x >> 1);
+    *dst = (*dst & ~ink) | (pair & ink);
+}
+
+static inline void frontier_ring_pair(volatile u16 *row, int x, u16 pair)
+{
+    if (x & 1) {
+        frontier_ring_pixel(row, x, pair);
+        frontier_ring_pixel(row, x + 1, pair);
+    } else row[x >> 1] = pair;
+}
+
+static inline void frontier_ring_cap(volatile u16 *row, int x, u16 pair)
+{
+    unsigned edge = (unsigned)(x & 1);
+    frontier_ring_pixel(row, x + 4 * (int)(1 - edge), pair);
+    volatile u16 *dst = row + ((x + (int)edge) >> 1);
+    dst[0] = pair;
+    dst[1] = pair;
+}
+
+HOT void gfx_frontier_unit_ring(int x, int y, u8 color)
+{
+    int top = 12, bottom = 120;
+#ifdef GBA_SCENE_CLIP
+    if (top < gfx_clip_top) top = gfx_clip_top;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+#endif
+    if (x < 5 || x > 234 || y - 3 < top || y + 3 >= bottom) {
+        static const u8 half[4] = {5, 4, 4, 2};
+        gfx_ellipse_outline_rows(x, y, half, 3, top, bottom, color);
+        return;
+    }
+
+    /* Interior outline has a five-pixel cap, two two-pixel shoulders,
+     * and two separated points on each of the middle three rows. */
+    u16 pair = color | ((u16)color << 8);
+    volatile u16 *mid = pixels + y * 120;
+    frontier_ring_pixel(mid, x - 5, pair);
+    frontier_ring_pixel(mid, x + 5, pair);
+    for (int sign = -1; sign <= 1; sign += 2) {
+        frontier_ring_pixel(mid + sign * 120, x - 4, pair);
+        frontier_ring_pixel(mid + sign * 120, x + 4, pair);
+        frontier_ring_pair(mid + sign * 240, x - 4, pair);
+        frontier_ring_pair(mid + sign * 240, x + 3, pair);
+        frontier_ring_cap(mid + sign * 360, x - 2, pair);
+    }
+}
+#endif
+
+#ifdef SC_FRONTIER_PACKED_ACTORS
+#include "frontier_vital_words.h"
+/* The caller admits only fully visible 13-by-4 unit bars. A black
+ * border uses the same opaque footprint as the two packed shade rows. */
+HOT void gfx_frontier_unit_vitals(int x, int y, unsigned band, unsigned fill)
+{
+    unsigned phase = (unsigned)x & 3u;
+    unsigned offset = phase * 8;
+    u32 keep_left = (1u << offset) - 1u;
+    u32 keep_right = phase == 3 ? 0 : UINT32_MAX << (8 + offset);
+    typedef u32 __attribute__((may_alias)) word;
+    volatile word *dst = (volatile word *)(pixels + y * 120 + (x & ~3) / 2);
+    const u32 (*rows)[4][4] = frontier_vital_words[band][fill];
+    dst[0] &= keep_left;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] &= keep_right;
+    for (unsigned row = 0; row < 2; ++row) {
+        dst += 60;
+        const u32 *words = rows[row][phase];
+        dst[0] = (dst[0] & keep_left) | words[0];
+        dst[1] = words[1];
+        dst[2] = words[2];
+        dst[3] = (dst[3] & keep_right) | words[3];
+    }
+    dst += 60;
+    dst[0] &= keep_left;
+    dst[1] = 0;
+    dst[2] = 0;
+    dst[3] &= keep_right;
+}
+#endif
+
+/* Three two-pixel stores repeat a three-pixel cell without a divider test
+ * for each pixel. The phase is measured from the unclipped meter origin. */
+static inline void gfx_meter_span(volatile u16 *row, int origin, int left, int right,
+                                  u8 divider, u8 shade)
+{
+    if (left >= right) return;
+    unsigned phase = (unsigned)(left - origin) % 3u;
+    volatile u16 *dst = row + (left >> 1);
+    if (left & 1) {
+        u8 pixel = phase ? shade : divider;
+        *dst = (*dst & 255u) | ((u16)pixel << 8);
+        ++dst;
+        ++left;
+        phase = phase == 2 ? 0 : phase + 1;
+    }
+    const u16 pairs[3] = {
+        divider | ((u16)shade << 8),
+        shade | ((u16)shade << 8),
+        shade | ((u16)divider << 8),
+    };
+    u16 first = pairs[phase];
+    u16 second = pairs[phase == 0 ? 2 : phase - 1];
+    u16 third = pairs[phase == 2 ? 0 : phase + 1];
+    for (; left + 6 <= right; left += 6) {
+        dst[0] = first;
+        dst[1] = second;
+        dst[2] = third;
+        dst += 3;
+    }
+    if (left + 2 <= right) {
+        *dst++ = first;
+        left += 2;
+        first = second;
+        second = third;
+    }
+    if (left + 2 <= right) {
+        *dst++ = first;
+        left += 2;
+        first = second;
+    }
+    if (left < right) *dst = (*dst & 0xff00u) | (u8)first;
+}
+
+void gfx_meter_row(int x,int y,int width,int fill,u8 filled,u8 empty)
+{
+    if (width <= 0 || x >= 240 || x + width <= 0) return;
+#ifdef GBA_SCENE_CLIP
+    if (y < gfx_clip_top || y >= gfx_clip_bottom) return;
+#else
+    if ((unsigned)y >= 160) return;
+#endif
+    int left = x < 0 ? 0 : x;
+    int right = x + width > 240 ? 240 : x + width;
+    int middle = x + fill;
+    if (middle < left) middle = left;
+    if (middle > right) middle = right;
+    GFX_TILE_TOUCH(left, y, right, y + 1);
+    volatile u16 *row = pixels + y * 120;
+    const u8 divider = GFX_TILE_COLOR(C_BLACK);
+    gfx_meter_span(row, x, left, middle, divider, GFX_TILE_COLOR(filled));
+    gfx_meter_span(row, x, middle, right, divider, GFX_TILE_COLOR(empty));
+}
+
+#ifdef SC_FRONTIER_TERRAIN_BANDS
+/* Copy a completed 240-pixel scanline into consecutive framebuffer rows. */
+void gfx_repeat_scanline(int y, int height, const u32 *source)
+{
+    if (!source || y < 0 || height < 1 || height > 160 || y > 160 - height) return;
+#ifdef GBA_SCENE_CLIP
+    int bottom = y + height;
+    if (bottom > gfx_clip_bottom) bottom = gfx_clip_bottom;
+    if (y < gfx_clip_top) y = gfx_clip_top;
+    height = bottom - y;
+#endif
+    volatile u16 *row = pixels + y * 120;
+    for (int i = 0; i < height; ++i, row += 120) {
+#ifdef GBA_HOST
+        for (int x = 0; x < 120; ++x)
+            row[x] = (u16)(source[x / 2] >> ((x & 1) * 16));
+#else
+        REG32(0x040000d4) = (u32)source;
+        REG32(0x040000d8) = (u32)row;
+        REG32(0x040000dc) = 0x84000000u | 60u;
+        while (REG32(0x040000dc) & 0x80000000u) {}
+#endif
+    }
+}
+#endif
+
 void gfx_fill_rows(int y, int height, u8 color)
 {
 #if defined(GBA_HOST)
@@ -1229,7 +1720,7 @@ SHAPE_HOT void gfx_line(int x0,int y0,int x1,int y1,u8 c){
  * fallback. Keep it in ROM to reserve IWRAM for visibility updates. */
 void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
 #else
-HOT void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
+FRONTIER_OPTIONAL_HOT(gfx_circle) void gfx_circle(int x,int y,int r,u8 c){if(r<0||r>240)return;for(int yy=-r;yy<=r;yy++)for(int xx=-r;xx<=r;xx++)if(xx*xx+yy*yy<=r*r)gfx_pixel(x+xx,y+yy,c);}
 #endif
 /* Small diamonds fit eight half-widths in one word. Compute their exact
  * row spans at compile time and keep larger radii on the scalar path. */
@@ -1478,6 +1969,10 @@ u32 rng_next(u32*s){u32 x=*s;if(!x)x=0x6d2b79f5u;x^=x<<13;x^=x>>17;x^=x<<5;*s=x;
 static u32 hash_bytes(const u8*p,u32 n){u32 h=2166136261u;while(n--){h^=*p++;h*=16777619u;}return h;}
 #ifdef GBA_HOST
 #define SRAM_BASE host_save
+#elif defined(SC_FRONTIER_PACING_PROBE)
+/* The standalone probe never addresses cartridge SRAM. */
+extern u8 frontier_pacing_save[32768];
+#define SRAM_BASE frontier_pacing_save
 #else
 #define SRAM_BASE ((u8*)0x0e000000)
 #endif
@@ -1487,6 +1982,9 @@ static u32 sram_get32(volatile const u8*p){u32 v=0;for(int i=0;i<4;i++)v|=(u32)p
    lost during a write. Commit the tag last; a checksum covers the payload. */
 #define SAVE_SLOT_SIZE 16384u
 #define SAVE_PAYLOAD_MAX (SAVE_SLOT_SIZE-16u)
+#ifdef SC_FRONTIER_FACTION
+#include "frontier_campaign_save.h"
+#endif
 /* A zero len accepts any stored payload length; slot alternation and the
    sequence clock are shared by every record with the same tag. */
 static int valid_record(volatile const u8 *p,u32 len,u32 tag) {
@@ -1965,12 +2463,16 @@ volatile u32 audio_irq_cycles,audio_irq_peak,audio_irq_frames;
 /* audio_music_clear: the mixer zeroed one music half when music stopped;
  * the other half still holds the last frame and is zeroed next VBlank. */
 static u8 audio_half,audio_music_clear;
+/* audio_mix_silent[h]: mix half h holds a frame of silence, so a frame
+ * without voices need not write it again. */
+static u8 audio_mix_silent[2];
 #ifdef SC64_Q8_FLASH_ARM_PROBE
 /* Only audio_hw_init claims the channels in this engine; any future
  * DMA/timer ownership handoff must clear this before touching them. */
 static u8 audio_flash_owned;
 #endif
-/* Thumb, from ROM: the IWRAM reserve is too small for the mixer. */
+/* Thumb, from ROM; the stream decoder it calls runs from IWRAM
+ * (audio_decoder_linear in audio_codec.h). */
 static void __attribute__((noinline)) audio_vblank(void){
 #ifdef GBA_ASYNC_PRESENT_ACTIVE
  present_vblank();
@@ -1983,7 +2485,7 @@ static void __attribute__((noinline)) audio_vblank(void){
   half=AUDIO_FRAME_SAMPLES/2;
  }
  audio_half^=1;
- int music=audio_mixer_frame(&audio_mixer,&audio_bank,AUDIO_MIX_BUFFER+half,AUDIO_SCRATCH,AUDIO_MUSIC_BUFFER+half);
+ int music=audio_mixer_frame(&audio_mixer,&audio_bank,AUDIO_MIX_BUFFER+half,AUDIO_SCRATCH,AUDIO_MUSIC_BUFFER+half,&audio_mix_silent[half!=0]);
  if(audio_music_clear&&audio_mixer.music_track==AUDIO_MUSIC_NONE){
   volatile u32 *z=(volatile u32*)(volatile void*)(AUDIO_MUSIC_BUFFER+half);
   for(u32 i=0;i<AUDIO_FRAME_SAMPLES/4;i++)z[i]=0;
@@ -2004,6 +2506,7 @@ static void audio_hw_init(void){
  audio_mixer_reset(&audio_mixer,AUDIO_DECODER_STATES);
  for(u32 i=0;i<GBA_AUDIO_MIX_BYTES/2;i++)AUDIO_MIX_BUFFER[i]=0;
  audio_half=0;audio_music_clear=0;
+ audio_mix_silent[0]=audio_mix_silent[1]=1;
  /* PSG 100%, Direct Sound A 100% and B 50%, both on timer 0, both FIFOs
   * reset, both output to left and right; silent music is a zero buffer. */
  REG16(0x04000082)=0x0002|0x0004|0x0300|0x3000|0x0800|0x8000;

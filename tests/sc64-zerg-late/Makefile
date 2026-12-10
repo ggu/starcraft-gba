@@ -101,7 +101,7 @@ $(Z10_PROGRAM_HEADER): $(Z10_DESCRIPTOR) tools/sc64_zerg_late_program_pack.py to
 ZERG_Z10_DEFENSE_FLAGS ?= $(CANONICAL_DEFENSE_FLAGS)
 ZERG_Z10_FEATURES = -DSC64_Z10_DATA_ENABLED -DSC64_Z10_RUNTIME -DSC64_Z10_CAMPAIGN_ENTRY -DSC64_RENDER_KEY_ONCE -Ibuild/generated/z10 $(ZERG_Z10_DEFENSE_FLAGS) -DSC64_DEPOT_FIRST_NEAREST_PROBE \
 	$(filter -DSC64_MINIMAP_RASTER,$(CANONICAL_CACHE_FLAGS))
-ZERG_Z10_CANONICAL_FLAGS = $(patsubst -I$(ZERG_Z9_BANK),-I$(ZERG_Z10_BANK),$(ZERG_Z9_CANONICAL_FLAGS)) $(ZERG_Z10_FEATURES) $(CENSUS_FLAGS)
+ZERG_Z10_CANONICAL_FLAGS = $(patsubst -I$(ZERG_Z9_BANK),-I$(ZERG_Z10_BANK),$(ZERG_Z9_CANONICAL_FLAGS)) $(ZERG_Z10_FEATURES) $(CANONICAL_LOOKUP_FLAGS) $(CENSUS_FLAGS)
 # The packed frames belong to the qualified Z10 sprite bank.
 Z10_BUILDING_WORDS ?= 1
 ifneq ($(filter $(Z10_BUILDING_WORDS),0 1),$(Z10_BUILDING_WORDS))
@@ -123,7 +123,19 @@ Z10_TERRAN_BUILDING_WORD_INCLUDE := $(if $(and $(Z10_BUILDING_WORDS_FLAGS),$(fil
 Z10_SELECTED_BUILDING_WORD_HEADER := $(if $(Z10_TERRAN_BUILDING_WORD_INCLUDE),$(Z10_TERRAN_BUILDING_WORD_HEADER),$(SC64_BUILDING_WORDS_HEADER))
 Z10_BUILDING_WORDS_KEY := $(Z10_BUILDING_WORDS)$(if $(Z10_TERRAN_BUILDING_WORD_INCLUDE),-terran)
 Z10_BUILDING_WORDS_CONFIG := $(if $(shell test -f build/z10-building-words-config && printf '%s\n' '$(Z10_BUILDING_WORDS_KEY)' | cmp -s - build/z10-building-words-config && printf matched),,force-z10-building-words-rebuild)
-ZERG_Z10_RELEASE_FLAGS = $(ZERG_Z10_CANONICAL_FLAGS) -DGBA_NO_DEBUG_INPUTS
+# Keep complete 128x128 route fields in the Z10 work RAM budget.
+Z10_WIDE_POINT_MEMO ?= 1
+ifneq ($(filter $(Z10_WIDE_POINT_MEMO),0 1),$(Z10_WIDE_POINT_MEMO))
+$(error Z10_WIDE_POINT_MEMO must be 0 or 1)
+endif
+Z10_WIDE_POINT_MEMO_FLAGS = $(if $(filter 1,$(Z10_WIDE_POINT_MEMO)),-DSC64_WIDE_POINT_MEMO_PROBE)
+ZERG_Z10_RELEASE_FLAGS = -DSC64_ROUTE_FACILITY_FIFO_PROBE -DSC64_ROUTE_FACILITY_FIFO_WIDE_ONLY -DSC64_SOURCE_GAS $(ZERG_Z10_CANONICAL_FLAGS) -DGBA_NO_DEBUG_INPUTS $(Z10_WIDE_POINT_MEMO_FLAGS)
+
+.PHONY: force-z10-wide-point-memo-config
+build/z10-wide-point-memo-config: force-z10-wide-point-memo-config | build
+	@printf '%s\n' '$(Z10_WIDE_POINT_MEMO)' > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+build/starcraft-zerg-z10.elf: build/z10-wide-point-memo-config
 ZERG_Z10_CANONICAL_INPUTS = $(filter-out $(ZERG_Z9_BANK)/sc64_race_sprites_generated.h,$(ZERG_Z9_CANONICAL_INPUTS)) $(ZERG_Z10_BANK)/sc64_race_sprites_generated.h $(Z10_PROGRAM_HEADER)
 # The standard Z10 cartridge can use the qualified custom Carrier journal.
 # Keep a reversible stock comparison with an independent fact-table cache.
@@ -135,6 +147,7 @@ $(error Z10_CARRIER_RELEASE must be 0 or 1)
 endif
 endif
 Z10_CARRIER_FLAGS := $(if $(filter 1,$(Z10_CARRIER_RELEASE)),$(SC64_CARRIER_RELEASE_FLAGS))
+Z10_PADDED_IMPACT_FLAGS = $(if $(and $(Z10_CARRIER_FLAGS),$(filter 1,$(CANONICAL_Z10_PADDED_IMPACTS))),-DSC64_BUILDING_PAD_IMPACT_SAVE)
 Z10_CARRIER_SOURCES := $(if $(Z10_CARRIER_FLAGS),$(P7_INTERCEPTOR_FLIGHT_SOURCES))
 # Preserve the qualified layout with the order model before motion and codec.
 Z10_PROJECTILE_SOURCES := $(filter starcraft/sc64_interceptor_%.c,$(STARCRAFT))
@@ -173,7 +186,7 @@ build/z10-facts-config: force-z10-facts-config | build
 	@printf '%s\n' '$(Z10_FACT_SIGNATURE)' > $@.tmp
 	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
 build/starcraft-zerg-z10.elf: $(COMMON) $(COMMON_HEADERS) $(Z10_ARM_SOURCES) $(wildcard starcraft/*.h) $(ZERG_Z10_CANONICAL_INPUTS) common/gba.ld Makefile mk/combat-perf/Makefile mk/carrier-release/flags/Makefile tests/sc64-zerg-late/Makefile build/z10-building-words-config $(Z10_BUILDING_WORDS_CONFIG) $(if $(Z10_BUILDING_WORDS_FLAGS),$(Z10_SELECTED_BUILDING_WORD_HEADER)) build/z10-facts-config $(Z10_FACT_CONFIG) $(if $(Z10_FACT_FLAGS),$(Z10_FACT_HEADER)) | build
-	$(CC) $(Z10_TERRAN_BUILDING_WORD_INCLUDE) $(Z10_FACT_FLAGS) $(Z10_CARRIER_FLAGS) $(CFLAGS) $(ZERG_Z10_RELEASE_FLAGS) $(Z10_BUILDING_WORDS_FLAGS) $(CANONICAL_TARGET_INDEX_FLAGS) $(CANONICAL_TARGET_POLICY_FLAGS) $(COMMON) $(Z10_ARM_SOURCES) $(LDFLAGS) -Wl,-Map,build/starcraft-zerg-z10.map -lgcc -o $@
+	$(CC) -DSC64_REQUIRE_CURRENT_SKIRMISH_PACK $(Z10_TERRAN_BUILDING_WORD_INCLUDE) $(Z10_FACT_FLAGS) $(Z10_CARRIER_FLAGS) $(Z10_PADDED_IMPACT_FLAGS) $(CFLAGS) $(ZERG_Z10_RELEASE_FLAGS) $(Z10_BUILDING_WORDS_FLAGS) $(CANONICAL_TARGET_INDEX_FLAGS) $(CANONICAL_TARGET_POLICY_FLAGS) $(COMMON) $(Z10_ARM_SOURCES) $(LDFLAGS) -Wl,-Map,build/starcraft-zerg-z10.map -lgcc -o $@
 	$(SIZE) $@
 build/StarCraft-Zerg-Z10-Transport1-GBA.gba: build/starcraft-zerg-z10.elf tools/fix_rom.py
 	$(OBJCOPY) -O binary $< $@
@@ -207,7 +220,7 @@ $(SC64_BUILDING_WORDS_HEADER): $(ZERG_Z10_BANK)/sc64_race_sprites_generated.h to
 	mv $@.tmp $@
 $(Z10_TERRAN_BUILDING_WORD_HEADER): $(ZERG_Z10_BANK)/sc64_race_sprites_generated.h tools/sc64_building_words.py tools/sc64_unit_facing.py | build
 	mkdir -p $(dir $@)
-	$(PYTHON) tools/sc64_building_words.py $< --append-frame command_center --append-frame barracks --append-frame supply_depot > $@.tmp
+	$(PYTHON) tools/sc64_building_words.py $< $(foreach frame,$(SC64_TERRAN_WORD_BUILDINGS),--append-frame $(frame)) > $@.tmp
 	mv $@.tmp $@
 build/test-sc64-z10-building-words-pixels: tests/sc64_building_words_pixels.c $(STARCRAFT) $(wildcard starcraft/*.h) $(ZERG_Z10_CANONICAL_INPUTS) $(Z10_SELECTED_BUILDING_WORD_HEADER) build/z10-building-words-config $(Z10_BUILDING_WORDS_CONFIG) common/gba.c $(COMMON_HEADERS) tests/sc64-zerg-late/Makefile Makefile | build
 	$(CLANG) $(SHARED_MECHANICS_HOST_FLAGS) $(Z10_TERRAN_BUILDING_WORD_INCLUDE) $(ZERG_Z10_RELEASE_FLAGS) -DSC64_BUILDING_WORDS_PROBE $(if $(Z10_TERRAN_BUILDING_WORD_INCLUDE),-DSC64_Z10_TERRAN_BUILDING_WORDS_EXPECTED) $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
@@ -252,6 +265,13 @@ build/test-sc64-z10-defense-pylon-roster: tests/sc64_zp_defense_targets.c $(STAR
 .PHONY: test-sc64-z10-defense-pylon-roster
 test-sc64-z10-defense-pylon-roster: build/test-sc64-z10-defense-pylon-roster
 	./build/test-sc64-z10-defense-pylon-roster
+# Exercise sparse and dense Pylon rows against the scalar power rule.
+build/test-sc64-z10-defense-pylon-buckets: tests/sc64_zp_defense_targets.c $(STARCRAFT) $(wildcard starcraft/*.h) $(ZERG_Z10_CANONICAL_INPUTS) common/gba.c $(COMMON_HEADERS) tests/sc64-zerg-late/Makefile Makefile | build
+	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -DGBA_HOST -Icommon $(ZERG_Z10_RELEASE_FLAGS) -DSC64_DEFENSE_SPATIAL_PROBE -DSC64_DEFENSE_PYLON_ROSTER -DSC64_DEFENSE_PYLON_BUCKET_PROBE $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+.PHONY: test-sc64-z10-defense-pylon-buckets
+test-sc64-z10-defense-pylon-buckets: build/test-sc64-z10-defense-pylon-buckets
+	./build/test-sc64-z10-defense-pylon-buckets
+
 build/test-sc64-z10-defense-combined: tests/sc64_zp_defense_targets.c $(STARCRAFT) $(wildcard starcraft/*.h) $(ZERG_Z10_CANONICAL_INPUTS) common/gba.c $(COMMON_HEADERS) tests/sc64-zerg-late/Makefile Makefile | build
 	$(CLANG) -std=c11 -O1 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -fsanitize=address,undefined -DGBA_HOST -Icommon $(ZERG_Z10_RELEASE_FLAGS) -DSC64_DEFENSE_SPATIAL_PROBE -DSC64_DEFENSE_PYLON_ROSTER $< common/gba.c $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
 .PHONY: test-sc64-z10-defense-combined

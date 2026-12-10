@@ -1,5 +1,11 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Included by game.c at the terrain rendering call site. */
+#if defined(SC_FRONTIER_TERRAIN_BANDS) && \
+    (!defined(SC_FRONTIER_WORLD_CLEAR) || !defined(SC_ORIGINAL_SKIRMISH) || \
+     defined(SC64_HAS_TERRAIN_ART) || defined(SC64_SOFT_FOG) || \
+     defined(SC64_IMPORTED_MISSION) || defined(SC64_TILE_RENDERER))
+#error "Frontier terrain bands require the original Mode 4 terrain painter"
+#endif
 #if defined(SC64_TERRAIN_FAST_VALIDATE) && !defined(SC64_IMPORTED_MISSION)
 #error "SC64_TERRAIN_FAST_VALIDATE applies to the imported-mission terrain cache"
 #endif
@@ -60,8 +66,8 @@ draw_map_geyser_art(int x, int y)
 static inline void
 draw_map_geyser(int i)
 {
-    int x = geysers[i].x - camx, y = geysers[i].y - camy + 12;
-    if (geyser_in_view(x, y) && currently_visible(geysers[i].x, geysers[i].y))
+    int x = field_geysers[i].x - camx, y = field_geysers[i].y - camy + 12;
+    if (geyser_in_view(x, y) && currently_visible(field_geysers[i].x, field_geysers[i].y))
         draw_map_geyser_art(x, y);
 }
 
@@ -73,7 +79,7 @@ draw_map_static_objects(void)
 #ifndef SC64_WORLD_DEPTH
     int i;
     for (i = 0; i < MAX_MINERALS; i++) draw_map_mineral(i);
-    for (i = 0; i < geyser_count; i++) draw_map_geyser(i);
+    for (i = 0; i < field_geyser_count; i++) draw_map_geyser(i);
 #ifdef SC64_IMPORTED_MISSION
     for (i = 0; i < MAX_BUILDINGS; i++)
         if (b[i].alive)
@@ -103,6 +109,30 @@ static void draw_storm_marker(const Sc64PsionicStorm *storm)
 #include "sc64_world_depth.h"
 #endif
 
+#ifdef SC64_TRACER_EMPTY_VIEW
+/* The source raster paints the clipped 240 by 108 battlefield. Count
+ * partially covered edge cells and leave negative cameras to the painter. */
+static int
+sc64_tracer_view_is_hidden(void)
+{
+    if (camx < 0 || camy < 0) return 0;
+    int col0 = (unsigned)camx >> 4;
+    int row0 = (unsigned)camy >> 4;
+    int col1 = limit((((unsigned)camx + 239u) >> 4) + 1u, 0, MAP_COLS);
+    int row1 = limit((((unsigned)camy + 107u) >> 4) + 1u, 0, MAP_ROWS);
+    if (col0 >= col1) return 1;
+    for (int row = row0; row < row1; ++row) {
+#ifdef SC64_TERRAIN_ROW_MASKS_ACTIVE
+        if (sc64_terrain_grid_run(visible, row, col0, col1 - col0)) return 0;
+#else
+        for (int col = col0; col < col1; ++col)
+            if (SC64_GRID_GET(visible, row * MAP_COLS + col)) return 0;
+#endif
+    }
+    return 1;
+}
+#endif
+
 static void
 draw_map(void)
 {
@@ -117,6 +147,9 @@ draw_map(void)
 #ifdef SC64_TERRAIN_DIRTY_CAPTURE_ACTIVE
     Sc64TerrainCapturePage capture_page = sc64_terrain_capture_page();
     Sc64StaticDirtyRowsPlan capture_rows = {0};
+#endif
+#ifdef SC64_SHIELD_FLASH_ENABLED
+    sc64_shield_flash_prepare();
 #endif
     camx = viewport_left();
     camy = viewport_top();
@@ -176,10 +209,10 @@ draw_map(void)
 #endif
                     }
                 }
-            for (i = 0; i < geyser_count; i++)
-                if (currently_visible(geysers[i].x, geysers[i].y)) {
-                    x = geysers[i].x - camx;
-                    y = geysers[i].y - camy + 12;
+            for (i = 0; i < field_geyser_count; i++)
+                if (currently_visible(field_geysers[i].x, field_geysers[i].y)) {
+                    x = field_geysers[i].x - camx;
+                    y = field_geysers[i].y - camy + 12;
                     if (x > 0 && x < 240 && y > 12 && y < 120)
                         gfx_diamond(x, y, 6, 4, C_GREEN);
                 }
@@ -412,8 +445,12 @@ sc64_tile_background_done:
 #ifndef SC64_WORLD_DEPTH
     for (i = 0; i < MAX_BUILDINGS; i++)
 #ifdef SC64_IMPORTED_MISSION
-        if (b[i].alive)
+        if (b[i].alive) {
             draw_building_overlay(&b[i]);
+#ifdef SC64_SHIELD_FLASH_ENABLED
+            sc64_shield_flash_draw_actor(MAX_UNITS + i);
+#endif
+        }
     sc64_building_cycles = gba_clock() - profile_stage_start;
     profile_stage_start = gba_clock();
 #else
@@ -421,6 +458,9 @@ sc64_tile_background_done:
             draw_building_far_arc(&b[i]);
             draw_building_art(&b[i]);
             draw_building_overlay(&b[i]);
+#ifdef SC64_SHIELD_FLASH_ENABLED
+            sc64_shield_flash_draw_actor(MAX_UNITS + i);
+#endif
         }
 #endif
 #else
@@ -432,6 +472,9 @@ sc64_tile_background_done:
 #ifdef SC64_DIAGNOSTIC_TRACER_PROFILE
     sc64_tracer_profile_reset();
 #endif
+#ifdef SC64_TRACER_EMPTY_VIEW
+    sc64_tracer_view = SC64_TRACER_VIEW_UNCHECKED;
+#endif
 #ifdef SC64_WORLD_DEPTH
     sc64_draw_depth_ordered_actors();
 #else
@@ -439,13 +482,20 @@ sc64_tile_background_done:
 	if (u[i].alive && u[i].selected)
 	    draw_unit_pass(&u[i], 1);
     for (i = 0; i < MAX_UNITS; i++)
-	if (u[i].alive)
+	if (u[i].alive) {
 	    draw_unit(&u[i]);
+#ifdef SC64_SHIELD_FLASH_ENABLED
+            sc64_shield_flash_draw_actor(i);
+#endif
+        }
 #endif
 #ifndef SC64_DEATH_VFX_DISABLED
     draw_death_vfx(0);
 #endif
     draw_tracers_pass(1);
+#ifdef SC64_TRACER_EMPTY_VIEW
+    sc64_tracer_view = SC64_TRACER_VIEW_MAY_DRAW;
+#endif
 #if defined(SC64_SHARED_NUKE_PROBE) && !defined(SC64_WORLD_DEPTH)
     race_nuke_draw();
 #endif
@@ -544,8 +594,8 @@ sc64_tile_background_done:
         if (menu == B_REFINERY || menu == B_EXTRACTOR || menu == B_ASSIMILATOR) {
             int geyser = geyser_at(cx, cy);
             if (geyser >= 0) {
-                build_x = geysers[geyser].x;
-                build_y = geysers[geyser].y;
+                build_x = field_geysers[geyser].x;
+                build_y = field_geysers[geyser].y;
             }
         }
 #endif
