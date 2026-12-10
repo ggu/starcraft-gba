@@ -150,3 +150,21 @@ headless-runner: | build
 	$(CLANG) -std=gnu11 -O2 -Wall -Wextra -DM_CORE_GBA -DUSE_DEBUGGERS -DBUILD_STATIC -I"$(MGBA_SRC)/include" -I"$(MGBA_BUILD)/include" tools/sc64_headless_replay.c "$(MGBA_BUILD)/libmgba.a" $(HEADLESS_RUNNER_LIBS) -o build/sc64-headless-replay
 frontier-smoke:
 	$(PYTHON) tools/frontier_smoke.py $(FRONTIER_SMOKE_ARGS)
+
+# Full-population skirmish save resumed in a fresh process; see the fixture.
+.PHONY: test-frontier-dense-save
+build/test-frontier-dense-save: tests/frontier_dense_save.c $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) Makefile mk/frontier/Makefile $(FRONTIER_SIGHT_MASKS) | build
+	$(CLANG) -std=c11 -O1 -g -fsanitize=address,undefined -DGBA_HOST -Icommon $(ORIGINAL_SKIRMISH_FLAGS) -DSC_FRONTIER_FACTION=2 $< $(filter-out starcraft/game.c,$(STARCRAFT)) -o $@
+test-frontier-dense-save: build/test-frontier-dense-save
+	rm -rf build/frontier-dense-save && mkdir -p build/frontier-dense-save
+	./build/test-frontier-dense-save write build/frontier-dense-save
+	./build/test-frontier-dense-save resume build/frontier-dense-save
+test: test-frontier-dense-save
+
+# The same check on the Bulwark ARM ROM in the headless mGBA runner, with a
+# fresh process for the load. Prints SKIP without the runner. Not part of test.
+FRONTIER_HEADLESS_RUNNER ?= $(HOME)/.local/share/starcraft-playtest/sc64-headless-replay
+.PHONY: check-frontier-dense-save-arm
+check-frontier-dense-save-arm: frontier-bulwark
+	rm -rf build/frontier-dense-save-arm
+	$(PYTHON) tools/frontier_dense_save_replay.py --runner "$(FRONTIER_HEADLESS_RUNNER)" --output build/frontier-dense-save-arm

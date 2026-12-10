@@ -1,5 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Shared save and load entry points, included by game.c. */
+#ifndef SC64_RACES
+static int raw_game_save_apply(int apply);
+#endif
 static int
 save_game(void)
 {
@@ -82,6 +85,8 @@ save_game(void)
 #elif defined(SC_ORIGINAL_SKIRMISH)
     data.skirmish_map = original_skirmish_map;
 #endif
+    /* Never report a save the loader would refuse; keep the last good one. */
+    if (!raw_game_save_apply(0)) return 0;
 #ifdef SC64_MINERAL_FIFO
     if (mineral_fifo_enabled && !worker_mineral_fifo_encode()) return 0;
     int saved = have_previous
@@ -142,6 +147,14 @@ raw_game_save_apply(int apply)
 #else
     if (!save_read(&data, sizeof(data), SAVE_VERSION) || data.version != SAVE_VERSION)
 	return 0;
+    return raw_game_save_apply(1);
+}
+
+/* With apply clear, only checks the record in data. save_game() uses that
+ * to refuse a record the loader would reject. */
+static int
+raw_game_save_apply(int apply)
+{
 #endif
     int i, j, computed_supply = 0, computed_cap =
 #if defined(SC64_BACKWATER) || defined(SC64_SKIRMISH) || defined(SC64_RACES)
@@ -214,9 +227,7 @@ raw_game_save_apply(int apply)
 	data.train_type < U_MARINE || data.train_type > U_MEDIC ||
 	data.weapons_level < 0 || data.weapons_level > 2 || data.armor_level < 0 || data.armor_level > 2)
 	return 0;
-#ifdef SC64_MINERAL_FIFO
     if (!apply) return 1;
-#endif
     memcpy(u, data.units, sizeof(u));
     /* Older non-race saves recorded the current upgrade in newly spawned
      * units. Armor is derived from type and the live upgrade is applied on

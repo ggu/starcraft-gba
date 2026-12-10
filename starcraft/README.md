@@ -57,7 +57,9 @@ the computers fight each other as well as you. In CPU Team, they target
 you while keeping separate forces and resource banks. Press Up from the
 Map row to reach Mode directly. A starts the match and B loads a saved
 match. Pause and save to retain the mode, lineup, and live match on that
-cartridge. Victory requires eliminating the other players' remaining
+cartridge. A save holds every unit and building slot. If the match cannot
+be saved, for example above 100,000 gas, the pause menu shows SAVE FAILED
+and keeps the previous save. Victory requires eliminating the other players' remaining
 units and buildings.
 
 Run `./dev play frontier-foundry` to open Foundry in mGBA, or substitute
