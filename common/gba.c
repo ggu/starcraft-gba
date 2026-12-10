@@ -1743,17 +1743,39 @@ FRONTIER_HOT void gfx_repeat_scanline(int y, int height, const u32 *source)
     height = bottom - y;
 #endif
     volatile u16 *row = pixels + y * 120;
-    for (int i = 0; i < height; ++i, row += 120) {
 #ifdef GBA_HOST
+    for (int i = 0; i < height; ++i, row += 120) {
         for (int x = 0; x < 120; ++x)
             row[x] = (u16)(source[x / 2] >> ((x & 1) * 16));
-#else
-        REG32(0x040000d4) = (u32)source;
-        REG32(0x040000d8) = (u32)row;
-        REG32(0x040000dc) = 0x84000000u | 60u;
-        while (REG32(0x040000dc) & 0x80000000u) {}
-#endif
     }
+#else
+    if (height <= 0) return;
+    /* Column by column: load eight words of the scanline once and store
+     * them to every row, then the last four. A word store to VRAM costs
+     * what the DMA's write costs, without its source read or its setup. */
+    const u32 *src = source;
+    volatile u16 *dst = row;
+    __asm__ volatile(
+        "mov r3, #7\n"
+        "1: ldmia %[src]!, {r4-r11}\n\t"
+        "mov ip, %[dst]\n\t"
+        "mov lr, %[height]\n"
+        "2: stmia ip, {r4-r11}\n\t"
+        "add ip, ip, #240\n\t"
+        "subs lr, lr, #1\n\t"
+        "bne 2b\n\t"
+        "add %[dst], %[dst], #32\n\t"
+        "subs r3, r3, #1\n\t"
+        "bne 1b\n\t"
+        "ldmia %[src], {r4-r7}\n"
+        "3: stmia %[dst], {r4-r7}\n\t"
+        "add %[dst], %[dst], #240\n\t"
+        "subs %[height], %[height], #1\n\t"
+        "bne 3b"
+        : [src] "+&r"(src), [dst] "+&r"(dst), [height] "+&r"(height)
+        :
+        : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "ip", "lr", "cc", "memory");
+#endif
 }
 #endif
 
