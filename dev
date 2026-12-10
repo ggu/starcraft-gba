@@ -1264,6 +1264,10 @@ def status(profile: str, *, include_built: bool = True) -> int:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["probes"] and not {"-h", "--help"} & set(sys.argv[2:3]):
+        # Options go to tools/frontier_window_probe.py pack unchanged.
+        return subprocess.run([sys.executable, str(ROOT / "tools" / "frontier_window_probe.py"), "pack",
+                               *sys.argv[2:]], cwd=ROOT, check=False).returncode
     if sys.argv[1:2] == ["parity"] and not {"-h", "--help"} & set(sys.argv[2:3]):
         # Options go to tools/sc64_parity.py unchanged (argparse would take --accept as its own).
         return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_parity.py"), *sys.argv[2:]],
@@ -1284,6 +1288,11 @@ def main() -> int:
         "parity", help="N64 parity: ROM-table differ and captured scenarios (tools/sc64_parity.py)",
         description="Thin wrapper over tools/sc64_parity.py; options are passed through (--accept, --explain ID, --keep DIR).")
     parity.add_argument("rest", nargs=argparse.REMAINDER, help="options for tools/sc64_parity.py")
+    probes = commands.add_parser(
+        "probes", help="build and check the Frontier handheld window probes (tools/frontier_window_probe.py pack)",
+        description="Thin wrapper over tools/frontier_window_probe.py pack; options are passed through "
+                    "(--output DIR --runner RUNNER --compare-ref 7b7bdb0c).")
+    probes.add_argument("rest", nargs=argparse.REMAINDER, help="options for tools/frontier_window_probe.py pack")
     release = commands.add_parser(
         "release", help="check, package, copy and verify release ROMs (tools/sc64_release.py)",
         description="Thin wrapper over tools/sc64_release.py; options after the action are passed through.")
@@ -1294,6 +1303,9 @@ def main() -> int:
         if args.command == "release":
             return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_release.py"),
                                    args.action, *args.rest], cwd=ROOT, check=False).returncode
+        if args.command == "probes":
+            return subprocess.run([sys.executable, str(ROOT / "tools" / "frontier_window_probe.py"), "pack",
+                                   *args.rest], cwd=ROOT, check=False).returncode
         if args.command == "parity":
             return subprocess.run([sys.executable, str(ROOT / "tools" / "sc64_parity.py"), *args.rest],
                                   cwd=ROOT, check=False).returncode

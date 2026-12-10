@@ -1,0 +1,49 @@
+{
+ "about": "Self-running handheld probes for windows of tests/frontier_dense_benchmarks.json (tools/frontier_window_probe.py). Ticks are the game ticks of the first and last measured update; a warm probe loads a pause-menu save made after save_update inputs.",
+ "windows": {
+  "full-melee": {
+   "first_game_tick": 23794,
+   "last_game_tick": 23994,
+   "warm": {
+    "lead": 300,
+    "save_update": 23995,
+    "menu_last": 3,
+    "save_sha256": "679cf765cb0c67c153804a2d49f4be0f1bdbe2aee359f1810781bf5be39ca2ae"
+   }
+  },
+  "combat-effects": {
+   "first_game_tick": 24078,
+   "last_game_tick": 24677,
+   "warm": {
+    "lead": 300,
+    "save_update": 24325,
+    "menu_last": 1,
+    "save_sha256": "5dbc6c2e5b76ef03aebbb6abfc5c15678de55e3a62f555d639796ff2d7ee7522"
+   }
+  },
+  "mass-move": {
+   "first_game_tick": 41788,
+   "last_game_tick": 42388,
+   "warm": {
+    "lead": 300,
+    "save_update": 42549,
+    "menu_last": 1,
+    "save_sha256": "c51c9ab470782320df6a05199362e3ba25f2a70b0d14a6c5381ce93e97040392"
+   }
+  },
+  "crowded-routes": {
+   "first_game_tick": 41051,
+   "last_game_tick": 41650,
+   "warm": {
+    "lead": 300,
+    "save_update": 41795,
+    "menu_last": 1,
+    "save_sha256": "ab636b25048fbc8c9ecb87b5b3cae180465aa2570b12a6a92384d480477b0a31"
+   }
+  },
+  "worker-economy": {
+   "first_game_tick": 2435,
+   "last_game_tick": 3021
+  }
+ }
+}
