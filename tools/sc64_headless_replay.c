@@ -18,7 +18,10 @@
  * FNV-1a hashes of the displayed frame (pixels), and of the Mode 4 page
  * that DISPCNT selects plus the palette. PC1 also keeps per-PC cycles for
  * each category 0..31 (IRQ counts as 31) in the whole 256 KiB ROM and IWRAM; PDC dumps them
- * as "category pc cycles" lines ending with END. */
+ * as "category pc cycles" lines ending with END. PR<lo>,<hi>,<id> maps a
+ * code range to id 1..4095; PF then prints "FUNCS c0 c1 ... cN", the
+ * profiled (not excluded) cycles of each id since the last PF, id 0 being
+ * code outside every range, and resets them. */
 #include <mgba/core/core.h>
 #include <mgba/core/log.h>
 #include <mgba/core/timing.h>
@@ -74,8 +77,17 @@ static uint8_t *anchor_rom, *anchor_iwram;
 static unsigned anchor_current;
 static uint64_t anchor_cycles[65], prof_exclude;
 static uint64_t *cat_rom, *cat_iwram;
+/* Optional function ranges (PR): per-range self cycles, read and cleared by PF. */
+static uint16_t *fn_rom, *fn_iwram;
+static unsigned fn_max;
+static uint64_t fn_acc[4096];
 static void prof_bucket(uint32_t pc, uint64_t cycles, unsigned category) {
     if (category < 64 && (prof_exclude >> category & 1)) return;
+    if (fn_rom) {
+        if (pc >= 0x08000000u && pc < 0x08040000u) fn_acc[fn_rom[(pc - 0x08000000u) >> 1]] += cycles;
+        else if (pc >= 0x03000000u && pc < 0x03008000u) fn_acc[fn_iwram[(pc - 0x03000000u) >> 1]] += cycles;
+        else fn_acc[0] += cycles;
+    }
     if (pc >= 0x08000000u && pc < 0x08040000u) prof_rom[(pc - 0x08000000u) >> 1] += cycles;
     else if (pc >= 0x03000000u && pc < 0x03008000u) prof_iwram[(pc - 0x03000000u) >> 1] += cycles;
     else if (pc >= 0x02000000u && pc < 0x02040000u) prof_ewram[(pc - 0x02000000u) >> 1] += cycles;
@@ -272,6 +284,23 @@ int main(int argc, char **argv) {
             int ok = number(&q,16,&hi) && *q++ == ',' && number(&q,16,&lo) && !*q;
             if (ok) prof_exclude = ((uint64_t)hi << 32) | lo;
             puts(ok ? "OK" : "ERR mask");
+        } else if (line[0] == 'P' && line[1] == 'R') {
+            const char *q = line + 2; uint32_t lo = 0, hi = 0, id = 0;
+            if (!fn_rom) { fn_rom = calloc(0x20000u, 2); fn_iwram = calloc(0x4000u, 2); }
+            int ok = fn_rom && fn_iwram && number(&q,16,&lo) && *q++ == ',' && number(&q,16,&hi) &&
+                     *q++ == ',' && number(&q,10,&id) && !*q && id >= 1 && id < 4096 && lo < hi && !(lo & 1);
+            if (ok && lo >= 0x08000000u && hi <= 0x08040000u)
+                for (uint32_t a = lo; a < hi; a += 2) fn_rom[(a - 0x08000000u) >> 1] = (uint16_t)id;
+            else if (ok && lo >= 0x03000000u && hi <= 0x03008000u)
+                for (uint32_t a = lo; a < hi; a += 2) fn_iwram[(a - 0x03000000u) >> 1] = (uint16_t)id;
+            else ok = 0;
+            if (ok && id > fn_max) fn_max = id;
+            puts(ok ? "OK" : "ERR range");
+        } else if (!strcmp(line, "PF")) {
+            printf("FUNCS");
+            for (unsigned i = 0; i <= fn_max; ++i) printf(" %" PRIu64, fn_acc[i]);
+            putchar('\n');
+            memset(fn_acc, 0, sizeof fn_acc);
         } else if (!strcmp(line, "PH")) { frame_hash(core);
         } else if (!strcmp(line, "PC1")) {
             if (!cat_rom) { cat_rom = calloc(32u * 0x20000u, 8); cat_iwram = calloc(32u * 0x4000u, 8); }

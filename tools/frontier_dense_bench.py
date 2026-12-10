@@ -194,10 +194,16 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
             profile_command(replay, f"PX0,{1 << CAT['update']:x}")
         if by_category:
             profile_command(replay, "PC1")
+            fn_names, fn_ranges = function_ranges(elf)
+            for lo, hi, ident in fn_ranges:
+                profile_command(replay, f"PR{lo:x},{hi:x},{ident}")
+            fn_updates = []
         if profile or frame:
             profile_command(replay, "PS")
             profile_command(replay, "P1")
             profile_command(replay, "PG")
+            if by_category:
+                profile_command(replay, "PF")
         start_clock = replay.clock()
 
         def observe(update):
@@ -219,6 +225,8 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
                 counts = [int(x) for x in profile_command(replay, "PG").split()[1:]]
                 cycles = frame_cycles(counts)
                 fields = profile_command(replay, "PH").split()
+                if by_category:
+                    fn_updates.append([int(x) for x in profile_command(replay, "PF").split()[1:]])
                 frames.append({"update": update - shift, "frame": frame_no, "screen": samples[-1]["screen"],
                                "shown_hash": fields[1], "page_hash": fields[2], "dispcnt": fields[3],
                                "flip_epoch": read("last_flip_epoch"), "cycles": cycles})
@@ -257,6 +265,7 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
         result["frame_anchors"] = anchor_report
         if by_category:
             result["category_profile"] = category_profile(category_dump, elf, len(frames))
+            result["function_profile"] = function_profile(fn_names, fn_updates)
     if prof is not None:
         by_func, sp = prof
         if frame:
@@ -507,6 +516,51 @@ def frame_anchors(elf):
         else:
             merged.append([lo, hi, category])
     return [tuple(m) for m in merged], report
+
+
+def function_ranges(elf):
+    """Names and [(start, end, id)] code ranges for the per-update function
+    profile: every function, and game_render split by the innermost
+    function inlined at each instruction (named game_render:<function>)."""
+    names, ranges, render = [], [], None
+    for start, size, name in functions(elf):
+        if size < 2 or not (0x08000000 <= start < 0x08040000 or 0x03000000 <= start < 0x03008000):
+            continue
+        if name == "game_render":
+            render = (start, size)
+            continue
+        names.append(name)
+        ranges.append([start, start + size, len(names)])
+    ids = {}
+    spans_ = instruction_addresses(elf, *render)
+    chains = inline_chains(elf, [a for a, _ in spans_])
+    for address, end in spans_:
+        name = "game_render:" + (chains.get(address) or ["game_render"])[0]
+        if name not in ids:
+            names.append(name)
+            ids[name] = len(names)
+        if ranges and ranges[-1][1] == address and ranges[-1][2] == ids[name]:
+            ranges[-1][1] = end
+        else:
+            ranges.append([address, end, ids[name]])
+    if len(names) >= 4096:
+        raise RuntimeError("too many functions for the runner's range table")
+    return ["(outside)"] + names, [tuple(r) for r in ranges]
+
+
+def function_profile(names, updates, top=60):
+    """Self cycles outside game_update per update for each function: mean,
+    p95 and max over the window, largest mean first."""
+    rows = []
+    for i, name in enumerate(names):
+        values = sorted(row[i] if i < len(row) else 0 for row in updates)
+        if not values or not values[-1]:
+            continue
+        mean = sum(values) / len(values)
+        rows.append([name, round(mean), values[min(len(values) - 1, (len(values) * 95 + 99) // 100 - 1)],
+                     values[-1]])
+    rows.sort(key=lambda r: -r[1])
+    return {"columns": ["function", "mean", "p95", "max"], "rows": rows[:top]}
 
 
 def category_profile(dump, elf, updates):
