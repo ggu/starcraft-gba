@@ -1,51 +1,51 @@
 {
   "about": "Budgets for tools/frontier_pace_gate.py (make frontier-pace). Cycle budgets are emulated mGBA cycles per update of total busy time over the benchmark window (all cartridges share one budget); memory budgets are bytes from the linked ELF. budget = measured + ceil(measured * margin / 100). Refresh with ./dev pace --update-budgets and review the diff.",
-  "source_commit": "edc663bd41bbd246ab1654be3fcd044d0522749d",
+  "source_commit": "47baae883c98c4605c2dce017c5aaaa1ee25bab4",
   "measured_with": "mGBA 0.10.5 headless profiling runner (tools/sc64_headless_replay.c, -DSC64_HEADLESS_PROFILE)",
   "deadline_cycles": 561792,
   "cycle_margin_percent": 3.0,
   "memory_margin_percent": {"rom_text_bytes": 1.0, "iwram_code_and_data_bytes": 0.0, "ewram_data_bytes": 1.0, "ewram_bss_bytes": 1.0},
   "cycles": {
     "combat-effects": {
-      "busy_max": {"measured": 430385, "budget": 443297},
-      "busy_p95": {"measured": 375954, "budget": 387233}
+      "busy_max": {"measured": 422992, "budget": 435682},
+      "busy_p95": {"measured": 366872, "budget": 377879}
     },
     "crowded-routes": {
-      "busy_max": {"measured": 366371, "budget": 377363},
-      "busy_p95": {"measured": 332030, "budget": 341991}
+      "busy_max": {"measured": 361884, "budget": 372741},
+      "busy_p95": {"measured": 322636, "budget": 332316}
     },
     "full-melee": {
-      "busy_max": {"measured": 409043, "budget": 421315},
-      "busy_p95": {"measured": 389146, "budget": 400821}
+      "busy_max": {"measured": 400584, "budget": 412602},
+      "busy_p95": {"measured": 380935, "budget": 392364}
     },
     "mass-move": {
-      "busy_max": {"measured": 428689, "budget": 441550},
-      "busy_p95": {"measured": 226885, "budget": 233692}
+      "busy_max": {"measured": 388327, "budget": 399977},
+      "busy_p95": {"measured": 221277, "budget": 227916}
     },
     "worker-economy": {
-      "busy_max": {"measured": 233483, "budget": 240488},
-      "busy_p95": {"measured": 184592, "budget": 190130}
+      "busy_max": {"measured": 229035, "budget": 235907},
+      "busy_p95": {"measured": 177717, "budget": 183049}
     }
   },
   "memory": {
     "bulwark": {
-      "rom_text_bytes": {"measured": 117544, "budget": 118720},
-      "iwram_code_and_data_bytes": {"measured": 20904, "budget": 20904},
+      "rom_text_bytes": {"measured": 117896, "budget": 119075},
+      "iwram_code_and_data_bytes": {"measured": 20720, "budget": 20720},
       "ewram_data_bytes": {"measured": 72, "budget": 73},
-      "ewram_bss_bytes": {"measured": 85556, "budget": 86412}
+      "ewram_bss_bytes": {"measured": 86104, "budget": 86966}
     },
     "foundry": {
-      "rom_text_bytes": {"measured": 117504, "budget": 118680},
-      "iwram_code_and_data_bytes": {"measured": 20904, "budget": 20904},
+      "rom_text_bytes": {"measured": 117856, "budget": 119035},
+      "iwram_code_and_data_bytes": {"measured": 20720, "budget": 20720},
       "ewram_data_bytes": {"measured": 72, "budget": 73},
-      "ewram_bss_bytes": {"measured": 85556, "budget": 86412}
+      "ewram_bss_bytes": {"measured": 86104, "budget": 86966}
     },
     "rovers": {
-      "rom_text_bytes": {"measured": 117520, "budget": 118696},
-      "iwram_code_and_data_bytes": {"measured": 20904, "budget": 20904},
+      "rom_text_bytes": {"measured": 117872, "budget": 119051},
+      "iwram_code_and_data_bytes": {"measured": 20720, "budget": 20720},
       "ewram_data_bytes": {"measured": 72, "budget": 73},
-      "ewram_bss_bytes": {"measured": 85556, "budget": 86412}
+      "ewram_bss_bytes": {"measured": 86104, "budget": 86966}
     }
   },
-  "rom_sha256": {"bulwark": "8a849cffa6b2e4c6cdd8a6ce7bc8e1c6acc54fe453078ce17dd30b47dee6ac66", "foundry": "27d700620fe8c09a011cb09e648f111d3d6840b8d1b43ecda0f3ddeaa895d0ce", "rovers": "f9bf50629987b4da399c479bbff14b15aa0dbaa8671512604dbe10e8cbaea6d8"}
+  "rom_sha256": {"bulwark": "99881aca19a88290712df2b1ecc556b1ab626b045935cad3c4a289113f235032", "foundry": "2fdf4e17ed1dc752f306ac51cde72ee7ba62df68e4f3506cf20d463435078662", "rovers": "e71cdeb42e6382a8b110b0adebeb9963977bd2770d31e15df01e9717ce40b618"}
 }
