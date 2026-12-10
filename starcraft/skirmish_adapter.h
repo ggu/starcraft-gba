@@ -649,15 +649,31 @@ skirmish_init(void)
 }
 
 #ifdef SC_ORIGINAL_SKIRMISH
+/* The live, in-world patches within the search radius of a depot, in
+ * patch order. */
 static int
-skirmish_find_home_patch(const Unit *worker, int depot)
+skirmish_home_patches(int depot, u8 *patches)
 {
-    int best = -1, best_distance = 0x7fffffff;
+    _Static_assert(MAX_MINERALS <= 256, "patch numbers fit a byte");
+    int count = 0;
     for (int patch = 0; patch < MAX_MINERALS; ++patch) {
         int x = m[patch].x, y = m[patch].y;
         if (m[patch].amount <= 0 || x < 0 || y < 0 || x >= WORLD_W || y >= WORLD_H ||
             dist2(b[depot].x, b[depot].y, x, y) >
                 SC64_MINERAL_SEARCH_RADIUS * SC64_MINERAL_SEARCH_RADIUS) continue;
+        patches[count++] = (u8)patch;
+    }
+    return count;
+}
+
+/* The nearest of those patches with a route from the worker; the lowest
+ * patch on ties. */
+static int
+skirmish_find_home_patch(const Unit *worker, const u8 *patches, int count)
+{
+    int best = -1, best_distance = 0x7fffffff;
+    for (int k = 0; k < count; ++k) {
+        int patch = patches[k], x = m[patch].x, y = m[patch].y;
         int distance = dist2(worker->x, worker->y, x, y), next_x, next_y;
         if (distance >= best_distance ||
             !path_next_tile(worker->x, worker->y, x, y, &next_x, &next_y)) continue;
@@ -667,17 +683,22 @@ skirmish_find_home_patch(const Unit *worker, int depot)
     return best;
 }
 
+/* The patch filter does not depend on the worker, and within the pulse no
+ * mineral or depot changes (assigning a worker writes only the worker),
+ * so the first idle worker's filter serves the rest. */
 static void
 skirmish_recover_idle_miners(int owner)
 {
     int depot = owner_command_center(owner);
     if (depot < 0) return;
-    int slot;
+    u8 patches[MAX_MINERALS];
+    int count = -1, slot;
     SKIRMISH_PLANNER_SLOTS(slot, owner) {
         Unit *worker = &u[slot];
         if (!worker->alive || worker->owner != owner || worker->type != U_SCV ||
             worker->order != ORDER_IDLE) continue;
-        int patch = skirmish_find_home_patch(worker, depot);
+        if (count < 0) count = skirmish_home_patches(depot, patches);
+        int patch = skirmish_find_home_patch(worker, patches, count);
         if (patch < 0) continue;
         worker->order = ORDER_MINE;
         worker->target = patch;
