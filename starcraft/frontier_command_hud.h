@@ -66,6 +66,15 @@ frontier_command_key(int key[FRONTIER_COMMAND_KEY_WORDS])
         key[1] = 6;
         key[4] = ui_selected;
         int first = -1;
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+        if (ui_group_valid) {
+            /* field_ui_refresh() summed the same units this frame. */
+            first = ui_group_first;
+            for (int t = 0; t <= U_MEDIC; ++t) key[5 + t] = ui_group_types[t];
+            key[9] = ui_group_hp;
+            key[10] = ui_group_maxhp;
+        } else
+#endif
         for (int i = 0; i < MAX_UNITS; ++i)
             if (u[i].alive && u[i].selected) {
                 if (first < 0) first = i;
@@ -274,6 +283,9 @@ frontier_draw_hud_commands(void)
     }
     int key[FRONTIER_COMMAND_KEY_WORDS] = {0};
     frontier_command_key(key);
+#ifndef SC64_FIELD_CURSOR_QUERY_REFERENCE
+    ui_group_valid = 0;
+#endif
     int copied = 0;
     int page_valid = frontier_command_pages[page].valid &&
                      frontier_command_pages[page].generation == gfx_clear_generation(page);

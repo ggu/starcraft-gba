@@ -1203,12 +1203,19 @@ void gfx_blit_sprite_mapped(int x,int y,int width,int height,const u8 *src,
 #if defined(SC64_UNIT_WORD_SPRITES) || defined(SC_FRONTIER_PACKED_ACTORS)
 /* Phase-aligned four-pixel raster for prepacked unit frames.
  * Transparent lanes are zero-padded at frame edges. */
+#ifdef SC_FRONTIER_PACKED_ACTORS
+/* The raster of a frame whose fields gfx_blit_sprite_words() accepts. */
+static inline __attribute__((always_inline)) void
+gfx_blit_sprite_words_valid(int x,int y,const GbaSpriteWordFrame *frame) {
+ if(x>=240||x<=-(int)frame->width||y>=160||y<=-(int)frame->height)return;
+#else
 HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  if(!frame||!frame->width||!frame->height||frame->width>256||
     frame->height>256||x>=240||x<=-(int)frame->width||
     y>=160||y<=-(int)frame->height)return;
  if(!frame->phase_words[0]||!frame->phase_words[1]||
     !frame->phase_words[2]||!frame->phase_words[3])return;
+#endif
 #ifdef SC64_UNIT_WORD_SPRITE_DIAGNOSTICS
  ++gfx_sprite_words_calls;
 #endif
@@ -1238,35 +1245,39 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
  /* Branch into the suffix that draws the visible groups. The last group
   * is one word before end, including when the sprite was clipped. */
  if(count <= 4) {
-  for(int dy=top;dy<bottom;dy++) {
-   volatile word *dst=(volatile word *)dst_row;
-   const u32 *src=(const u32 *)src_row;
-   volatile word *end = dst + count;
-   __asm__ volatile(
-    "cmp %[count], #3\n\t"
-    "bhi 1f\n\t"
-    "beq 2f\n\t"
-    "cmp %[count], #2\n\t"
-    "beq 3f\n\t"
-    "b 4f\n\t"
-    ".irp group,1,2,3,4\n\t"
-    "\\group:\n\t"
-    "ldmia %[src]!, {r2, r3}\n\t"
-    "cmp r3, #0\n\t"
-    "beq 9f\n\t"
-    "cmn r3, #1\n\t"
-    "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
-    "bicne ip, ip, r3\n\t"
-    "orrne r2, r2, ip\n\t"
-    "str r2, [%[end], #-(20 - 4 * \\group)]\n"
-    "9:\n\t"
-    ".endr\n"
-    : [src] "+&r"(src)
-    : [end] "r"(end), [count] "r"(count)
-    : "r2", "r3", "ip", "cc", "memory");
-   src_row+=groups*2*sizeof(u32);
-   dst_row+=240;
-  }
+  /* Every row enters the same suffix, so its address is taken once: each
+   * group is eight instructions, and the row loop jumps back to it. The
+   * last group is one word before end. A clipped sprite skips the source
+   * groups its rows leave out. */
+  const u32 *src=(const u32 *)src_row;
+  volatile word *end=(volatile word *)dst_row + count;
+  unsigned rows=(unsigned)(bottom-top);
+  unsigned skip=(unsigned)(groups-(int)count)*2u*sizeof(u32);
+  unsigned entry=4u-count;
+  __asm__ volatile(
+   /* lr holds the entry group's address; no stack or call is involved. */
+   "adr lr, 1f\n\t"
+   "add lr, lr, %[entry], lsl #5\n\t"
+   "bx lr\n"
+   "1:\n\t"
+   ".irp group,1,2,3,4\n\t"
+   "ldmia %[src]!, {r2, r3}\n\t"
+   "cmp r3, #0\n\t"
+   "beq 9f\n\t"
+   "cmn r3, #1\n\t"
+   "ldrne ip, [%[end], #-(20 - 4 * \\group)]\n\t"
+   "bicne ip, ip, r3\n\t"
+   "orrne r2, r2, ip\n\t"
+   "str r2, [%[end], #-(20 - 4 * \\group)]\n"
+   "9:\n\t"
+   ".endr\n\t"
+   "add %[end], %[end], #240\n\t"
+   "add %[src], %[src], %[skip]\n\t"
+   "subs %[rows], %[rows], #1\n\t"
+   "bxne lr"
+   : [src] "+&r"(src), [end] "+&r"(end), [rows] "+&r"(rows)
+   : [skip] "r"(skip), [entry] "r"(entry)
+   : "r2", "r3", "ip", "lr", "cc", "memory");
   return;
  }
 #endif
@@ -1305,6 +1316,19 @@ HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
   dst_row+=240;
  }
 }
+#ifdef SC_FRONTIER_PACKED_ACTORS
+HOT void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame) {
+ if(!frame||!frame->width||!frame->height||frame->width>256||frame->height>256)return;
+ if(!frame->phase_words[0]||!frame->phase_words[1]||
+    !frame->phase_words[2]||!frame->phase_words[3])return;
+ gfx_blit_sprite_words_valid(x,y,frame);
+}
+/* The Frontier bodies are constant frames that meet those checks
+ * (frontier_body_words.h asserts their sizes), so they skip the reads. */
+HOT void gfx_blit_body_words(int x,int y,const GbaSpriteWordFrame *frame) {
+ gfx_blit_sprite_words_valid(x,y,frame);
+}
+#endif
 #endif
 #if defined(D2_DEN_OF_EVIL) || defined(GBA_HOST)
 /* Transparent nearest-neighbour 2x sprite expansion for the Den scene. */
@@ -1743,17 +1767,39 @@ FRONTIER_HOT void gfx_repeat_scanline(int y, int height, const u32 *source)
     height = bottom - y;
 #endif
     volatile u16 *row = pixels + y * 120;
-    for (int i = 0; i < height; ++i, row += 120) {
 #ifdef GBA_HOST
+    for (int i = 0; i < height; ++i, row += 120) {
         for (int x = 0; x < 120; ++x)
             row[x] = (u16)(source[x / 2] >> ((x & 1) * 16));
-#else
-        REG32(0x040000d4) = (u32)source;
-        REG32(0x040000d8) = (u32)row;
-        REG32(0x040000dc) = 0x84000000u | 60u;
-        while (REG32(0x040000dc) & 0x80000000u) {}
-#endif
     }
+#else
+    if (height <= 0) return;
+    /* Column by column: load eight words of the scanline once and store
+     * them to every row, then the last four. A word store to VRAM costs
+     * what the DMA's write costs, without its source read or its setup. */
+    const u32 *src = source;
+    volatile u16 *dst = row;
+    __asm__ volatile(
+        "mov r3, #7\n"
+        "1: ldmia %[src]!, {r4-r11}\n\t"
+        "mov ip, %[dst]\n\t"
+        "mov lr, %[height]\n"
+        "2: stmia ip, {r4-r11}\n\t"
+        "add ip, ip, #240\n\t"
+        "subs lr, lr, #1\n\t"
+        "bne 2b\n\t"
+        "add %[dst], %[dst], #32\n\t"
+        "subs r3, r3, #1\n\t"
+        "bne 1b\n\t"
+        "ldmia %[src], {r4-r7}\n"
+        "3: stmia %[dst], {r4-r7}\n\t"
+        "add %[dst], %[dst], #240\n\t"
+        "subs %[height], %[height], #1\n\t"
+        "bne 3b"
+        : [src] "+&r"(src), [dst] "+&r"(dst), [height] "+&r"(height)
+        :
+        : "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "ip", "lr", "cc", "memory");
+#endif
 }
 #endif
 

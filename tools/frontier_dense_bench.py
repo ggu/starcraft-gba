@@ -194,10 +194,16 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
             profile_command(replay, f"PX0,{1 << CAT['update']:x}")
         if by_category:
             profile_command(replay, "PC1")
+            fn_names, fn_ranges = function_ranges(elf)
+            for lo, hi, ident in fn_ranges:
+                profile_command(replay, f"PR{lo:x},{hi:x},{ident}")
+            fn_updates = []
         if profile or frame:
             profile_command(replay, "PS")
             profile_command(replay, "P1")
             profile_command(replay, "PG")
+            if by_category:
+                profile_command(replay, "PF")
         start_clock = replay.clock()
 
         def observe(update):
@@ -219,6 +225,8 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
                 counts = [int(x) for x in profile_command(replay, "PG").split()[1:]]
                 cycles = frame_cycles(counts)
                 fields = profile_command(replay, "PH").split()
+                if by_category:
+                    fn_updates.append([int(x) for x in profile_command(replay, "PF").split()[1:]])
                 frames.append({"update": update - shift, "frame": frame_no, "screen": samples[-1]["screen"],
                                "shown_hash": fields[1], "page_hash": fields[2], "dispcnt": fields[3],
                                "flip_epoch": read("last_flip_epoch"), "cycles": cycles})
@@ -257,6 +265,7 @@ def capture(bench, tape, runner, output, cartridge, *, profile=False, digest=Tru
         result["frame_anchors"] = anchor_report
         if by_category:
             result["category_profile"] = category_profile(category_dump, elf, len(frames))
+            result["function_profile"] = function_profile(fn_names, fn_updates)
     if prof is not None:
         by_func, sp = prof
         if frame:
@@ -334,16 +343,22 @@ def compare(a, b):
 # executed, so a shared helper such as gfx_rect counts toward the pass that
 # called it. Anchors are game_update, audio_update, main, the presentation
 # entry points, every instruction of game_render (classified by its DWARF
-# inline chain) and out-of-line draw helpers that only draw code calls.
+# inline chain) and out-of-line functions named like a pass that only draw
+# code calls. A call counts whether it is a bl or a long call through the
+# literal pool: the IWRAM passes of the Frontier cartridges are reached only
+# the second way, and LTO moves helpers in and out of game_render. The
+# audio observer that game_render runs first counts as audio, and the field
+# UI (cursor, selection box, command menu and the cursor queries of
+# field_ui_refresh) as field_ui, so render_other is draw_map's own glue.
 FRAME_CATEGORIES = {
     0: "unanchored", 1: "update", 2: "audio", 3: "loop", 4: "clear",
     5: "terrain", 6: "static", 7: "units", 8: "effects", 9: "hud",
     10: "minimap", 11: "overlay", 12: "render_other", 13: "present", 14: "idle",
-    64: "irq",
+    15: "field_ui", 64: "irq",
 }
 CAT = {name: number for number, name in FRAME_CATEGORIES.items()}
 DRAW_CATEGORIES = ("clear", "terrain", "static", "units", "effects", "hud", "minimap",
-                   "overlay", "render_other", "present")
+                   "field_ui", "overlay", "render_other", "present")
 TWO_VBLANKS = 2 * 280896
 # Innermost matching function of an inline chain wins.
 DRAW_RULES = [
@@ -356,7 +371,12 @@ DRAW_RULES = [
     (re.compile(r"^(draw_building|draw_map_static|draw_map_mineral|draw_map_geyser|"
                 r"building_art_in_view|mineral_in_view|geyser_in_view)"), "static"),
     (re.compile(r"^(draw_hud|frontier_draw_hud|frontier_command|draw_pause|draw_result|"
-                r"frontier_group_patch|field_ui_draw)"), "hud"),
+                r"frontier_group_patch|field_ui_draw_pause)"), "hud"),
+    # The field's cursor, selection box, command menu and the selection and
+    # target queries that field_ui_refresh() runs before the map is drawn.
+    (re.compile(r"^(field_ui_(?!draw_pause)|selection_target|ui_hostile_at|find_selected_worker|ui_site_problem|"
+                r"construction_resume_target|frontier_draw_command_menu|frontier_menu_count|"
+                r"frontier_field_mark_ui|command_ring_draw|field_controls_draw)"), "field_ui"),
     (re.compile(r"^game_audio"), "audio"),
     (re.compile(r"^(frontier_\w+_draw|draw_title|frontier_title_draw)$"), "overlay"),
 ]
@@ -403,9 +423,13 @@ def inline_chains(elf, addresses):
 
 
 def direct_callers(elf, funcs):
-    """Map each function name to the set of functions holding a bl/b to it (veneers resolved)."""
+    """Map each function name to the set of functions that call it: a bl/b to it
+    (veneers resolved), or its address in their literal pool. Calls between ROM
+    and IWRAM, and every call under -mlong-calls, load the target from the pool
+    and branch through a ``bx rN`` stub, so a bl alone misses them."""
     out = subprocess.run(["arm-none-eabi-objdump", "-d", str(elf)], check=True,
                          capture_output=True, text=True).stdout
+    by_address = {start: name for name, (start, size) in funcs.items() if size}
     callers, current = {}, None
     for line in out.splitlines():
         m = re.match(r"^[0-9a-f]+ <([^>]+)>:$", line)
@@ -415,6 +439,13 @@ def direct_callers(elf, funcs):
         m = re.search(r"\tbl?x?\t[0-9a-f]+ <([^>+]+)>", line)
         if m and current:
             callers.setdefault(m.group(1), set()).add(current)
+            continue
+        m = re.search(r"\t\.word\t0x([0-9a-f]{8})$", line)
+        if m and current:
+            target = by_address.get(int(m.group(1), 16) & ~1)
+            # A veneer's own pool word is resolved from its name below.
+            if target and target != current and not re.match(r"^__\w+_(from_thumb|from_arm|veneer)$", current):
+                callers.setdefault(target, set()).add(current)
     veneer = re.compile(r"^__(\w+?)(_from_thumb|_from_arm|_veneer)$")
     resolved = {}
     for callee, who in callers.items():
@@ -459,7 +490,7 @@ def frame_anchors(elf):
     candidates = {}
     for name in funcs:
         category = classify_chain([name])
-        if category and category != "audio" and name not in ("game_render",):
+        if category and name not in ("game_render",):
             candidates[name] = category
     changed = True
     while changed:
@@ -487,6 +518,51 @@ def frame_anchors(elf):
     return [tuple(m) for m in merged], report
 
 
+def function_ranges(elf):
+    """Names and [(start, end, id)] code ranges for the per-update function
+    profile: every function, and game_render split by the innermost
+    function inlined at each instruction (named game_render:<function>)."""
+    names, ranges, render = [], [], None
+    for start, size, name in functions(elf):
+        if size < 2 or not (0x08000000 <= start < 0x08040000 or 0x03000000 <= start < 0x03008000):
+            continue
+        if name == "game_render":
+            render = (start, size)
+            continue
+        names.append(name)
+        ranges.append([start, start + size, len(names)])
+    ids = {}
+    spans_ = instruction_addresses(elf, *render)
+    chains = inline_chains(elf, [a for a, _ in spans_])
+    for address, end in spans_:
+        name = "game_render:" + (chains.get(address) or ["game_render"])[0]
+        if name not in ids:
+            names.append(name)
+            ids[name] = len(names)
+        if ranges and ranges[-1][1] == address and ranges[-1][2] == ids[name]:
+            ranges[-1][1] = end
+        else:
+            ranges.append([address, end, ids[name]])
+    if len(names) >= 4096:
+        raise RuntimeError("too many functions for the runner's range table")
+    return ["(outside)"] + names, [tuple(r) for r in ranges]
+
+
+def function_profile(names, updates, top=60):
+    """Self cycles outside game_update per update for each function: mean,
+    p95 and max over the window, largest mean first."""
+    rows = []
+    for i, name in enumerate(names):
+        values = sorted(row[i] if i < len(row) else 0 for row in updates)
+        if not values or not values[-1]:
+            continue
+        mean = sum(values) / len(values)
+        rows.append([name, round(mean), values[min(len(values) - 1, (len(values) * 95 + 99) // 100 - 1)],
+                     values[-1]])
+    rows.sort(key=lambda r: -r[1])
+    return {"columns": ["function", "mean", "p95", "max"], "rows": rows[:top]}
+
+
 def category_profile(dump, elf, updates):
     """Self cycles per update by category, then by function (top 25 each)."""
     funcs = functions(elf)
@@ -505,7 +581,7 @@ def category_profile(dump, elf, updates):
     for c, pc, cycles, name in rows:
         if name == "game_render" and chains.get(pc):
             name = "game_render:" + chains[pc][0]
-        cat = FRAME_CATEGORIES.get(int(c), "irq") if int(c) < 15 else "irq"
+        cat = FRAME_CATEGORIES.get(int(c), "irq") if int(c) < 31 else "irq"
         out.setdefault(cat, Counter())[name] += int(cycles)
     return {cat: [[n, round(v / max(updates, 1))] for n, v in counter.most_common(25)]
             for cat, counter in out.items()}

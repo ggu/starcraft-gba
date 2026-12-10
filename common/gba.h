@@ -131,6 +131,11 @@ typedef struct {
     const u32 *phase_words[4];
 } GbaSpriteWordFrame;
 void gfx_blit_sprite_words(int x,int y,const GbaSpriteWordFrame *frame);
+#ifdef SC_FRONTIER_PACKED_ACTORS
+/* gfx_blit_sprite_words() for a frame known to pass its checks: non-null,
+ * 1 to 256 pixels each way and four non-null phases. */
+void gfx_blit_body_words(int x,int y,const GbaSpriteWordFrame *frame);
+#endif
 #endif
 #if defined(D2_DEN_OF_EVIL) || defined(GBA_HOST)
 void gfx_blit_sprite_2x(int x,int y,int width,int height,const u8 *indexed_pixels);

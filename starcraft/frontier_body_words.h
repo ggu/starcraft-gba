@@ -132,6 +132,8 @@
                    sizeof frontier_body_##label##_1 == ((width + 1 + 3) / 4) * height * 2 * sizeof(u32) && \
                    sizeof frontier_body_##label##_2 == ((width + 2 + 3) / 4) * height * 2 * sizeof(u32) && \
                    sizeof frontier_body_##label##_3 == ((width + 3 + 3) / 4) * height * 2 * sizeof(u32), "Invalid packed body size"); \
+    _Static_assert(width > 0 && width <= 256 && height > 0 && height <= 256, \
+                   "gfx_blit_body_words() takes frames gfx_blit_sprite_words() accepts"); \
     static const GbaSpriteWordFrame frontier_body_##label = { \
         width, height, {frontier_body_##label##_0, frontier_body_##label##_1, \
                 frontier_body_##label##_2, frontier_body_##label##_3} \
@@ -191,5 +193,5 @@ frontier_draw_body(int kind, int x, int y, int hostile)
 {
     static const u8 left[] = {3, 5, 4, 3};
     static const u8 top[] = {5, 3, 5, 3};
-    gfx_blit_sprite_words(x - left[kind], y - top[kind], frontier_bodies[kind][hostile]);
+    gfx_blit_body_words(x - left[kind], y - top[kind], frontier_bodies[kind][hostile]);
 }
