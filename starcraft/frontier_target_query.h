@@ -346,44 +346,30 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
     int max_x = limit(x + radius - 1, 0, WORLD_W - 1) >> 5;
     int min_y = limit(y - radius + 1, 0, WORLD_H - 1) >> 5;
     int max_y = limit(y + radius - 1, 0, WORLD_H - 1) >> 5;
+    int best = -1, best_distance = radius * radius;
     const u32 *rectangle = frontier_target_rect(owner, min_x, max_x, min_y, max_y);
     /* |cx - x| < radius exactly when cx - (x - radius + 1), as an unsigned
-     * value, is below 2 radius - 1 (radius is positive); the same holds for
-     * y. Coordinates and the dead entry's 32768 differ from x and y by less
-     * than 32768 - 128, so each test holds in the high half of a word,
-     * where it needs no mask. For y the entry's low half (x, at most 32768)
-     * cannot carry into the high half, and span's low half is zero, so the
-     * whole entry minus top compares the same way. */
-    u32 left = (u32)(x - radius + 1) << 16, top = (u32)(y - radius + 1) << 16;
-    u32 span = (u32)(2 * radius - 1) << 16;
-    u32 kept[FRONTIER_TARGET_WORDS], any = 0;
-    _Static_assert(FRONTIER_TARGET_WORDS == 4, "the square test keeps four words");
-    for (unsigned word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
-        u32 candidates = rectangle[word], keep = 0;
-        const u32 *mirror = &frontier_actor_xy[32 * word];
-        while (candidates) {
-            u32 bit = candidates & (0u - candidates);
-            candidates ^= bit;
-            /* A unit killed this update has the dead entry, which fails
-             * both tests (frontier_actor_xy.h). */
-            u32 xy = mirror[frontier_target_bit_index(bit)];
-            if ((xy << 16) - left < span && xy - top < span) keep |= bit;
-        }
-        kept[word] = keep;
-        any |= keep;
-    }
-    if (!any) return -1;
-    int best = -1, best_distance = radius * radius;
+     * value, is below 2 radius - 1 (radius is positive). Coordinates and the
+     * dead entry's 32768 differ from x by less than 32768 - 128, so the test
+     * holds in the high half of a word, where it needs no mask. */
+    u32 left = (u32)(x - radius + 1) << 16, span = (u32)(2 * radius - 1) << 16;
+    /* Visit bits in slot order to retain the original distance tie rule. */
     for (unsigned base = 0; base < 32 * FRONTIER_TARGET_WORDS; base += 32) {
-        u32 candidates = kept[base >> 5];
+        u32 candidates = *rectangle++;
         while (candidates) {
             u32 bit = candidates & (0u - candidates);
             candidates ^= bit;
             unsigned slot = base + frontier_target_bit_index(bit);
+            /* Most sector candidates lie outside the horizontal range. The
+             * mirror answers both range tests without the slot's record. */
             u32 xy = frontier_actor_xy[slot];
+            if ((xy << 16) - left >= span) continue;
             int dx = (int)(xy & 0xffffu) - x;
             int dy = (int)(xy >> 16) - y;
+            if (FAST_ABS(dy) >= radius) continue;
             if (slot < MAX_UNITS) {
+                /* A unit killed this update has the dead entry, which fails
+                 * the range tests above (frontier_actor_xy.h). */
                 FRONTIER_ACTOR_ALIVE_CHECK(slot);
                 FRONTIER_ACTOR_XY_CHECK(slot, u[slot].x, u[slot].y);
             } else {
