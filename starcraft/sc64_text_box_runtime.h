@@ -120,10 +120,18 @@ static void race_text_box_draw(void)
     gfx_rect(SC64_TEXT_BOX_PANEL_X, SC64_TEXT_BOX_PANEL_Y, SC64_TEXT_BOX_PANEL_W, SC64_TEXT_BOX_PANEL_H, C_PANEL);
     gfx_frame(SC64_TEXT_BOX_PANEL_X, SC64_TEXT_BOX_PANEL_Y, SC64_TEXT_BOX_PANEL_W, SC64_TEXT_BOX_PANEL_H, C_GOLD);
     head = sc64_text_box_heads[row->head];
+#ifdef SC64_TILE_RENDERER
+    /* Tile mode translates palette index zero in gfx_pixel. */
     for (y = 0; y < SC64_TEXT_BOX_HEAD_HEIGHT; ++y)
         for (int x = 0; x < SC64_TEXT_BOX_HEAD_WIDTH; ++x)
             gfx_pixel(SC64_TEXT_BOX_HEAD_X + x, SC64_TEXT_BOX_HEAD_Y + y,
                       head[y * SC64_TEXT_BOX_HEAD_WIDTH + x]);
+#else
+    /* The portrait is opaque, including index zero. The odd x origin
+     * leaves a neighboring pixel to preserve at each edge of the row. */
+    gfx_blit_opaque(SC64_TEXT_BOX_HEAD_X, SC64_TEXT_BOX_HEAD_Y,
+                    SC64_TEXT_BOX_HEAD_WIDTH, SC64_TEXT_BOX_HEAD_HEIGHT, head);
+#endif
     gfx_frame(SC64_TEXT_BOX_HEAD_X - 1, SC64_TEXT_BOX_HEAD_Y - 1,
               SC64_TEXT_BOX_HEAD_WIDTH + 2, SC64_TEXT_BOX_HEAD_HEIGHT + 2, C_EDGE);
     sc64_font_text(SC64_TEXT_BOX_TEXT_X, SC64_TEXT_BOX_NAME_Y, SC64_TEXT_BOX_TEXT_WIDTH,
