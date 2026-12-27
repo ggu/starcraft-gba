@@ -379,6 +379,10 @@ static void check_separator_routes(void)
     /* Equal-cost openings preserve right-before-left, including a blocked
      * start. In reverse the blocked center admits its nearest approach. */
     check_separator_route(14, 49, 8 + 14 * 256);
+    /* Distinct point-cache keys share the same goal leg through portal 11.
+     * Check each warm first step against BFS before changing the grid. */
+    for (int sy = 15; sy <= 18; ++sy)
+        check_separator_route(sy, 49, 8 + sy * 256);
     check_separator_route(49, 14, 8 + 49 * 256);
 
     /* Changing the cut must discard both the point memo and opening list. */
@@ -426,9 +430,22 @@ static void check_separator_runs(void)
         invalidate_path_grid();
         for (int i = 0; i < MAP_CELLS; ++i)
             SC64_GRID_SET(path_walkable, i, (random_value() >> 29) >= (unsigned)(map % 8));
+        /* Dense random cuts usually exceed the portal limit. Supply two
+         * usable openings on both axes for half of the grids. */
+        if (map & 1) {
+            for (int i = 0; i < MAP_COLS; ++i) {
+                int open = i == 3 || i == 11;
+                SC64_GRID_SET(path_walkable, i + FRONTIER_SEPARATOR_ROW * MAP_COLS, open);
+                SC64_GRID_SET(path_walkable, FRONTIER_SEPARATOR_ROW + i * MAP_COLS, open);
+            }
+        }
         path_grid_valid = 1;
         for (int transpose = 0; transpose < 2; ++transpose) {
             frontier_separator_prepare(&frontier_separators[transpose], transpose);
+            if ((map & 1) && frontier_separators[transpose].count != 2) {
+                fputs("missing sparse separator openings\n", stderr);
+                exit(20);
+            }
             for (int portal = 0; portal < MAP_COLS; ++portal)
                 for (int row = 0; row < MAP_ROWS; ++row) {
                     int step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
@@ -446,8 +463,9 @@ static void check_separator_runs(void)
         for (int n = 0; n < 4000; ++n) {
             int transpose = n & 1;
             const FrontierSeparator *cut = &frontier_separators[transpose];
+            if (!cut->count) continue;
             int col = (int)(random_value() >> 26), row = (int)(random_value() >> 26);
-            int portal = (int)(random_value() >> 26);
+            int portal = cut->lo[(random_value() >> 16) % cut->count];
             if (row == FRONTIER_SEPARATOR_ROW) continue;
             int expected = frontier_separator_leg_walk(cut, transpose, col, row, portal);
             int first = frontier_separator_leg(cut, transpose, col, row, portal);
