@@ -4015,7 +4015,13 @@ unit_step_clear_race_fallback(const Unit *q, int nx, int ny)
 }
 #endif
 
+#if defined(SC_FRONTIER_STEERING) && !defined(GBA_HOST)
+/* Frontier uses this scalar fallback only for a stationary step or when
+ * no heading mask is available. Leave its code in ROM. */
+static int __attribute__((target("arm"), noinline))
+#else
 static int GBA_HOT
+#endif
 unit_step_clear(const Unit *q, int nx, int ny)
 {
     if (nx < 0 || ny < 0 || nx >= WORLD_W || ny >= WORLD_H) return 0;
@@ -4201,11 +4207,16 @@ move_toward(Unit * q, int tx, int ty)
 #endif
 	return;
     }
+#ifdef SC_FRONTIER_STEERING
+    int blocked = frontier_steer_mask(q, speed);
+    if (!frontier_step_clear(q, nx, ny, blocked)) {
+#else
     if (!unit_step_clear(q, nx, ny)
 #ifdef SC64_RACES
         && !sc64_move_blocked(q, nx, ny)
 #endif
        ) {
+#endif
 	static const s8 dx[8] = {1,1,0,-1,-1,-1,0,1};
 	static const s8 dy[8] = {0,1,1,1,0,-1,-1,-1};
 	int best = -1;
@@ -4237,7 +4248,7 @@ move_toward(Unit * q, int tx, int ty)
 	}
 	SC64_STEER_REMEMBER(q, speed, blocked, best, fresh);
 #elif defined(SC_FRONTIER_STEERING)
-	best = frontier_steer_best(q, speed, from_cell, dx, dy);
+	best = frontier_steer_best(q, speed, from_cell, dx, dy, blocked);
 #elif defined(SC64_COLLISION_STEER_LIST)
 	#if defined(SC64_Z7_RUNTIME)
 	best = sc64_steer_best_direction(q, speed, from_cell,

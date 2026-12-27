@@ -76,10 +76,49 @@ frontier_steer_mask(const Unit *q, int speed)
     return blocked;
 }
 
-static int GBA_HOT __attribute__((noinline))
-frontier_steer_best(const Unit *q, int speed, int from_cell, const s8 dx[8], const s8 dy[8])
+/* The intended step and its alternatives see exactly the same live buckets.
+ * A zero step has no heading. Use the scalar predicate for it and for
+ * unsupported snapshots. The caller steps by -speed, 0 or speed per axis. */
+static inline int
+frontier_step_clear(const Unit *q, int nx, int ny, int blocked)
 {
-    int blocked = frontier_steer_mask(q, speed);
+    if (blocked < 0 || (nx == q->x && ny == q->y)) return unit_step_clear(q, nx, ny);
+    if ((unsigned)nx >= WORLD_W || (unsigned)ny >= WORLD_H) return 0;
+    static const u8 heading[3][3] = {{32,64,128}, {16,0,1}, {8,4,2}};
+    int col = (nx > q->x) - (nx < q->x) + 1;
+    int row = (ny > q->y) - (ny < q->y) + 1;
+    return !(blocked & heading[row][col]);
+}
+
+/* For a step s*d toward offset v, minimizing |v-s*d|^2 maximizes
+ * 2*v.d - s*(|d|^2-1). Diagonals pay one extra s. Strict comparisons
+ * in the original direction order keep the first heading on ties. */
+static inline int frontier_rank_heading(unsigned blocked, int x, int y, int speed)
+{
+    int best = -1, score = -0x7fffffff;
+#define TRY_HEADING(i, value) do {                        \
+    int gain = (value);                                   \
+    if (!(blocked & (1u << (i))) && gain > score) {      \
+        best = (i);                                       \
+        score = gain;                                     \
+    }                                                     \
+} while (0)
+    TRY_HEADING(0,  x);
+    TRY_HEADING(1,  x + y - speed);
+    TRY_HEADING(2,      y);
+    TRY_HEADING(3, -x + y - speed);
+    TRY_HEADING(4, -x);
+    TRY_HEADING(5, -x - y - speed);
+    TRY_HEADING(6,     -y);
+    TRY_HEADING(7,  x - y - speed);
+#undef TRY_HEADING
+    return best;
+}
+
+static int __attribute__((noinline))
+frontier_steer_fallback(const Unit *q, int speed, int from_cell, const s8 dx[8], const s8 dy[8],
+                    int blocked)
+{
     int best = -1, best_cost = 0x7fffffff;
     int tx = q->path_x, ty = q->path_y;
     for (int i = 0; i < 8; ++i) {
@@ -97,4 +136,26 @@ frontier_steer_best(const Unit *q, int speed, int from_cell, const s8 dx[8], con
         best_cost = cost;
     }
     return best;
+}
+
+static int GBA_HOT __attribute__((noinline))
+frontier_steer_best(const Unit *q, int speed, int from_cell, const s8 dx[8], const s8 dy[8],
+                    int blocked)
+{
+    if (blocked < 0 || !path_grid_valid)
+        return frontier_steer_fallback(q, speed, from_cell, dx, dy, blocked);
+
+    int x = 2 * (q->path_x - q->x), y = 2 * (q->path_y - q->y);
+    /* Each rejected destination eliminates one heading. Check terrain
+     * only for the current winner, including the occupied-start rule. */
+    while (blocked != 255) {
+        int i = frontier_rank_heading((unsigned)blocked, x, y, speed);
+        int nx = q->x + dx[i] * speed, ny = q->y + dy[i] * speed;
+        if ((unsigned)nx < WORLD_W && (unsigned)ny < WORLD_H) {
+            int cell = (nx >> 4) + (ny >> 4) * MAP_COLS;
+            if (cell == from_cell || SC64_GRID_GET(path_walkable, cell)) return i;
+        }
+        blocked |= 1 << i;
+    }
+    return -1;
 }
