@@ -3119,6 +3119,17 @@ building_build_time(int type)
     return 1800;
 }
 
+#ifdef SC64_RACES
+static inline int building_construction_time(const Building *site)
+{
+#ifdef SC64_CONSTRUCTION_HP
+    return sc64_construction_updates_for(site->type, site->flags & SC64_CHP1_SITE);
+#else
+    return building_build_time(site->type);
+#endif
+}
+#endif
+
 static int
 building_cost(int type)
 {
@@ -12265,7 +12276,7 @@ draw_building_overlay(Building *q)
     }
 #endif
     if (q->under_construction) {
-        int duration=building_build_time(q->type);
+        int duration=building_construction_time(q);
         int progress=q->build_progress;
         int race=sc64_race_building_rules[q->type].race;
 #ifdef SC64_CONSTRUCTION_SOURCE_ART

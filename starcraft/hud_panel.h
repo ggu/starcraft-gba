@@ -798,7 +798,7 @@ hud_panel_bars(void)
     if (jobs.count) hud_jobs_bars(&jobs);
     else if (q->under_construction)
         gfx_bar(HUD_COLUMN, HUD_BAR_Y, HUD_FULL_BAR_W, HUD_BAR_H, q->build_progress,
-                building_build_time(q->type), C_GOLD, C_SHADOW);
+                building_construction_time(q), C_GOLD, C_SHADOW);
 }
 
 /* The field with nothing selected: the objective above the keys. */

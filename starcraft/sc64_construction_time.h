@@ -19,12 +19,17 @@ static inline int sc64_construction_has_work_clock(
     return raw == 116 || raw == 123;
 }
 
-static inline int sc64_construction_updates(int type)
+/* A loaded CHP1 site keeps its original activation and HP schedule until
+ * completion. Bit 13 is below the two Z7 morph flags and is preserved by
+ * every building codec. New slots start with clear flags. */
+#define SC64_CHP1_SITE 0x2000u
+
+static inline int sc64_construction_updates_for(int type, int legacy)
 {
     const Sc64RaceBuildingRule *rule = sc64_race_building_rule(type);
     if (!rule) return 0;
     int ticks = rule->build_frames;
-    if (!sc64_construction_has_work_clock(type, rule))
+    if (legacy || !sc64_construction_has_work_clock(type, rule))
         return (ticks * 5 + 3) / 4;
 
     /* Count the first visible update, then convert elapsed source ticks
@@ -32,6 +37,11 @@ static inline int sc64_construction_updates(int type)
      * foundations and building morphs eight. Eggs use a separate timer. */
     int extra = rule->race == R_TER ? 2 : 8;
     return 1 + ((ticks + extra) * 5) / 4;
+}
+
+static inline int sc64_construction_updates(int type)
+{
+    return sc64_construction_updates_for(type, 0);
 }
 
 #endif

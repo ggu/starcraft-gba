@@ -70,6 +70,10 @@ static int race_colony_morph_state_valid_for(const Building *q, int owner, int s
     else if (morph==SC64_Z7_SPORE_MORPH_FLAG)
         target_ticks=SC64_Z7_SPORE_MORPH_TICKS;
     else return 0;
+#ifdef SC64_CONSTRUCTION_HP
+    if (q->flags & SC64_CHP1_SITE)
+        target_ticks=sc64_construction_updates_for(B_CREEP_COLONY,1);
+#endif
     /* Candidate validation must work from HOME before a runtime/map is bound,
        so this helper validates only the serialized row itself. */
     if (!q->alive || q->owner != owner ||

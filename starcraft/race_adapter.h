@@ -1604,7 +1604,8 @@ race_construction_hp_progress(int i, int progress, int total)
     const int fractional = 0;
 #endif
     const Sc64RaceBuildingRule *rule = sc64_race_building_rule(building->type);
-    if (sc64_construction_has_work_clock(building->type, rule))
+    if (!(building->flags & SC64_CHP1_SITE) &&
+        sc64_construction_has_work_clock(building->type, rule))
         gain = (int)sc64_construction_work_gain(building->maxhp, progress,
                   rule->build_frames, rule->race == R_TER, fractional);
     else
@@ -1656,6 +1657,7 @@ static void race_complete_building(int i)
     r = sc64_race_building_rule(b[i].type);
     b[i].under_construction = 0;
 #ifdef SC64_CONSTRUCTION_HP
+    b[i].flags &= ~SC64_CHP1_SITE;
     {
         int old_max = race_construction_morph_source_max(b[i].type);
         if (old_max > 0) {
@@ -1702,7 +1704,7 @@ static void __attribute__((noinline)) race_construction_worker_tick(int worker)
 {
     Unit *q = &u[worker];
     int slot = q->target;
-    int total = building_build_time(b[slot].type);
+    int total = building_construction_time(&b[slot]);
     int progress = ++b[slot].build_progress;
     race_construction_hp_progress(slot, progress, total);
     if (progress >= total) {
@@ -1851,7 +1853,7 @@ static void race_tick_buildings(void)
 #ifdef SC64_CONSTRUCTION_HP
             if (br && (br->race == R_ZERG || br->race == R_PROTOSS) &&
                 b[i].build_progress >= 0) {
-                int total = building_build_time(b[i].type);
+                int total = building_construction_time(&b[i]);
                 int progress = ++b[i].build_progress;
                 race_construction_hp_progress(i, progress, total);
                 if (progress >= total) race_complete_building(i);

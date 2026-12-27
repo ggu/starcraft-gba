@@ -230,6 +230,14 @@ static void test_paid_in_place_morph_and_roundtrip(int damage_mode)
     assert(!race_z7_colony_morph_state_valid(&forged));
     forged = decoded;
     assert(SC64_Z7_SUNKEN_MORPH_TICKS == 386);
+#ifdef SC64_CONSTRUCTION_HP
+    forged.flags |= SC64_CHP1_SITE;
+    forged.build_progress = 374;
+    assert(race_z7_colony_morph_state_valid(&forged));
+    forged.build_progress = 375;
+    assert(!race_z7_colony_morph_state_valid(&forged));
+    forged = decoded;
+#endif
     forged.build_progress = SC64_Z7_SUNKEN_MORPH_TICKS - 1;
     assert(race_z7_colony_morph_state_valid(&forged));
     forged.build_progress = SC64_Z7_SUNKEN_MORPH_TICKS;
