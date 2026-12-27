@@ -168,7 +168,7 @@ static int create_colony_through_normal_build(void)
 
     /* Construction now proceeds through the production frame ticker after
        the arrival callback consumed the Drone. */
-    for (int t = 0; t < (300 * 5 + 3) / 4; ++t) race_tick_buildings();
+    for (int t = 0; t < SC64_Z7_SUNKEN_MORPH_TICKS; ++t) race_tick_buildings();
     assert(building_complete(colony));
     assert(b[colony].type == B_CREEP_COLONY && b[colony].hp == 400 &&
            b[colony].maxhp == 400 && minerals == 925);
@@ -229,7 +229,10 @@ static void test_paid_in_place_morph_and_roundtrip(int damage_mode)
     forged.raw_owner = 4;
     assert(!race_z7_colony_morph_state_valid(&forged));
     forged = decoded;
-    forged.build_progress = (300 * 5 + 3) / 4;
+    assert(SC64_Z7_SUNKEN_MORPH_TICKS == 386);
+    forged.build_progress = SC64_Z7_SUNKEN_MORPH_TICKS - 1;
+    assert(race_z7_colony_morph_state_valid(&forged));
+    forged.build_progress = SC64_Z7_SUNKEN_MORPH_TICKS;
     assert(!race_z7_colony_morph_state_valid(&forged));
     forged = decoded;
     forged.type = B_SUNKEN_COLONY;
@@ -252,7 +255,15 @@ static void test_paid_in_place_morph_and_roundtrip(int damage_mode)
     assert(!race_z7_colony_morph_state_valid(&forged));
     b[colony] = decoded; /* exact candidate roundtrip as on accepted load */
 
-    for (int t = 75; t < (300 * 5 + 3) / 4; ++t) {
+    for (int t = 75; t < SC64_Z7_SUNKEN_MORPH_TICKS; ++t) {
+        if (t == SC64_Z7_SUNKEN_MORPH_TICKS - 1) {
+            assert(b[colony].under_construction && b[colony].build_progress == 385);
+            assert(TEST_BUILDING_ENCODE(&checkpoint.buildings[colony], &b[colony],
+                                        SC64_Z7_MAP_COLS * 16u, SC64_Z7_MAP_ROWS * 16u));
+            assert(race_save_decode_building(&checkpoint, (unsigned)colony, &decoded));
+            assert(race_z7_colony_morph_state_valid(&decoded));
+            b[colony] = decoded;
+        }
         assert(race_z7_colony_pre_building_tick());
         race_tick_buildings();
         assert(race_z7_colony_post_building_tick());
@@ -521,7 +532,7 @@ static void test_real_campaign_sram_resume(void)
     colony = building_at(SIDE, B_CREEP_COLONY, x, y);
     assert(colony >= 0 && minerals == before - 75);
     assert(!u[worker].alive && b[colony].raw_type == 143);
-    for (int i = 0; i < (300 * 5 + 3) / 4; ++i) race_tick_buildings();
+    for (int i = 0; i < SC64_Z7_SUNKEN_MORPH_TICKS; ++i) race_tick_buildings();
     assert(building_complete(colony) && b[colony].hp == 400);
     assert(race_z7_colony_start_sunken(colony));
 
@@ -573,7 +584,7 @@ static void test_real_campaign_sram_resume(void)
     assert(loaded.type == B_CREEP_COLONY && loaded.raw_type == 143 &&
            loaded.queue_progress == 400 && loaded.shield == 0);
 
-    for (int i = 90; i < (300 * 5 + 3) / 4; ++i) {
+    for (int i = 90; i < SC64_Z7_SUNKEN_MORPH_TICKS; ++i) {
         assert(race_z7_colony_pre_building_tick());
         race_tick_buildings();
         assert(race_z7_colony_post_building_tick());

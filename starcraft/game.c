@@ -1011,6 +1011,7 @@ static inline int sc64_minimap_pixel(unsigned pixel,int tiles) {
 #ifdef SC64_RACES
 #include "race_rules.h"
 #include "sc64_skirmish_menu.h"
+#include "sc64_construction_time.h"
 #include "sc64_stock_motion.h"
 #include "sc64_stock_combat.h"
 #ifdef SC64_EGG_RUNTIME
@@ -3109,7 +3110,7 @@ static int
 building_build_time(int type)
 {
 #ifdef SC64_RACES
-    return (sc64_race_building_rules[type].build_frames*5+3)/4;
+    return sc64_construction_updates(type);
 #endif
     if (type == B_DEPOT || type == B_REFINERY)
 	return 750;

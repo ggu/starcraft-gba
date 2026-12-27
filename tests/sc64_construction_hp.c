@@ -24,8 +24,38 @@ static void check_progression(int maximum, int total)
     assert(accumulated == maximum);
 }
 
+static void check_source_clock(int maximum, int work, int delay,
+                               unsigned rate, int expected_updates)
+{
+    unsigned base = (unsigned)sc64_construction_hp_start(maximum);
+    unsigned value = base, value_q8 = base * 256u;
+    int source = 0;
+    for (int p = 1; p <= expected_updates + 8; ++p) {
+        value += sc64_construction_work_gain(maximum, p, work, delay, 0);
+        value_q8 += sc64_construction_work_gain(maximum, p, work, delay, 1);
+        if (p % 5 != 1) ++source;
+        int elapsed = source > delay ? source - delay : 0;
+        unsigned expected = base * 256u + rate * elapsed;
+        if (expected > (unsigned)maximum * 256u) expected = (unsigned)maximum * 256u;
+        assert(value_q8 == expected && value == (expected >> 8));
+        if (source >= work + delay) assert(value == (unsigned)maximum);
+    }
+}
+
 int main(void)
 {
+    check_source_clock(400, 300, 0, 308, 386);   /* Creep Colony */
+    check_source_clock(850, 600, 0, 327, 761);   /* Hydralisk Den */
+    check_source_clock(1250, 1800, 0, 160, 2261); /* Hatchery */
+    check_source_clock(500, 600, 1, 192, 753);    /* Supply Depot */
+    check_source_clock(1000, 1200, 1, 192, 1503); /* Barracks */
+    check_source_clock(1300, 1050, 1, 286, 1316); /* Starport */
+    assert(!sc64_construction_work_gain(400, 0, 300, 0, 1));
+    assert(!sc64_construction_work_gain(400, 2, 300, 1, 1));
+    assert(sc64_construction_work_gain(400, 3, 300, 1, 1) == 308);
+    assert(!sc64_construction_work_gain(400, 1, 0, 0, 1));
+    assert(!sc64_construction_work_gain(400, 1, 300, 1, 1));
+    assert(!sc64_construction_work_gain(400, 385, 300, 0, 1));
     check_progression(1, 1);
     check_progression(9, 1);
     check_progression(10, 13);

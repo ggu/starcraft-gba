@@ -26,6 +26,47 @@ static void reset_fixture(int race)
     minerals = gas = supply_used = supply_cap = 0;
 }
 
+static void test_terran_foundation_clock(void)
+{
+    /* Check both source-tick parities and the campaign worker sentinels. */
+    static const struct { int raw, updates; } measured[] = {
+        {109, 753}, {110, 753}, {111, 1503}, {112, 1503}, {113, 1503},
+        {114, 1316}, {116, 1503}, {122, 1128}, {123, 1503},
+        {124, 566}, {125, 566},
+    };
+    int checked = 0;
+    for (unsigned i = 0; i < sizeof(measured)/sizeof(measured[0]); ++i) {
+        int type = sc64_race_building_from_raw(measured[i].raw);
+        if (type < 0 || sc64_race_raw_building(type) != measured[i].raw) continue;
+        assert(building_build_time(type) == measured[i].updates);
+        ++checked;
+    }
+    assert(checked >= 6);
+    assert(building_build_time(B_COMMAND) == 2253);
+}
+
+static void test_construction_clock_scope(void)
+{
+    assert(building_build_time(-1) == 0);
+    assert(building_build_time(SC_RB_COUNT) == 0);
+    /* Check every compiled alias against the independent build catalog. */
+    for (int type = 0; type < SC_RB_COUNT; ++type) {
+        const Sc64RaceBuildingRule *rule = sc64_race_building_rule(type);
+        assert(rule);
+        int raw = sc64_race_raw_building(type);
+        unsigned race = rule->race == R_TER ? SC64_SK_TERRAN :
+                        rule->race == R_ZERG ? SC64_SK_ZERG : SC64_SK_RACE_COUNT;
+        const Sc64SkirmishRecord *record = sc64_skirmish_menu_record(race, (unsigned)raw);
+        /* The infested Command Center is a zero-time conversion. */
+        int foundation = rule->build_frames && record &&
+                         (record->kind == SC64_SK_WORKER_BUILD ||
+                          record->kind == SC64_SK_BUILDING_MORPH);
+        assert(sc64_construction_has_work_clock(type, rule) == foundation);
+        if (!foundation)
+            assert(building_build_time(type) == (rule->build_frames * 5 + 3) / 4);
+    }
+}
+
 static void test_terran_worker_pause_and_damage(void)
 {
     reset_fixture(R_TER);
@@ -59,10 +100,32 @@ static void test_terran_worker_pause_and_damage(void)
     u[worker].x = b[building].x; u[worker].y = b[building].y;
     int deficit = 25;
     b[building].hp -= deficit;
-    for (int p = progress + 1; p <= total; ++p) update_orders();
+    for (int p = progress + 1; p < total; ++p) update_orders();
+    assert(b[building].under_construction && b[building].build_progress == 1502);
+    assert(b[building].hp == b[building].maxhp - deficit);
+    update_orders();
     assert(!b[building].under_construction);
     assert(b[building].hp == b[building].maxhp - deficit);
     assert(!u[worker].alive || u[worker].order == ORDER_IDLE);
+}
+
+static void test_zerg_building_clock(void)
+{
+    /* Elapsed source ticks measured from the first unfinished row in
+     * the N64 technology lab. Count that initial update as well. */
+    static const struct { int raw, elapsed; } measured[] = {
+        {131, 1808}, {132, 1508}, {133, 1808}, {134, 608}, {135, 608},
+        {136, 908}, {137, 1808}, {138, 908}, {139, 608}, {140, 1208}, {141, 1808},
+        {142, 1208}, {143, 308}, {144, 308}, {146, 308}, {149, 608},
+    };
+    int checked = 0;
+    for (unsigned i = 0; i < sizeof(measured)/sizeof(measured[0]); ++i) {
+        int type = sc64_race_building_from_raw(measured[i].raw);
+        if (type < 0 || sc64_race_raw_building(type) != measured[i].raw) continue;
+        assert(building_build_time(type) == 1 + measured[i].elapsed * 5 / 4);
+        ++checked;
+    }
+    assert(checked >= 4);
 }
 
 static void test_zerg_arrival_and_completion_damage(void)
@@ -80,14 +143,24 @@ static void test_zerg_arrival_and_completion_damage(void)
     u[worker].target = building;
     assert(race_builder_arrived(worker));
     assert(!u[worker].alive && b[building].build_progress == 0);
-    int total = (sc64_race_building_rule(B_CREEP_COLONY)->build_frames * 5 + 3) / 4;
+    int total = building_build_time(B_CREEP_COLONY);
+    assert(total == 386);
     for (int i = 0; i < 8 && b[building].hp == initial_hp; ++i)
         race_tick_buildings();
     assert(b[building].build_progress > 0 && b[building].hp > initial_hp);
     int progress = b[building].build_progress;
     int deficit = 17;
     b[building].hp -= deficit;
-    for (int p = progress + 1; p <= total; ++p) race_tick_buildings();
+    for (int p = progress + 1; p < total; ++p) {
+        race_tick_buildings();
+        if (p == 376) {
+            assert(b[building].hp == b[building].maxhp - deficit);
+            b[building].hp -= 5;
+            deficit += 5;
+        }
+    }
+    assert(b[building].under_construction && b[building].build_progress == 385);
+    race_tick_buildings();
     assert(!b[building].under_construction);
     assert(b[building].hp == b[building].maxhp - deficit);
 }
@@ -149,7 +222,8 @@ static void test_lair_morph_damage_delta(void)
     int new_max = b[hatch].maxhp;
     assert(b[hatch].type == B_LAIR && b[hatch].under_construction &&
            b[hatch].hp == old_max - damage);
-    int total = (sc64_race_building_rule(B_LAIR)->build_frames * 5 + 3) / 4;
+    int total = building_build_time(B_LAIR);
+    assert(total == 1886);
     for (int p = 1; p <= total; ++p) {
         race_tick_buildings();
         if (p < total) assert(b[hatch].hp == old_max - damage);
@@ -161,7 +235,10 @@ static void test_lair_morph_damage_delta(void)
 
 int main(void)
 {
+    test_construction_clock_scope();
+    test_terran_foundation_clock();
     test_terran_worker_pause_and_damage();
+    test_zerg_building_clock();
     test_zerg_arrival_and_completion_damage();
     test_protoss_hp_shields_and_passive_regen();
 #ifdef SC64_ZP_CAMPAIGN_STORAGE

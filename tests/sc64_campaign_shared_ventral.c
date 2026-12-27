@@ -42,7 +42,7 @@ int main(void)
            b[lair].raw_type == sc64_race_raw_building(B_LAIR));
     const Sc64RaceBuildingRule *rule = sc64_race_building_rule(B_LAIR);
     assert(rule && rule->build_frames > 1);
-    b[lair].build_progress = (rule->build_frames * 5 + 3) / 4 - 1;
+    b[lair].build_progress = building_build_time(B_LAIR) - 1;
     race_tick_buildings();
     assert(!b[lair].under_construction);
 #if TEST_CAMPAIGN_MISSION == 15

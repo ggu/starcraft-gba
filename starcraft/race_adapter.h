@@ -1598,10 +1598,21 @@ race_construction_hp_progress(int i, int progress, int total)
     building = &b[i];
     if (!building->alive || !building->under_construction ||
         building->hp <= 0 || race_construction_growth_is_morph(building)) return;
-    gain = sc64_construction_hp_gain(building->maxhp, progress, total);
+#ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
+    const int fractional = 1;
+#else
+    const int fractional = 0;
+#endif
+    const Sc64RaceBuildingRule *rule = sc64_race_building_rule(building->type);
+    if (sc64_construction_has_work_clock(building->type, rule))
+        gain = (int)sc64_construction_work_gain(building->maxhp, progress,
+                  rule->build_frames, rule->race == R_TER, fractional);
+    else
+        gain = sc64_construction_hp_gain(building->maxhp, progress, total) *
+               (fractional ? 256 : 1);
     if (gain > 0) {
 #ifdef SC64_EXPERIMENTAL_RESEARCH_Q8_COMBAT
-        unsigned hp, maximum=(unsigned)building->maxhp*256u, added=(unsigned)gain*256u;
+        unsigned hp, maximum=(unsigned)building->maxhp*256u, added=(unsigned)gain;
         if (!sc64_pr_q8_actor_hp(MAX_UNITS+i,&hp) || hp>maximum) return;
         hp=maximum-hp<added ? maximum : hp+added;
         if (!sc64_pr_q8_commit_hp(MAX_UNITS+i,hp)) return;
@@ -1828,7 +1839,7 @@ static void race_tick_buildings(void)
                 const Sc64SkirmishRecord *addon = race_skirmish_build_record(b[i].owner,
                     sc64_race_raw_building(b[i].type));
                 if (addon && addon->kind == SC64_SK_ADDON) {
-                    int total = (br->build_frames * 5 + 3) / 4;
+                    int total = building_build_time(b[i].type);
                     int progress = ++b[i].build_progress;
 #ifdef SC64_CONSTRUCTION_HP
                     race_construction_hp_progress(i, progress, total);
@@ -1840,13 +1851,13 @@ static void race_tick_buildings(void)
 #ifdef SC64_CONSTRUCTION_HP
             if (br && (br->race == R_ZERG || br->race == R_PROTOSS) &&
                 b[i].build_progress >= 0) {
-                int total = (br->build_frames * 5 + 3) / 4;
+                int total = building_build_time(b[i].type);
                 int progress = ++b[i].build_progress;
                 race_construction_hp_progress(i, progress, total);
                 if (progress >= total) race_complete_building(i);
             }
 #else
-            if (br && (br->race == R_ZERG || br->race == R_PROTOSS) && b[i].build_progress >= 0 && ++b[i].build_progress >= (br->build_frames * 5 + 3) / 4)
+            if (br && (br->race == R_ZERG || br->race == R_PROTOSS) && b[i].build_progress >= 0 && ++b[i].build_progress >= building_build_time(b[i].type))
                 race_complete_building(i);
 #endif
             if (!b[i].under_construction) known_supply = 0;

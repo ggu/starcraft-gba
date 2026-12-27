@@ -51,12 +51,14 @@ static int own_units(int type){int n=0;for(int i=0;i<MAX_UNITS;i++)if(u[i].alive
 static int assign_idle_miner(void){
  static const int dx[]={0,8,-8,0,0,8,-8,8,-8},dy[]={0,0,0,8,-8,8,8,-8,-8};
  for(int i=0;i<MAX_UNITS&&active();i++){
-  if(!u[i].alive||u[i].owner!=SIDE||u[i].type!=U_SCV||u[i].order!=ORDER_IDLE||u[i].carry||SC64_TRANSPORT_LOADED(&u[i]))continue;
+  /* A landed worker can still carry minerals from the previous base.
+   * The ordinary mine command handles the outstanding delivery. */
+  if(!u[i].alive||u[i].owner!=SIDE||u[i].type!=U_SCV||u[i].order!=ORDER_IDLE||SC64_TRANSPORT_LOADED(&u[i]))continue;
   int home=-1,best=0x7fffffff;for(int h=0;h<MAX_BUILDINGS;h++)if(b[h].alive&&b[h].owner==SIDE&&b[h].type==B_COMMAND&&building_complete(h)&&!race_late_airborne(h)){int d=dist2(u[i].x,u[i].y,b[h].x,b[h].y);if(d<best){best=d;home=h;}}
   if(home<0||!select_unit(i))continue;
   for(int j=0;j<MAX_MINERALS&&active();j++)if(m[j].amount>0&&currently_visible(m[j].x,m[j].y)&&dist2(m[j].x,m[j].y,b[home].x,b[home].y)<256*256){
    for(unsigned k=0;k<sizeof(dx)/sizeof(dx[0])&&active();k++){
-    cursor(m[j].x+dx[k],m[j].y+dy[k]);if(!u[i].alive||!u[i].selected||u[i].carry)break;
+    cursor(m[j].x+dx[k],m[j].y+dy[k]);if(!u[i].alive||!u[i].selected)break;
     if(selected_worker_mineral_target()!=j||field_ui_a_action(selected_count())!=UI_A_MINE)continue;
     tap(KEY_A);if(u[i].order==ORDER_MINE&&u[i].target==j){fprintf(stderr,"T8 mineral SCV=%d patch=%d\n",i,j);return 1;}
    }
@@ -140,7 +142,65 @@ static void expand_northwest(void)
     if(select_unit(ship)&&choose_menu(MENU_UNLOAD)){cursor(x+64,y);tap(KEY_A);}
     wait_ticks(500);checkpoint("northwest-expansion");
 }
-static int paid_build_near(int type,int menu_choice,int nearx,int neary,int radius){int worker=-1,best=0x7fffffff;for(int i=0;i<MAX_UNITS;i++)if(u[i].alive&&u[i].owner==SIDE&&u[i].type==U_SCV&&!SC64_TRANSPORT_LOADED(&u[i])&&u[i].order!=ORDER_GAS&&u[i].order!=ORDER_BUILD&&u[i].order!=ORDER_BUILD_PENDING){int d=dist2(u[i].x,u[i].y,nearx,neary);if(d<best){best=d;worker=i;}}if(worker<0||!select_unit(worker))return -1;int x=-1,y=-1;best=0x7fffffff;for(int yy=24;yy<WORLD_H-24;yy+=8)for(int xx=24;xx<WORLD_W-24;xx+=8){int qx=snap4(cx,xx,WORLD_W),qy=snap4(cy,yy,WORLD_H),d=dist2(qx,qy,nearx,neary),cost=dist2(qx,qy,u[worker].x,u[worker].y);if(d>radius*radius||cost>=best||!race_can_site(SIDE,type,qx,qy)||!can_place(type,qx,qy))continue;int room=1;for(int j=0;j<MAX_BUILDINGS;j++)if(b[j].alive&&!race_late_airborne(j)&&dist2(qx,qy,b[j].x,b[j].y)<(type==B_REFINERY?36*36:48*48)){room=0;break;}if(!room)continue;best=cost;x=qx;y=qy;}if(x<0||!choose_menu(menu_choice))return -1;cursor(x,y);tap(KEY_A);if(u[worker].order!=ORDER_BUILD_PENDING||u[worker].target!=type){fprintf(stderr,"Buildtype%d pending intent failed worker%d order%d product%d at%d,%d\n",type,worker,u[worker].order,u[worker].target,x,y);return -1;}int result=-1;for(int t=0;t<5000&&active()&&u[worker].alive&&u[worker].order==ORDER_BUILD_PENDING;t++)step(0);for(int i=0;i<MAX_BUILDINGS;i++)if(b[i].alive&&b[i].owner==SIDE&&b[i].type==type&&b[i].under_construction&&dist2(b[i].x,b[i].y,x,y)<24*24){result=i;break;}if(result>=0){fprintf(stderr,"Buildtype%d slot%d at%d,%d worker%d\n",type,result,x,y,worker);for(int t=0;t<5000&&active()&&b[result].alive&&!building_complete(result);t++)step(0);checkpoint("paid-building");}return result;}
+static int foundation_at(int slot, int type, int x, int y)
+{
+    return slot >= 0 && slot < MAX_BUILDINGS && b[slot].alive &&
+           b[slot].owner == SIDE && b[slot].type == type && b[slot].under_construction &&
+           dist2(b[slot].x, b[slot].y, x, y) < 24 * 24;
+}
+
+static int paid_build_near(int type, int menu_choice, int nearx, int neary, int radius)
+{
+    int worker = -1, best = 0x7fffffff;
+    for (int i = 0; i < MAX_UNITS; ++i) {
+        if (!u[i].alive || u[i].owner != SIDE || u[i].type != U_SCV ||
+            SC64_TRANSPORT_LOADED(&u[i]) || u[i].order == ORDER_GAS ||
+            u[i].order == ORDER_BUILD || u[i].order == ORDER_BUILD_PENDING) continue;
+        int d = dist2(u[i].x, u[i].y, nearx, neary);
+        if (d < best) { best = d; worker = i; }
+    }
+    if (worker < 0 || !select_unit(worker)) return -1;
+
+    int x = -1, y = -1;
+    best = 0x7fffffff;
+    for (int yy = 24; yy < WORLD_H - 24; yy += 8) {
+        for (int xx = 24; xx < WORLD_W - 24; xx += 8) {
+            int qx = snap4(cx, xx, WORLD_W), qy = snap4(cy, yy, WORLD_H);
+            int cost = dist2(qx, qy, u[worker].x, u[worker].y);
+            if (dist2(qx, qy, nearx, neary) > radius * radius || cost >= best ||
+                !race_can_site(SIDE, type, qx, qy) || !can_place(type, qx, qy)) continue;
+            int room = 1;
+            for (int j = 0; j < MAX_BUILDINGS; ++j) {
+                if (b[j].alive && !race_late_airborne(j) &&
+                    dist2(qx, qy, b[j].x, b[j].y) < (type == B_REFINERY ? 36 * 36 : 48 * 48)) {
+                    room = 0;
+                    break;
+                }
+            }
+            if (!room) continue;
+            best = cost;
+            x = qx;
+            y = qy;
+        }
+    }
+    if (x < 0 || !choose_menu(menu_choice)) return -1;
+    cursor(x, y);
+    tap(KEY_A);
+    /* The press and release may already have paid for a nearby site.
+     * While pending, target holds the type. On payment it holds the slot. */
+    if (u[worker].order == ORDER_BUILD_PENDING && u[worker].target != type) return -1;
+    for (int t = 0; t < 5000 && active() && u[worker].alive &&
+                    u[worker].order == ORDER_BUILD_PENDING; ++t) step(0);
+    int slot = u[worker].target;
+    if (!u[worker].alive || u[worker].order != ORDER_BUILD ||
+        !foundation_at(slot, type, x, y)) return -1;
+    fprintf(stderr, "Buildtype%d slot%d at%d,%d worker%d\n", type, slot, x, y, worker);
+    for (int t = 0; t < 5000 && active() && b[slot].alive &&
+                    !building_complete(slot); ++t) step(0);
+    if (!building_complete(slot) || b[slot].owner != SIDE || b[slot].type != type) return -1;
+    checkpoint("paid-building");
+    return slot;
+}
 static void establish_economy(void){int cc=own_building(B_COMMAND);if(cc<0)return;if(minerals>=100)paid_build_near(B_DEPOT,MENU_DEPOT,b[cc].x,b[cc].y,160);int refinery=own_building(B_REFINERY);if(refinery<0&&minerals>=100){int gi=-1,best=0x7fffffff;for(int i=0;i<geyser_count;i++){int d=dist2(geysers[i].x,geysers[i].y,b[cc].x,b[cc].y);if(d<best){best=d;gi=i;}}if(gi>=0){fprintf(stderr,"Nearestgas%d at%d,%d distance%d\n",gi,geysers[gi].x,geysers[gi].y,best);refinery=paid_build_near(B_REFINERY,MENU_REFINERY,geysers[gi].x,geysers[gi].y,24);}}
  if(refinery>=0&&building_complete(refinery)){int assigned=0;for(int i=0;i<MAX_UNITS&&assigned<1&&active();i++)if(u[i].alive&&u[i].owner==SIDE&&u[i].type==U_SCV&&!SC64_TRANSPORT_LOADED(&u[i])&&select_unit(i)){cursor(b[refinery].x,b[refinery].y);tap(KEY_A);if(u[i].order==ORDER_GAS)assigned++;}fprintf(stderr,"Gasassigned%d\n",assigned);}
 }
