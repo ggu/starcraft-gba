@@ -13,8 +13,7 @@
  * updating facing during cooldown; stationary firing units keep their aim.
  * With SC64_UNIT_WALK_FRAMES a moving unit also plays the poses of its
  * source Walking animation, imported into a second private header.
- * Nothing here is read by the simulation or saved; after a load, units face
- * north until they move or fire. */
+ * Standing selection masks use the retained heading. It is not saved. */
 
 #include "sc64_facing_direction.h"
 #include "sc64_unit_facing_generated.h"
@@ -89,6 +88,29 @@ sc64_facing_order_direction(const Unit *q)
     }
     if (FAST_ABS(dx) < SC64_FACING_STEP && FAST_ABS(dy) < SC64_FACING_STEP) return -1;
     return sc64_facing_direction(dx, dy);
+}
+
+/* A settled builder can face the site without changing the standing
+ * selection mask. When a waypoint or stride can update the packed byte,
+ * keep its normal pose and crop so culling cannot change that update. */
+static inline int
+sc64_facing_display_direction(const Unit *q, int dir, int walk)
+{
+#ifdef SC64_RACES
+    if (q->order == ORDER_BUILD && q->type == U_SCV && !walk &&
+        (unsigned)q->target < MAX_BUILDINGS && sc64_facing_order_direction(q) < 0) {
+        const Building *site = &b[q->target];
+        if (site->alive && site->owner == q->owner && site->under_construction &&
+            site->build_progress > 0 &&
+            dist2(q->x, q->y, site->x, site->y) <= BUILD_WORK_RANGE * BUILD_WORK_RANGE) {
+            int dx = site->x - q->x, dy = site->y - q->y;
+            if (dx || dy) return sc64_facing_direction(dx, dy);
+        }
+    }
+#else
+    (void)q; (void)walk;
+#endif
+    return dir;
 }
 
 /* Called before drawing a visible unit: face where it is going. */
@@ -265,7 +287,7 @@ sc64_facing_draw_parts(const Unit *q, int raw, int x, int y, int walk,
 {
     int dir, slot = (int)(q - u);
     if (raw < 0) return 0;
-    dir = sc64_facing[slot] & SC64_FACING_MASK;
+    dir = sc64_facing_display_direction(q, sc64_facing[slot] & SC64_FACING_MASK, walk);
 #ifdef SC64_RACES
     unsigned turret = sc64_facing_turret_raw(q, raw);
     int tank = turret == 6 || turret == 31;

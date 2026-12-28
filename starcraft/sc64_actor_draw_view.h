@@ -72,8 +72,9 @@ sc64_unit_facing_frame_in_view(unsigned raw, int direction, int x, int y)
 #endif
 
 static int __attribute__((noinline))
-sc64_unit_body_crop_in_view(const Unit *q, int x, int y)
+sc64_unit_body_crop_in_view(const Unit *q, int x, int y, int painting)
 {
+    (void)painting;
     unsigned slot = (unsigned)(q - u);
     unsigned bits = SC64_WALK_BITS[slot];
     unsigned stepped = (bits & SC64_WALK_KEY_MASK) != sc64_walk_ground_key(q);
@@ -98,6 +99,7 @@ sc64_unit_body_crop_in_view(const Unit *q, int x, int y)
 #endif
             direction = sc64_facing_order_direction(q);
         if (direction < 0) direction = sc64_facing[slot] & SC64_FACING_MASK;
+        if (painting) direction = sc64_facing_display_direction(q, direction, walk);
 
 #ifdef SC64_UNIT_WALK_FRAMES
         const Sc64SpriteFrame *pose = (flying || walk) && turret != 31 ?
@@ -119,8 +121,9 @@ sc64_unit_body_crop_in_view(const Unit *q, int x, int y)
 #endif
 
 static inline int
-sc64_unit_body_anchor_in_view(const Unit *q, int x, int y)
+sc64_unit_body_in_view(const Unit *q, int x, int y, int painting)
 {
+    (void)painting;
 #ifdef SC64_GUARDIAN_COCOON_RENDER_STAGE
     /* Include both the primary canvas and its displaced underlay. */
     if (q->type == U_GUARDIAN_COCOON)
@@ -138,10 +141,16 @@ sc64_unit_body_anchor_in_view(const Unit *q, int x, int y)
     if (radius && !sc64_unit_crop_intersects(x - radius, y - radius, 2 * radius, 2 * radius))
         return 0;
 #endif
-    return sc64_unit_body_crop_in_view(q, x, y);
+    return sc64_unit_body_crop_in_view(q, x, y, painting);
 #else
     return 0;
 #endif
+}
+
+static inline int
+sc64_unit_body_anchor_in_view(const Unit *q, int x, int y)
+{
+    return sc64_unit_body_in_view(q, x, y, 1);
 }
 
 #ifdef SC64_BATTLECRUISER_YAMATO_ART_EXPERIMENT
@@ -169,9 +178,9 @@ static inline int sc64_unit_charge_anchor_in_view(const Unit *q, int x, int y)
 #endif
 
 static inline int
-sc64_unit_anchor_in_view(const Unit *q, int x, int y)
+sc64_unit_anchor_in_view(const Unit *q, int x, int y, int painting)
 {
-    if (sc64_unit_body_anchor_in_view(q, x, y)) return 1;
+    if (sc64_unit_body_in_view(q, x, y, painting)) return 1;
 #if defined(SC64_WORLD_DEPTH) && defined(SC64_BATTLECRUISER_YAMATO_ART_EXPERIMENT)
     return sc64_unit_charge_anchor_in_view(q, x, y);
 #else

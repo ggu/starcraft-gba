@@ -548,7 +548,7 @@ sc64_draw_depth_ordered_actors(void)
             if (x < -64 || x > 304 || y < -80 || y >= 192) continue;
             if (!currently_visible(q->x, q->y)) continue;
         }
-        if (!sc64_unit_anchor_in_view(q, x, y)) continue;
+        if (!sc64_unit_anchor_in_view(q, x, y, 1)) continue;
 #ifdef SC64_P7_INTERCEPTOR_FLIGHT_ENABLED
         if (q->type == U_P7_INTERCEPTOR && SC64_CARRIER_STATE_HIDDEN(q)) continue;
 #endif
