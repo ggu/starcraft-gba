@@ -19,7 +19,7 @@ sc64_pick_sprite_pixel(const Sc64SpriteFrame *sprite, int x, int y, int mirror)
 static int
 sc64_pick_unit_body(const Unit *q, int raw, int flying)
 {
-    if (!sc64_unit_anchor_in_view(q, q->x - camx, q->y - camy + 12) ||
+    if (!sc64_unit_anchor_in_view(q, q->x - camx, q->y - camy + 12, 0) ||
         SC64_TRANSPORT_LOADED(q) || SC64_SCARAB_HIDDEN(q)) return 0;
 #ifdef SC64_P6_COMBAT_ENABLED
     if (race_p6_combat_unit_burrowed((int)(q - u))) return 0;

@@ -470,6 +470,37 @@ static void test_live_builder_construction(void)
         /* The commit tick includes the first construction frame for each
            race, after the pending order creates the foundation. */
         assert(b[slot].build_progress==1);
+#ifdef SC64_UNIT_FACING
+        if (r==0) {
+            /* A stopped SCV has no waypoint to recover after a cold load. */
+            Unit before=u[worker], probe=before;
+            static const int dx[]={0,32,0,-32}, dy[]={-32,0,32,0};
+            for (int d=0; d<4; ++d) {
+                probe.path_x=probe.x=site_x-dx[d];
+                probe.path_y=probe.y=site_y-dy[d];
+                assert(sc64_facing_display_direction(&probe, 3, 0)==8*d);
+            }
+            sc64_facing_reset_slot(worker);
+            sc64_facing_track(&u[worker]);
+            assert(sc64_facing[worker]==0);
+            assert(sc64_facing_display_direction(&u[worker], 0, 0)==24);
+            assert(sc64_facing_display_direction(&u[worker], 0, 1)==0);
+            probe.path_x=probe.x+16;
+            assert(sc64_facing_display_direction(&probe, 8, 0)==8);
+            assert(!memcmp(&before,&u[worker],sizeof(before)));
+            probe.x=probe.path_x=site_x+BUILD_WORK_RANGE+1;
+            assert(sc64_facing_display_direction(&probe, 3, 0)==3);
+            probe.x=probe.path_x=site_x+32;
+            probe.target=MAX_BUILDINGS;
+            assert(sc64_facing_display_direction(&probe, 3, 0)==3);
+            probe.target=slot;
+            probe.owner=ENEMY;
+            assert(sc64_facing_display_direction(&probe, 3, 0)==3);
+            probe.owner=SIDE;
+            probe.order=ORDER_IDLE;
+            assert(sc64_facing_display_direction(&probe, 3, 0)==3);
+        }
+#endif
         if (r==1) assert(!u[worker].alive); /* Arrival consumed the Drone. */
         int zerg_builder_consumed=(r==1);
         assert(b[slot].type==buildings[r]);
