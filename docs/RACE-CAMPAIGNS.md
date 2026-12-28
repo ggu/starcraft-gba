@@ -88,6 +88,12 @@ See the [canonical skirmish resume audit](audits/2026-10-27-canonical-skirmish-r
 
 ## Menus and session settings
 
+- The lit figure in the center identifies the campaign on that cartridge.
+  Use Up and Down to choose Campaign, Custom Game or Load Game. A or Start
+  works immediately. In the mission list, Left and Right change pages and
+  Up and Down select a mission. A opens the briefing. B returns to the
+  same mission, and Start deploys from the briefing.
+
 - On the title menu, press D-pad Right for Options. Up and Down choose Cursor
   Speed, Menu Sound or Back. Left and Right edit the highlighted setting, and
   A also toggles Menu Sound. Press B or confirm Back to return to the previous

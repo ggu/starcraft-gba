@@ -309,6 +309,29 @@ This selects the static source frame; native gas-smoke animation is separate.
 With the canonical Protoss inputs prepared, `make test-sc64-geyser-art` checks
 source pixels, edge clipping, fog, all three gas buildings and warm-cache reuse.
 
+## Campaign title and mission selection
+
+When the prepared race kit includes the verified USA ROM and pinned
+`references/sc64-maps` decoder, the race and unified builds generate a
+private `build/generated/sc64_campaign_menu_generated.h`. Set
+`SC64_MENU_ROM` to the local ROM path if it differs from
+`.local/sc64/rom/StarCraft64-USA.z64`. Prepared headers-only kits retain
+a still title and faction mission art. The original-art build remains
+independent of all of these inputs.
+
+`tools/sc64_campaign_menu.py` reconstructs the title animation deltas
+before sampling every second pose. It combines the cartridge's figures,
+platforms, scanners and starfield in an indexed 240×98 band. The 62 rows
+above it hold the console. Each race cartridge stores its foreground
+faction loop, and Unified can switch between three. The frontend uses the
+menu clock, with one pose every two updates. The shaded labels use FONT
+013/002, with separate gold and lavender glyphs. This is an adaptation
+for 240×160. It adds no input delay, save fields or gameplay timers.
+
+Run [the offline menu check](PARITY-HARNESS.md#offline-campaign-menu-smoke-test)
+for the three campaign products. `make test-races-menu test-sc64-menu-session`
+also exercises load, palette restoration, pause and saved skirmish flow.
+
 ## Campaign briefings and speaker portraits
 
 Canonical imported race profiles include the N64 campaign's pre-mission

@@ -2,6 +2,11 @@
 #define SC64_FRONTEND_DRAW_H
 
 #include "sc64_font.h"
+#ifdef SC64_MENU_CONSOLE
+#include "sc64_campaign_menu_generated.h"
+#else
+#include "sc64_menu_generated.h"
+#endif
 
 static void front_text(int x, int y, const char *text, u8 color)
 {
@@ -10,22 +15,17 @@ static void front_text(int x, int y, const char *text, u8 color)
 
 static void front_right_text(int right, int y, const char *text, u8 color)
 {
-    for (const char *letter = text; *letter; ++letter) right -= 6;
-    gfx_text(right, y, text, color);
+    front_text(right - sc64_font_width(text), y, text, color);
 }
 
-/* The menus use the common framebuffer palette and authored GBA glyphs. */
+/* Keep the planet visible between lobby rows. */
 static void front_shell(const char *title, const char *section)
 {
-    gfx_fill_rows(0, 23, C_PANEL);
+    gfx_fill_rows(0, 23, C_BLACK);
     gfx_fill_rows(22, 1, C_EDGE);
-    gfx_rect(0, 22, 52, 1, C_CYAN);
-    for (int x = 8; x < 240; x += 16)
-        gfx_rect(x, 23, 1, 113, C_PANEL);
-    for (int y = 32; y < 136; y += 16)
-        gfx_fill_rows(y, 1, C_PANEL);
-    gfx_text(12, 8, title, C_WHITE);
-    front_right_text(230, 8, section, C_CYAN);
+    gfx_rect(0, 22, 52, 1, C_GOLD);
+    front_text(10, 7, title, C_GOLD);
+    front_right_text(230, 7, section, C_SILVER);
 }
 
 static const char *front_mission_title(int mission)
@@ -34,35 +34,51 @@ static const char *front_mission_title(int mission)
     return info ? info->title : "Unknown Mission";
 }
 
-static const char *front_campaign_title(int faction)
-{
-    static const char *const names[] = { "Terran Campaign", "The Overmind", "The Fall" };
-    return names[sc64_front_catalog_faction(faction)];
-}
-
 static void front_panel(int x, int y, int width, int height)
 {
     gfx_rect(x, y, width, height, C_PANEL);
     gfx_frame(x, y, width, height, C_EDGE);
 }
 
+#ifdef SC64_MENU_CONSOLE
+static void front_engraved(int center, int y, const char *text, int selected);
+#endif
+
 static void front_row(int x, int y, int width, int height,
                       const char *label, const char *value, int selected)
 {
     int text_y = y + (height - 7) / 2;
-    gfx_rect(x, y, width, height, selected ? C_BLUE_DARK : C_PANEL);
+    gfx_rect(x, y, width, height, selected ? C_PANEL : C_BLACK);
     gfx_frame(x, y, width, height, selected ? C_GOLD : C_EDGE);
     if (selected) gfx_rect(x + 3, y + 2, 2, height - 4, C_GOLD);
-    gfx_text(x + 10, text_y, label, selected ? C_WHITE : C_SILVER);
+#ifdef SC64_MENU_CONSOLE
+    int label_width = sc64_font_width_for(&sc64_menu_font, label);
+    if (label_width <= width-18-(value ? sc64_font_width(value)+6 : 0))
+        front_engraved(x+10+label_width/2, y+(height-12)/2, label, selected);
+    else
+#endif
+        gfx_text(x + 10, text_y, label, selected ? C_WHITE : C_SILVER);
     if (value) front_right_text(x + width - 8, text_y, value, selected ? C_GOLD : C_CYAN);
 }
 
 static void front_footer(const char *first, const char *second)
 {
-    gfx_fill_rows(136, 24, C_PANEL);
+    gfx_fill_rows(136, 24, C_BLACK);
     gfx_fill_rows(136, 1, C_EDGE);
-    gfx_text(12, 140, first, C_WHITE);
-    gfx_text(12, 150, second, C_SILVER);
+    gfx_text(10, 140, first, C_WHITE);
+    gfx_text(10, 150, second, C_SILVER);
+}
+
+static void front_controls(const char *choose, const char *select,
+                           const char *other, const char *back)
+{
+    gfx_fill_rows(136, 24, C_BLACK);
+    gfx_fill_rows(136, 1, C_EDGE);
+    gfx_rect(0, 136, 52, 1, C_GOLD);
+    front_text(8, 137, choose, C_SILVER);
+    front_right_text(231, 137, select, C_GOLD);
+    front_text(8, 148, other, C_SILVER);
+    front_right_text(231, 148, back, C_SILVER);
 }
 
 static void front_faction_mark(int x, int y, int faction)
@@ -101,7 +117,8 @@ static void front_briefing(void)
             front_text(14,35,"Orders",C_GOLD);
             front_text(20,47,"Data",C_DIM);
         }
-        front_text(62,28,page->speaker,C_SILVER);
+        gfx_rect(60,25,168,29,C_BLACK);
+        front_text(62,28,page->speaker,C_GOLD);
         front_text(62,43,"Page",C_DIM);
         sc64_font_num(92,43,18,(int)race_front.briefing_page+1,C_GOLD);
         front_text(110,43,"/",C_DIM);
@@ -122,65 +139,186 @@ static void front_briefing(void)
     front_text(143,145,"Start Deploy",C_GOLD);
 }
 
+/* Race cartridges skip the faction picker. Give them their own pilot on
+ * HOME as well as in the mission list. Campaign numbers use catalog order. */
+static int front_faction(void)
+{
+    if (race_front.page == SC_FRONT_CAMPAIGN)
+        return sc64_front_catalog_faction(sc64_front_campaign_faction_at(race_front.row));
+    return sc64_front_catalog_faction(race_front.faction);
+}
+
+static void front_backdrop(void)
+{
+    static const u8 *const scenes[] = { sc64_menu_terran, sc64_menu_zerg, sc64_menu_protoss };
+    const u8 *scene = sc64_menu_home;
+    int page = race_front.page;
+    gfx_set_palette(32, 224, sc64_menu_palette);
+    if (page == SC_FRONT_MISSION) scene = scenes[front_faction()];
+#ifdef SC64_MENU_CONSOLE
+    if (page == SC_FRONT_HOME || page == SC_FRONT_CAMPAIGN)
+        return; /* front_stage supplies both full-width bands */
+#else
+    if (page == SC_FRONT_CAMPAIGN) scene = scenes[front_faction()];
+#ifdef SC64_CAMPAIGN_RACE
+    if (page == SC_FRONT_HOME && race_front.row == 0) scene = scenes[SC64_CAMPAIGN_RACE];
+#endif
+#endif
+    gfx_blit_band(0, 160, scene);
+}
+
+#ifndef SC64_MENU_CONSOLE
+static void front_label(int center, int y, const char *text, u8 color)
+{
+    int x = center - sc64_font_width_for(&sc64_font_medium, text) / 2;
+    sc64_font_text_for(&sc64_font_medium, x+1, y+1, 240-x-1, text, C_BLACK);
+    sc64_font_text_for(&sc64_font_medium, x, y, 240-x, text, color);
+}
+
+#endif
+
+static void front_pointer(int x, int y)
+{
+#ifdef SC64_MENU_CONSOLE
+    gfx_blit_sprite(x, y, 8, 12, sc64_menu_pointer);
+#else
+    front_text(x, y, ">", C_GOLD);
+#endif
+}
+
+#ifdef SC64_MENU_CONSOLE
+#include "sc64_title.h"
+
 static void front_draw_home(void)
 {
-    front_shell("STARCRAFT GBA", "SINGLE PLAYER");
-    front_panel(10, 33, 82, 92);
-    gfx_frame(19, 47, 64, 64, C_EDGE);
-    gfx_rect(50, 48, 1, 62, C_EDGE);
-    gfx_rect(20, 79, 62, 1, C_EDGE);
-    gfx_diamond(50, 79, 26, 19, C_EDGE);
-    gfx_diamond(50, 79, 24, 17, C_PANEL);
-    gfx_diamond(50, 79, 14, 10, C_CYAN);
-    gfx_diamond(50, 79, 12, 8, C_BLUE_DARK);
-    gfx_rect(48, 77, 5, 5, C_GOLD);
-    front_row(102, 33, 128, 26, "CAMPAIGN", NULL, race_front.row == 0);
-    front_row(102, 66, 128, 26, "CUSTOM GAME", NULL, race_front.row == 1);
-    front_row(102, 99, 128, 26, "LOAD GAME", NULL, race_front.row == 2);
-    front_footer("D-PAD UP/DOWN PICK      A SELECT",
-                 "D-PAD RIGHT OPTIONS     L / B LOAD");
+    front_stage(front_faction());
+    front_stage_option(0, "Campaign");
+    front_stage_option(1, "Custom Game");
+    front_stage_option(2, "Load Game");
+    front_text(5, 149, "A Select", C_GOLD);
+    front_right_text(235, 149, "Right Options", C_SILVER);
 }
 
 static void front_draw_campaign(void)
 {
-    static const char *const episodes[] = { "EPISODE I", "EPISODE II", "EPISODE III" };
-    front_shell("CAMPAIGN", "CHOOSE A FACTION");
-    for (int i = 0; i < sc64_front_campaign_count(); ++i) {
-        int faction = sc64_front_catalog_faction(sc64_front_campaign_faction_at(i));
-        int y = 33 + i * 33;
-        front_row(10, y, 220, 26, episodes[faction],
-                  sc64_race_names[faction], race_front.row == i);
-        front_faction_mark(164, y + 9, faction);
+    front_stage(front_faction());
+    for (int i = 0; i < sc64_front_campaign_count(); ++i)
+        front_stage_option(i, sc64_race_names[sc64_front_catalog_faction(sc64_front_campaign_faction_at(i))]);
+    front_text(5, 149, "A Missions", C_GOLD);
+    front_right_text(235, 149, "B Back", C_SILVER);
+}
+#else
+static void front_button(int row, const char *text)
+{
+    int y = 40 + row * 30;
+    int selected = race_front.row == row;
+    front_panel(109, y+3, 118, 22);
+    if (selected) {
+        front_pointer(98, y+9);
+        gfx_rect(118, y+21, 104, 1, C_GOLD);
     }
-    front_footer("D-PAD UP/DOWN PICK      A MISSIONS", "B BACK");
+    front_label(169, y+8, text, selected ? C_GOLD : C_SILVER);
+}
+
+static void front_draw_home(void)
+{
+    front_label(166, 14, "StarCraft", C_GOLD);
+    front_button(0, "Campaign");
+    front_button(1, "Custom Game");
+    front_button(2, "Load Game");
+    front_controls("Up/Down  Choose", "A  Select", "Right  Options", "L / B  Load");
+}
+
+static void front_draw_campaign(void)
+{
+    front_label(168, 14, "Select campaign", C_GOLD);
+    for (int i = 0; i < sc64_front_campaign_count(); ++i)
+        front_button(i, sc64_race_names[sc64_front_catalog_faction(sc64_front_campaign_faction_at(i))]);
+    front_controls("Up/Down  Campaign", "A  Missions", "", "B  Back");
+}
+
+#endif
+
+static void front_mission_line(int y, const char *name, int selected)
+{
+#ifdef SC64_MENU_CONSOLE
+    front_engraved(109 + sc64_font_width_for(&sc64_menu_font, name)/2, y-1, name, selected);
+#else
+    sc64_font_text(109, y, 120, name, selected ? C_WHITE : C_SILVER);
+#endif
+}
+
+static void front_mission_name(int y, const char *name, int selected)
+{
+    /* Two full lines fit inside the glass, even for The Jacobs Installation. */
+    enum { WIDTH = 120 };
+#ifdef SC64_MENU_CONSOLE
+    const Sc64Font *font = &sc64_menu_font;
+#else
+    const Sc64Font *font = &sc64_font_small;
+#endif
+    if (sc64_font_width_for(font, name) <= WIDTH) {
+        front_mission_line(y+23, name, selected);
+        return;
+    }
+    char line[40];
+    unsigned split = 0;
+    for (unsigned i = 0; name[i] && i+1 < sizeof line; ++i) {
+        line[i] = name[i];
+        line[i+1] = 0;
+        if (name[i] == ' ') split = i;
+        if (sc64_font_width_for(font, line) > WIDTH) break;
+    }
+    if (split) {
+        line[split] = 0;
+        front_mission_line(y+17, line, selected);
+        name += split+1;
+    }
+    front_mission_line(y+28, name, selected);
 }
 
 static void front_draw_missions(void)
 {
-    int faction = sc64_front_catalog_faction(race_front.faction);
+    static const char *const episodes[] = { "Episode I", "Episode II", "Episode III" };
+    static const char *const titles[] = { "Rebel Yell", "The Overmind", "The Fall" };
+    int faction = front_faction();
     int available = sc64_catalog_playable_count(faction);
     int pages = (available + 1) / 2;
-    char page_label[] = "PAGE 0/0";
-    page_label[5] += race_front.mission_page + 1;
-    page_label[7] += pages;
-    front_shell(front_campaign_title(race_front.faction), "CAMPAIGN / MISSIONS");
-    front_faction_mark(13, 32, faction);
-    gfx_text(25, 32, sc64_race_names[faction], C_SILVER);
-    front_right_text(228, 32, page_label, C_CYAN);
+    char number[] = "1 / 1";
+    number[0] += race_front.mission_page;
+    number[4] += pages-1;
+    front_text(109, 7, episodes[faction], C_SILVER);
+    front_right_text(231, 7, sc64_race_names[faction], C_CYAN);
+#ifdef SC64_MENU_CONSOLE
+    front_engraved(169, 20, titles[faction], 1);
+#else
+    front_label(169, 21, titles[faction], C_GOLD);
+#endif
     for (int i = 0; i < 2; ++i) {
         int mission = sc64_catalog_playable_at(faction, race_front.mission_page * 2 + i);
         const Sc64MissionInfo *info = sc64_catalog_get(mission);
         if (!info) continue;
-        int y = 46 + i * 41;
-        front_row(10, y, 220, 34, info->title,
-                  ((unsigned)race_completed & (1u << mission)) ? "CLEARED" : NULL,
-                  race_front.row == i);
-        gfx_text(20, y + 4, "MISSION", C_SILVER);
-        gfx_num(68, y + 4, info->chapter, C_CYAN);
-        gfx_rect(19, y + 23, 200, 1, C_EDGE);
+        int y = 38 + i * 46;
+        int selected = race_front.row == i;
+#ifdef SC64_MENU_CONSOLE
+        gfx_blit_sprite(70, y, 166, 43, sc64_menu_panel);
+#else
+        front_panel(102, y+3, 132, 39);
+#endif
+        if (selected) {
+            front_pointer(93, y+17);
+            gfx_rect(109, y+39, 117, 1, C_GOLD);
+        }
+        char chapter[] = "Mission 00";
+        chapter[8] += info->chapter / 10;
+        chapter[9] += info->chapter % 10;
+        front_text(109, y+6, chapter, selected ? C_WHITE : C_DIM);
+        if ((unsigned)race_completed & (1u << mission))
+            front_right_text(227, y+6, "Cleared", C_GREEN);
+        front_mission_name(y, info->title, selected);
     }
-    front_footer("D-PAD UP/DOWN PICK      A BRIEFING",
-                 pages > 1 ? "D-PAD LEFT/RIGHT PAGE   B BACK" : "B BACK");
+    front_controls("Up/Down  Mission", "A  Briefing", pages > 1 ? "Left/Right  Page" : "", "B  Back");
+    if (pages > 1) front_text(113, 148, number, C_GOLD);
 }
 
 static void front_draw_options(void)
@@ -252,7 +390,7 @@ static void front_draw_skirmish(void)
         sc64_race_names[race_front.race];
     front_row(10, TOP, 220, HEIGHT, "MAP", front_map_title(race_front.map), race_front.row == 0);
     front_row(10, TOP + STEP, 220, HEIGHT, "HUMAN RACE", human, race_front.row == 1);
-    if ((unsigned)race_front.race < 3) front_faction_mark(164, TOP + STEP + 2, race_front.race);
+    if ((unsigned)race_front.race < 3) front_faction_mark(155, TOP + STEP + 2, race_front.race);
     front_row(10, TOP + 2 * STEP, 220, HEIGHT, "OPPONENTS", opponents, race_front.row == 2);
     for (int row = SC_FRONT_BOT_FIRST_ROW; row < SC_FRONT_BOT_END_ROW; ++row) {
         int seat = row - SC_FRONT_BOT_FIRST_ROW;
@@ -261,7 +399,7 @@ static void front_draw_skirmish(void)
         const char *value = race == SC_FRONT_BOT_CLOSED ? "CLOSED" :
             race == SC_FRONT_BOT_RANDOM ? "RANDOM" : sc64_race_names[race];
         front_row(22, TOP + row * STEP, 208, HEIGHT, label, value, race_front.row == row);
-        if ((unsigned)race < 3) front_faction_mark(164, TOP + row * STEP + 2, race);
+        if ((unsigned)race < 3) front_faction_mark(155, TOP + row * STEP + 2, race);
     }
 #ifdef SC64_NATIVE_MELEE_STARTS
     front_row(10, TOP + SC_FRONT_SKIRMISH_MODE_ROW * STEP, 220, HEIGHT, "MATCH TYPE",
@@ -280,7 +418,7 @@ static void front_draw_skirmish(void)
                  launch_selected ? "UP/DOWN ROW    B BACK" : "UP/DOWN ROW  A GO TO START  B BACK", edit);
 #else
     front_row(10, 33, 220, 26, "HUMAN RACE", sc64_race_names[race_front.race], race_front.row == 0);
-    front_faction_mark(164, 42, race_front.race);
+    front_faction_mark(155, 42, race_front.race);
     front_row(10, 66, 220, 26, "OPPONENTS", opponents, race_front.row == 1);
     front_row(10, 99, 220, 26, "START BATTLE", NULL, race_front.row == 2);
     front_footer(race_front.row == 2 ? "D-PAD UP/DOWN ROW       A START" :
@@ -300,6 +438,7 @@ static void front_draw_showcase(void)
 
 static void sc64_frontend_draw(void)
 {
+    if (race_front.page != SC_FRONT_BRIEFING) front_backdrop();
     switch (race_front.page) {
     case SC_FRONT_HOME: front_draw_home(); break;
     case SC_FRONT_CAMPAIGN: front_draw_campaign(); break;

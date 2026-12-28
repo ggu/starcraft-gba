@@ -1146,8 +1146,20 @@ static int pr_census(const char *mission_arg, const char *trace_path, const char
 #endif
 }
 
+#ifdef SC64_CAMPAIGN_RACE
+#include "sc64_parity_menu.h"
+#endif
+
 int main(int argc, char **argv)
 {
+#ifdef SC64_CAMPAIGN_RACE
+    if (argc == 3 && !strcmp(argv[1], "--menu")) {
+        char *end;
+        long chapter = strtol(argv[2], &end, 10);
+        if (*end || chapter < 1 || chapter > 10) return 2;
+        return pr_check_menu((int)chapter);
+    }
+#endif
     const char *scenario = 0, *trace_path = 0, *profile = "unnamed", *mission_arg = 0, *gather_path = 0;
     unsigned long limit = 3000;
     int skirmish, kind, steps_given = 0, steps_ok = 1, move_args = 0, lab_args = 0, lab_mission = -1, match_args = 0;

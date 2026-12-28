@@ -36,7 +36,7 @@ parity:
 PARITY_DIR := build/parity
 # Not $(MAKE): a recipe naming that variable runs even under an outer make -n.
 PARITY_SUBMAKE := $(MAKE)
-PARITY_RUN_DEPS := tests/sc64_parity_run.c tests/sc64_parity_inject.h tests/sc64_parity_trace.h \
+PARITY_RUN_DEPS := tests/sc64_parity_run.c tests/sc64_parity_menu.h tests/sc64_parity_inject.h tests/sc64_parity_trace.h \
 	tests/sc64_route_purity.h $(STARCRAFT) $(wildcard starcraft/*.h) common/gba.c $(COMMON_HEADERS) \
 	mk/parity/Makefile
 PARITY_WARN := -std=c11 -g -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-variable -DGBA_HOST -Icommon

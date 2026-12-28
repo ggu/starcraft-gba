@@ -68,6 +68,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import parity_decode  # noqa: E402
+import sc64_parity_menu as menu  # noqa: E402
 import sc64_parity_metrics as metrics  # noqa: E402
 
 BASELINE = ROOT / 'tools' / 'parity' / 'baseline.json'
@@ -771,12 +772,14 @@ def finish_scenario(scenario_id, golden, result, measured, err, baseline, report
             'gba_cpu_seconds': report.get('cpu_seconds'), 'command': cmd}
 
 
-def build_binaries(goldens):
+def build_binaries(goldens, extra_profiles=(), require_full_menu=False):
     """Build the GBA parity binaries the goldens name; {profile: error text or None}."""
-    profiles = sorted({metrics.SCENARIOS[g.stem]['profile'] for g in goldens if g.stem in metrics.SCENARIOS})
+    profiles = sorted(set(extra_profiles) | {metrics.SCENARIOS[g.stem]['profile'] for g in goldens if g.stem in metrics.SCENARIOS})
     if not profiles:
         return {}
     cmd = ['make', '-s']
+    if require_full_menu:
+        cmd.append('SC64_REQUIRE_FULL_MENU=1')
     descriptor = ROOT / '.local' / 'build' / 'z9-inputs' / 'z8-descriptor.json'
     if descriptor.exists():
         cmd.append(f'Z8_DESCRIPTOR={descriptor.relative_to(ROOT)}')  # as the Zerg Z10 ROM is built
@@ -947,6 +950,12 @@ def scorecard(results, home, goldens):
             lines.append(f'{result["status"]:<10} {result["id"]}: {result.get("why", "")}')
             counts[result['status']] = counts.get(result['status'], 0) + 1
             continue
+        if result['id'] == 'menu':
+            launches = result['launches']
+            counts['MENU'] = len(launches)
+            art = ', '.join(sorted({item['art'] for item in launches}))
+            lines.append(f"menu: {len(launches)}/30 staged N64 launch mappings, {art} GBA art and navigation OK "
+                         f"(launches {result['launch_sha256'][:16]})")
         for row in result['rows']:
             counts[row['verdict']] = counts.get(row['verdict'], 0) + 1
             band = f'band [{fmt(row.get("lo"))}, {fmt(row.get("hi"))}]' if 'lo' in row else ''
@@ -964,7 +973,8 @@ def scorecard(results, home, goldens):
                          + (f'  ({"; ".join(extra)})' if extra else ''))
     summary = ', '.join(f'{k} {v}' for k, v in sorted(counts.items()))
     lines.append(f'parity: {summary or "nothing ran"}')
-    lines.append(f'fixture set {fixture_hash(goldens)[:16]} ({len(goldens)} golden files in {home})')
+    if goldens or 'MENU' not in counts:
+        lines.append(f'fixture set {fixture_hash(goldens)[:16]} ({len(goldens)} golden files in {home})')
     return lines, counts
 
 
@@ -973,7 +983,9 @@ def main(argv=None):
     parser.add_argument('--home', type=pathlib.Path, default=None, help='fixture home (default $SC64_PARITY_HOME)')
     parser.add_argument('--baseline', type=pathlib.Path, default=BASELINE)
     parser.add_argument('--accept', action='store_true', help='rewrite the baseline from this run')
-    parser.add_argument('--only', action='append', help='run only these scenario ids (repeatable)')
+    parser.add_argument('--only', action='append', help='run only these scenario ids or menu (repeatable)')
+    parser.add_argument('--require-full-menu', action='store_true',
+                        help='require animated art on every menu launch and the full local art input kit')
     parser.add_argument('--no-tables', action='store_true', help='skip the ROM-table differ')
     parser.add_argument('--keep', type=pathlib.Path, help='keep GBA traces in this directory')
     parser.add_argument('--json', type=pathlib.Path, help='also write the full results here')
@@ -994,7 +1006,15 @@ def main(argv=None):
         goldens = [g for g in goldens if g.stem == args.explain]
     if args.keep:
         args.keep.mkdir(parents=True, exist_ok=True)
-    built = {} if args.no_build else build_binaries(goldens)
+    launches = home / 'fieldmap' / 'launches.json'
+    want_menu = (args.explain == 'menu' if args.explain else
+                 'menu' in args.only if args.only else launches.is_file())
+    if args.require_full_menu and not want_menu:
+        parser.error('--require-full-menu requires the menu check')
+    extra = menu.PROFILE_BY_RACE.values() if want_menu and launches.is_file() else ()
+    built = {}
+    if not args.no_build:
+        built = build_binaries(goldens, extra, args.require_full_menu) if extra else build_binaries(goldens)
     broken = {p: why for p, why in built.items() if why}
     jobs = []
     global RUN_POOL
@@ -1014,6 +1034,8 @@ def main(argv=None):
                 jobs.append(pool.submit(run_scenario, path.stem, path, baseline, args.keep, args.allow_stale))
         results = [job.result() for job in jobs]
     RUN_POOL = None
+    if want_menu:
+        results.append(menu.run(launches, PARITY_DIR, broken, require_full=args.require_full_menu))
     ran_ids = {r['id'] for r in results if r['status'] == 'RUN'}
     seen = {row['key'] for r in results for row in r.get('rows', [])}
     stale = [{'key': key, 'check': key.split(':')[1], 'subject': key.split(':', 2)[2], 'gba': line.get('gba'),
@@ -1021,7 +1043,7 @@ def main(argv=None):
              for key, line in sorted(baseline.items()) if key.split(':')[0] in ran_ids and key not in seen]
     if stale:
         results.append({'id': 'baseline', 'status': 'RUN', 'rows': stale})
-    if not goldens:
+    if not goldens and not want_menu:
         results.append({'id': 'scenarios', 'status': 'SKIP',
                         'why': f'no golden files in {home / "golden"} (private N64 captures; see docs/PARITY-HARNESS.md)'})
     if args.explain:
