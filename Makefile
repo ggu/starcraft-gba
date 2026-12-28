@@ -383,6 +383,7 @@ $(error SC64_OUTPOST_GRID_SEED must be 0 or 1)
 endif
 RACES_FLAGS := $(BACKWATER_FLAGS) $(SC64_PRESENT_FLAGS) -DSC64_RACES -DSC64_SOURCE_SIGHT_ALL_RACES -DSC64_DEPOT_BOUNDED -DSC64_ENGINE_CORE_REQUIRED $(SC64_SHARED_ENGINE_FLAGS) $(if $(filter 1,$(SC64_OUTPOST_GRID_SEED)),-DSC64_OUTPOST_GRID_SEED) -DSC64_FIELD_CONTROLS -I.local/sc64/races/generated -I.local/sc64/briefings/generated -I$(SC64_INTERFACE_DIR) $(HUD_ICON_FLAGS) $(RACE_CONSTRUCTION_FLAGS) $(SC64_BUILDING_FIRE_FLAGS) $(SC64_ORDER_MARKER_FLAGS) $(UNIT_FACING_FLAGS)
 RACES_INPUTS := $(BACKWATER_INPUTS) .local/sc64/races/generated/sc64_races_generated.h .local/sc64/races/generated/sc64_race_sprites_generated.h .local/sc64/races/generated/sc64_menu_generated.h .local/sc64/briefings/generated/sc64_briefing_generated.h $(SC64_INTERFACE_INPUTS) $(COMMAND_ICON_HEADER) $(RACE_CONSTRUCTION_INPUTS) $(SC64_BUILDING_FIRE_HEADER) $(SC64_ORDER_MARKER_HEADER) $(UNIT_FACING_INPUTS)
+include mk/campaign-menu/Makefile
 
 .PHONY: sc64-interface test-sc64-font test-sc64-icons
 sc64-interface:

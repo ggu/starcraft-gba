@@ -304,6 +304,35 @@ the map mode halfword `0x800A5AB4` reads 3, and dismisses text boxes with
 30 launch results are described in the
 [field-map audit](audits/2026-11-26-parity-field-map.md).
 
+### Offline campaign menu smoke test
+
+Run `./dev parity --only menu` after editing the frontend. It builds the
+usual fast host runners for Terran, Z10 and P10. For repeat runs with the
+same binaries use `./dev parity --only menu --no-build`. No ares process
+or new N64 capture is needed. The ordinary unfiltered parity run includes
+this check whenever `$SC64_PARITY_HOME/fieldmap/launches.json` exists.
+Asking for the menu explicitly without that private inventory fails.
+
+Each of the 30 cases starts in a fresh process, moves off Campaign and
+back, picks the chapter by page and row, opens its briefing, waits through
+the fade, goes back and deploys with Start. The selected catalog ID must
+match the mission and CHK in the staged launch inventory through the same
+mapping used for the opening census. This checks the destination. The N64
+and GBA use different button sequences and the inventory contains no
+recording of N64 menu pixels.
+
+The independent GBA presentation checks compare RGB555 samples from the
+presented page to the local art and palette. The full kit checks the wordmark,
+two animated poses, cursor and selected lettering. Both the animated and
+headers-only variants check faction art, the briefing background, a speaker
+portrait when present, and palette restoration on Back. Use
+`./dev parity --explain menu` for the profile, map and art mode per launch.
+A broken build, invalid capture or failed route is an error, including with
+`--accept`. The menu count and its inventory digest are reported separately
+from the gameplay golden files and baseline.
+
+For private hardware-test releases, use `make SC64_REQUIRE_FULL_MENU=1 terran protoss zerg` and `./dev parity --only menu --require-full-menu`. The release must reject still-art fallback and additionally verify actual ARM ROM cold-boot title, mission and custom screens. Never package a headers-only build as full menu art.
+
 ## Unit-class labs
 
 Each N64 press must show in the subject's order byte (`+0x4D`) within 12

@@ -1248,13 +1248,13 @@ typedef struct {
     /* Named fields retain their engine meanings. The late campaign has a
      * distinct save codec, so runtime records need no int-word ABI. HP and
      * shields remain int because combat shares pointers with buildings. */
-    int hp, maxhp, carry, shield;
-    s16 x, y, tx, ty, build, target, path_x, path_y, raw_type, raw_owner;
-    u16 cd, work_timer, weapon, path_timer, path_retry, flags, shield_remainder;
-    u8 owner, type, alive, selected, order, armor;
+    int hp,maxhp,carry,shield;
+    s16 x,y,tx,ty,build,target,path_x,path_y,raw_type,raw_owner;
+    u16 cd,work_timer,weapon,path_timer,path_retry,flags,shield_remainder;
+    u8 owner,type,alive,selected,order,armor;
 #else
-    int x, y, hp, maxhp, owner, type, alive, selected, cd, order, tx, ty;
-    int carry, build, work_timer, armor, weapon, target, path_timer, path_retry, path_x, path_y;
+    int x,y,hp,maxhp,owner,type,alive,selected,cd,order,tx,ty;
+    int carry,build,work_timer,armor,weapon,target,path_timer,path_retry,path_x,path_y;
 #ifdef SC64_RACES
     int shield,raw_type,raw_owner,flags,shield_remainder;
 #endif
@@ -2776,33 +2776,33 @@ static int weapons_level, armor_level, selected_building;
 static int weapons_research, armor_research;
 static u32 seed;
 #ifdef SC64_IMPORTED_MISSION
-volatile u32 sc64_orders_cycles, sc64_sight_cycles, sc64_other_cycles;
+volatile u32 sc64_orders_cycles,sc64_sight_cycles,sc64_other_cycles;
 #ifdef SC64_DIAGNOSTIC_TRACER_PROFILE
-volatile u32 diag_tracer_cycles, diag_key_cycles, diag_lookup, diag_cull, diag_raster, diag_motion, diag_actor, diag_projectile, diag_children;
+volatile u32 diag_tracer_cycles,diag_key_cycles,diag_lookup,diag_cull,diag_raster,diag_motion,diag_actor,diag_projectile,diag_children;
 #endif
-volatile u32 sc64_map_cycles, sc64_hud_cycles;
-volatile u32 sc64_background_cycles, sc64_building_cycles, sc64_unit_draw_cycles;
+volatile u32 sc64_map_cycles,sc64_hud_cycles;
+volatile u32 sc64_background_cycles,sc64_building_cycles,sc64_unit_draw_cycles;
 #ifdef SC64_DIAGNOSTIC_TERRAIN
 volatile u32 sc64_hud_minimap_cycles;
 #endif
 #if defined(SC64_DIAGNOSTIC_UPDATE)
-volatile u32 sc64_update_mission_cycles, sc64_update_production_cycles;
-volatile u32 sc64_update_race_state_cycles, sc64_update_defenses_cycles;
-volatile u32 sc64_update_research_cycles, sc64_update_remainder_cycles;
+volatile u32 sc64_update_mission_cycles,sc64_update_production_cycles;
+volatile u32 sc64_update_race_state_cycles,sc64_update_defenses_cycles;
+volatile u32 sc64_update_research_cycles,sc64_update_remainder_cycles;
 #ifdef SC64_T4_SCENARIO_RUNTIME
-volatile u32 sc64_t4_rescue_cycles, sc64_t4_script_cycles, sc64_t4_trap_cycles;
+volatile u32 sc64_t4_rescue_cycles,sc64_t4_script_cycles,sc64_t4_trap_cycles;
 #endif
 #ifdef SC64_T5_RUNTIME
-volatile u32 sc64_t5_rescue_cycles, sc64_t5_mine_cycles, sc64_t5_trigger_ai_cycles;
+volatile u32 sc64_t5_rescue_cycles,sc64_t5_mine_cycles,sc64_t5_trigger_ai_cycles;
 #endif
 #endif
 #include "sc64_visibility.h"
 #endif
 #ifdef SC64_DIAGNOSTIC_SETUP
-volatile u32 sc64_setup_buckets, sc64_setup_lists, sc64_setup_index, sc64_setup_arbiter;
+volatile u32 sc64_setup_buckets,sc64_setup_lists,sc64_setup_index,sc64_setup_arbiter;
 #endif
 #ifdef SC64_DIAGNOSTIC_ORDERS
-volatile u32 sc64_order_setup_cycles, sc64_order_query_cycles, sc64_order_move_cycles;
+volatile u32 sc64_order_setup_cycles,sc64_order_query_cycles,sc64_order_move_cycles;
 #define SC64_ORDER_DIAG_ACCUM(counter, start) \
     do { (counter) += gba_clock() - (start); } while (0)
 #endif
