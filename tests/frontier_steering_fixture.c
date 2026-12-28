@@ -18,9 +18,17 @@ static void compare_steps(const Unit *q, int speed)
     int mask = frontier_steer_mask(q, speed);
     int from = q->x / 16 + q->y / 16 * MAP_COLS;
     int best = -1, best_cost = 0x7fffffff;
+    if (frontier_step_clear(q, q->x, q->y, mask) != unit_step_clear(q, q->x, q->y)) {
+        fputs("stationary overlap mismatch\n", stderr);
+        exit(1);
+    }
     for (int dir = 0; dir < 8; ++dir) {
         int x = q->x + dx[dir] * speed, y = q->y + dy[dir] * speed;
         int clear = unit_step_clear(q, x, y);
+        if (frontier_step_clear(q, x, y, mask) != clear) {
+            fprintf(stderr, "intended heading mismatch at %d,%d speed %d\n", x, y, speed);
+            exit(1);
+        }
         if (mask >= 0 && (unsigned)x < WORLD_W && (unsigned)y < WORLD_H &&
             clear == !!(mask & (1 << dir))) {
             fprintf(stderr, "collision mismatch at %d,%d move origin %d,%d\n", x, y, q->x, q->y);
@@ -32,14 +40,34 @@ static void compare_steps(const Unit *q, int speed)
             best_cost = cost;
         }
     }
-    if (frontier_steer_best(q, speed, from, dx, dy) != best) {
+    if (frontier_steer_best(q, speed, from, dx, dy, mask) != best) {
         fprintf(stderr, "steer mismatch at %d,%d, speed %d, mask %d\n", q->x, q->y, speed, mask);
         exit(1);
     }
 }
 
+static void check_rank(void)
+{
+    for (int speed = 1; speed <= 2; ++speed)
+        for (int y = -8; y <= 8; ++y)
+            for (int x = -8; x <= 8; ++x)
+                for (unsigned blocked = 0; blocked < 256; ++blocked) {
+                    int best = -1, cost = 0x7fffffff;
+                    for (int i = 0; i < 8; ++i) {
+                        if (blocked & (1u << i)) continue;
+                        int d = dist2(x, y, speed * dx[i], speed * dy[i]);
+                        if (d < cost) { cost = d; best = i; }
+                    }
+                    if (frontier_rank_heading(blocked, 2*x, 2*y, speed) != best) {
+                        fprintf(stderr, "rank mismatch %d,%d speed %d mask %u\n", x, y, speed, blocked);
+                        exit(1);
+                    }
+                }
+}
+
 int main(void)
 {
+    check_rank();
     gba_init();
     path_grid_valid = 1;
     memset(path_walkable, 1, sizeof(path_walkable));
