@@ -144,6 +144,17 @@ int main(int argc, char **argv)
     /* The box covers the map and stays out of the cached HUD bands. */
     game_render();
     assert(gold_on_panel_top() == SC64_TEXT_BOX_PANEL_W);
+#ifndef SC64_TILE_RENDERER
+    const u8 *portrait = sc64_text_box_heads[race_text_box_front_row()->head];
+    for (int y = 0; y < SC64_TEXT_BOX_HEAD_HEIGHT; ++y) {
+        int py = SC64_TEXT_BOX_HEAD_Y + y;
+        assert(gfx_test_pixel(SC64_TEXT_BOX_HEAD_X - 1, py) == C_EDGE);
+        assert(gfx_test_pixel(SC64_TEXT_BOX_HEAD_X + SC64_TEXT_BOX_HEAD_WIDTH, py) == C_EDGE);
+        for (int x = 0; x < SC64_TEXT_BOX_HEAD_WIDTH; ++x)
+            assert(gfx_test_pixel(SC64_TEXT_BOX_HEAD_X + x, py) ==
+                   portrait[y * SC64_TEXT_BOX_HEAD_WIDTH + x]);
+    }
+#endif
     if (shot) gfx_dump_ppm(shot);
 
     /* A press only arms it; the world is still stopped until the release. A long
