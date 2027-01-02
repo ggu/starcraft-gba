@@ -139,16 +139,6 @@ frontier_target_grid_begin(void)
     }
 }
 
-/* The multiplier maps each one-bit word to a distinct five-bit index. */
-static inline unsigned frontier_target_bit_index(u32 bit)
-{
-    static const u8 shift[32] = {
-        0, 1, 28, 2, 29, 14, 24, 3, 30, 22, 20, 15, 25, 17, 4, 8,
-        31, 27, 13, 23, 21, 19, 16, 7, 26, 12, 18, 6, 11, 5, 10, 9,
-    };
-    return shift[(bit * 0x077cb531u) >> 27];
-}
-
 static const u32 *GBA_HOT
 frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
 {
@@ -173,6 +163,31 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
     return rect->words;
 }
 
+/* The winner of an earlier query near the same place usually wins again.
+ * Testing it first gives the scan a close bound, so most other candidates
+ * fail on one coordinate. A seed is always an actor slot, 0 to 127: entries
+ * start at zero and only a winning slot is stored. A larger value would
+ * index past the four mask words. Any slot is safe as a hint, because it
+ * counts only after passing every test of an ordinary candidate. So each
+ * slot gives the same answer and no grid change has to clear it. */
+enum { FRONTIER_TARGET_SEEDS = 64, FRONTIER_TARGET_NONE = MAX_UNITS + MAX_BUILDINGS };
+static u8 frontier_target_seeds[FRONTIER_TARGET_SEEDS];
+
+/* Units fill whole mask words, and both records keep these fields at the
+ * same offsets, so one loop body serves either kind of word. Coordinates
+ * are read as halfwords, a shorter access than a word in external RAM. */
+typedef s16 __attribute__((may_alias)) FrontierTargetCoord;
+#define FRONTIER_TARGET_COORD(row, axis) \
+    ((int)*(const FrontierTargetCoord *)(const void *)((row) + __builtin_offsetof(Unit, axis)))
+#define FRONTIER_TARGET_ALIVE(row) \
+    (*(const int *)(const void *)((row) + __builtin_offsetof(Unit, alive)))
+_Static_assert(MAX_UNITS % 32 == 0 && FRONTIER_TARGET_NONE <= 255 && FRONTIER_TARGET_WORDS == 4,
+               "Each of the four target words holds one kind of actor");
+_Static_assert(__builtin_offsetof(Unit, x) == __builtin_offsetof(Building, x) &&
+               __builtin_offsetof(Unit, y) == __builtin_offsetof(Building, y) &&
+               __builtin_offsetof(Unit, alive) == __builtin_offsetof(Building, alive),
+               "Target scans read units and buildings alike");
+
 static int GBA_HOT __attribute__((noinline))
 frontier_target_grid_find(int x, int y, int owner, int radius)
 {
@@ -180,34 +195,62 @@ frontier_target_grid_find(int x, int y, int owner, int radius)
     int max_x = limit(x + radius - 1, 0, WORLD_W - 1) >> 5;
     int min_y = limit(y - radius + 1, 0, WORLD_H - 1) >> 5;
     int max_y = limit(y + radius - 1, 0, WORLD_H - 1) >> 5;
-    int best = -1, best_distance = radius * radius;
     const u32 *rectangle = frontier_target_rect(owner, min_x, max_x, min_y, max_y);
-    /* Visit bits in slot order to retain the original distance tie rule. */
-    for (unsigned word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
-        u32 candidates = rectangle[word];
-        while (candidates) {
-            u32 bit = candidates & (0u - candidates);
-            candidates ^= bit;
-            int slot = (int)(word * 32 + frontier_target_bit_index(bit));
-            int dx, dy;
-            if (slot < MAX_UNITS) {
-                if (!u[slot].alive) continue;
-                dx = u[slot].x - x;
-                dy = u[slot].y - y;
-            } else {
-                int i = slot - MAX_UNITS;
-                if (!b[i].alive) continue;
-                dx = b[i].x - x;
-                dy = b[i].y - y;
-            }
-            if (FAST_ABS(dx) >= radius || FAST_ABS(dy) >= radius) continue;
-            int d = dx * dx + dy * dy;
-            if (d < best_distance && (owner != SIDE || sc64_auto_target_visible(slot, owner))) {
-                if (d == 0) return slot;
-                best_distance = d;
-                best = slot;
-            }
+    u32 words[FRONTIER_TARGET_WORDS];
+    u32 w0 = rectangle[0], w1 = rectangle[1], w2 = rectangle[2], w3 = rectangle[3];
+    if (!(w0 | w1 | w2 | w3)) return -1;
+    words[0] = w0; words[1] = w1; words[2] = w2; words[3] = w3;
+
+    /* The bound is inclusive. A candidate at the bound wins only with a
+     * lower slot, which keeps the original tie rule after a seed. */
+    int best = FRONTIER_TARGET_NONE, bound = radius * radius - 1;
+    u8 *seed = &frontier_target_seeds[((x >> 5) + (y >> 5) * 5 + owner * 19) & (FRONTIER_TARGET_SEEDS - 1)];
+    int hint = *seed;
+    if (words[hint >> 5] >> (hint & 31) & 1u) {
+        const u8 *row = hint < MAX_UNITS ? (const u8 *)&u[hint] : (const u8 *)&b[hint - MAX_UNITS];
+        int dx = FRONTIER_TARGET_COORD(row, x) - x, dy = FRONTIER_TARGET_COORD(row, y) - y;
+        int d = dx * dx + dy * dy;
+        if (d <= bound && FRONTIER_TARGET_ALIVE(row) &&
+            (owner != SIDE || sc64_auto_target_visible(hint, owner))) {
+            best = hint;
+            bound = d;
         }
     }
+    for (int word = 0; word < FRONTIER_TARGET_WORDS; ++word) {
+        u32 candidates = words[word];
+        if (!candidates) continue;
+        int units = word < MAX_UNITS / 32;
+        const u8 *row = units ? (const u8 *)&u[word * 32] : (const u8 *)b;
+        unsigned stride = units ? sizeof(Unit) : sizeof(Building);
+        do {
+            /* Step the row to the lowest candidate left in this word. The
+             * barrier keeps each scaled stride in the add's own shift, where
+             * it is free, so the coordinates stay in registers. */
+            __asm__("" : "+r"(stride));
+            if (!(candidates & 0xffffu)) { candidates >>= 16; row += stride << 4; }
+            if (!(candidates & 0xffu)) { candidates >>= 8; row += stride << 3; }
+            if (!(candidates & 0xfu)) { candidates >>= 4; row += stride << 2; }
+            if (!(candidates & 3u)) { candidates >>= 2; row += stride << 1; }
+            if (!(candidates & 1u)) { candidates >>= 1; row += stride; }
+            candidates &= ~1u;
+            /* Either axis alone can rule a candidate out. */
+            int dx = FRONTIER_TARGET_COORD(row, x) - x;
+            int d = dx * dx;
+            if (d > bound) continue;
+            int dy = FRONTIER_TARGET_COORD(row, y) - y;
+            d += dy * dy;
+            if (d > bound) continue;
+            int slot = units ? (int)((const Unit *)(const void *)row - u)
+                             : MAX_UNITS + (int)((const Building *)(const void *)row - b);
+            if ((d == bound && slot >= best) || !FRONTIER_TARGET_ALIVE(row) ||
+                (owner == SIDE && !sc64_auto_target_visible(slot, owner))) continue;
+            best = slot;
+            bound = d;
+        } while (candidates);
+    }
+    if (best == FRONTIER_TARGET_NONE) return -1;
+    *seed = (u8)best;
     return best;
 }
+#undef FRONTIER_TARGET_COORD
+#undef FRONTIER_TARGET_ALIVE

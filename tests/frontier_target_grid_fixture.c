@@ -124,11 +124,75 @@ static void check_snapshot_reuse(void)
     assert(nearest_enemy(65, 48, ENEMY, 16) == MAX_UNITS);
 }
 
+/* A seed may name any slot: the winner, a tie in a higher or lower slot, a
+ * dead, hidden, friendly or distant actor. Each must give the scalar answer,
+ * which SC_FRONTIER_TARGET_VERIFY checks inside every query. Actors crowd a
+ * few coordinates so that exact ties are common. */
+static void check_every_seed(void)
+{
+    static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
+    unsigned found = 0, tied = 0, hidden = 0;
+    memset(u, 0, sizeof u);
+    memset(b, 0, sizeof b);
+    skirmish_bots = 3;
+    for (unsigned fixture = 0; fixture < 64; ++fixture) {
+        int left = (fixture & 1u) ? WORLD_W - 176 : 0, top = (fixture & 2u) ? WORLD_H - 176 : 0;
+        int step = 1 + (int)(fixture >> 2 & 3u) * 3;
+        frontier_cpu_team = fixture >> 4 & 1u;
+        for (int i = 0; i < MAX_UNITS + MAX_BUILDINGS; ++i) {
+            int x = left + 80 + ((int)(random_value() % 15) - 7) * step;
+            int y = top + 80 + ((int)(random_value() % 15) - 7) * step;
+            int owner = players[random_value() % 4], alive = random_value() % 8 != 0;
+            if (i < MAX_UNITS) {
+                u[i].x = x; u[i].y = y; u[i].owner = owner; u[i].alive = alive;
+            } else {
+                Building *q = &b[i - MAX_UNITS];
+                q->x = x; q->y = y; q->owner = owner; q->alive = alive;
+            }
+        }
+        for (int i = 0; i < MAP_CELLS; ++i)
+            SC64_GRID_SET(visible, i, (fixture & 32u) ? random_value() & 1u : 1u);
+        prepare_lists();
+        assert(frontier_target_grid_active);
+        /* Deaths during the actor loop leave their bits in the grid. */
+        for (int i = 0; i < 6; ++i) u[random_value() % MAX_UNITS].alive = 0;
+        for (int query = 0; query < 16; ++query) {
+            int x = left + 80 + ((int)(random_value() % 15) - 7) * step;
+            int y = top + 80 + ((int)(random_value() % 15) - 7) * step;
+            int owner = players[query & 3], radius = 1 + random_value() % 128;
+            int answer = -2;
+            for (int seed = 0; seed < MAX_UNITS + MAX_BUILDINGS; ++seed) {
+                memset(frontier_target_seeds, seed, sizeof frontier_target_seeds);
+                int result = nearest_enemy(x, y, owner, radius);
+                assert(answer == -2 || result == answer);
+                answer = result;
+            }
+            if (answer < 0) continue;
+            ++found;
+            int ax = answer < MAX_UNITS ? u[answer].x : b[answer - MAX_UNITS].x;
+            int ay = answer < MAX_UNITS ? u[answer].y : b[answer - MAX_UNITS].y;
+            for (int i = answer + 1; i < MAX_UNITS + MAX_BUILDINGS; ++i) {
+                int ox = i < MAX_UNITS ? u[i].x : b[i - MAX_UNITS].x;
+                int oy = i < MAX_UNITS ? u[i].y : b[i - MAX_UNITS].y;
+                int other = i < MAX_UNITS ? u[i].owner : b[i - MAX_UNITS].owner;
+                if (!(i < MAX_UNITS ? u[i].alive : b[i - MAX_UNITS].alive) || !owners_hostile(owner, other) ||
+                    dist2(x, y, ox, oy) != dist2(x, y, ax, ay)) continue;
+                ++tied;
+                hidden += owner == SIDE && !sc64_auto_target_visible(i, owner);
+            }
+        }
+    }
+    printf("Frontier target seeds: %u winners, %u higher-slot ties (%u hidden), each with all 128 seeds\n",
+           found, tied, hidden);
+    assert(found > 400 && tied > 200 && hidden > 10);
+}
+
 int main(void)
 {
     static const int players[] = {SIDE, ENEMY, RESCUABLE, 4};
     check_ties_and_edges();
     check_snapshot_reuse();
+    check_every_seed();
     for (unsigned fixture = 0; fixture < 256; ++fixture) {
         frontier_cpu_team = fixture & 1u;
         for (int i = 0; i < MAX_UNITS; ++i) {
