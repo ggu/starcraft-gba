@@ -45,4 +45,5 @@ remains open.
 
 [Free-for-all replay](audits/2026-12-04-frontier-stone-gardens-ffa.md) ·
 [Sight masks](audits/2026-12-04-frontier-sight-masks.md) ·
+[Target seeds](audits/2027-01-02-frontier-target-seeds.md) ·
 [Warm resume measurements](audits/2026-12-04-ram-fills-and-warm-resume.md)
