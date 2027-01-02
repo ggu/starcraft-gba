@@ -674,10 +674,6 @@ GBA_HOT
 sc64_contact_blocked_mask_uncached(const Unit *q, int speed)
 {
     unsigned mask;
-#ifndef SC64_CONTACT_MASK_TABLE
-    unsigned pending;
-    int k;
-#endif
     int mover_radius, mover_flying, mover_slot = (int)(q - u), p6;
     int minx, maxx, miny, maxy, row, col, reach;
 #if defined(SC64_CONTACT_COINCIDENT_PROBE) && (defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE))
@@ -715,9 +711,6 @@ sc64_contact_blocked_mask_uncached(const Unit *q, int speed)
                 const Unit *c = &u[i];
                 u8 cc;
                 int radius, ox, oy, limit_axis;
-#ifndef SC64_CONTACT_MASK_TABLE
-                int od2;
-#endif
                 if (i == mover_slot) continue;
 #if defined(SC64_CONTACT_COINCIDENT_PROBE) && (defined(SC64_LATE_TERRAN_STORAGE) || defined(SC64_ZP_CAMPAIGN_STORAGE))
                 /* Every nonzero steering offset is farther from an actor
@@ -778,17 +771,24 @@ sc64_contact_blocked_mask_uncached(const Unit *q, int speed)
 #ifdef SC64_CONTACT_MASK_TABLE
                 mask = sc64_contact_mask_apply_geometry(mask, radius, speed, ox, oy);
 #else
-                od2 = ox * ox + oy * oy;
-                pending = ~mask & 0xffu;
-                for (k = 0; pending; ++k, pending >>= 1) {
-                    int dx, dy, d2;
-                    if (!(pending & 1u)) continue;
-                    dx = ox - sc64_contact_dx[k] * speed;
-                    dy = oy - sc64_contact_dy[k] * speed;
-                    if (dx <= -radius || dx >= radius || dy <= -radius || dy >= radius) continue;
-                    d2 = dx * dx + dy * dy;
-                    if (d2 < radius * radius && d2 <= od2) mask |= 1u << k;
-                }
+                /* For step v and offset o, the new squared distance is
+                 * |o|^2 + |v|^2 - 2 o.v. Require both strict overlap and
+                 * no increase in distance. Diagonals add a second speed^2.
+                 * The axis filter bounds each offset by radius + speed
+                 * (radius <= 30, stock speed <= 14). */
+                int excess = ox * ox + oy * oy - radius * radius + 1;
+                int step2 = speed * speed;
+                int axis = step2 + (excess > 0 ? excess : 0);
+                int diagonal = axis + step2;
+                int x = 2 * speed * ox, y = 2 * speed * oy;
+                if (x      >= axis)     mask |= 0x01u;
+                if (x + y  >= diagonal) mask |= 0x02u;
+                if (y      >= axis)     mask |= 0x04u;
+                if (y - x  >= diagonal) mask |= 0x08u;
+                if (-x     >= axis)     mask |= 0x10u;
+                if (-x - y >= diagonal) mask |= 0x20u;
+                if (-y     >= axis)     mask |= 0x40u;
+                if (x - y  >= diagonal) mask |= 0x80u;
 #endif
                 if (mask == 0xffu) return mask;
             }
