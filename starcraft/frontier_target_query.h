@@ -165,9 +165,11 @@ frontier_target_rect(int owner, int min_x, int max_x, int min_y, int max_y)
 
 /* The winner of an earlier query near the same place usually wins again.
  * Testing it first gives the scan a close bound, so most other candidates
- * fail on one coordinate. A seed is only a hint. It counts only after passing
- * every test of an ordinary candidate, so any value gives the same answer
- * and no grid change has to clear it. */
+ * fail on one coordinate. A seed is always an actor slot, 0 to 127: entries
+ * start at zero and only a winning slot is stored. A larger value would
+ * index past the four mask words. Any slot is safe as a hint, because it
+ * counts only after passing every test of an ordinary candidate. So each
+ * slot gives the same answer and no grid change has to clear it. */
 enum { FRONTIER_TARGET_SEEDS = 64, FRONTIER_TARGET_NONE = MAX_UNITS + MAX_BUILDINGS };
 static u8 frontier_target_seeds[FRONTIER_TARGET_SEEDS];
 

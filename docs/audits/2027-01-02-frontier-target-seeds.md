@@ -16,8 +16,10 @@ changes.
   bound. In the melee it holds for 38 of the 39 queries per update that find
   a target.
 - A seed must be in the current candidate mask and pass the same range, life
-  and visibility tests as any other candidate. Any stored value therefore
-  gives the same answer. Grid changes, loads and resets do not clear seeds,
+  and visibility tests as any other candidate. Any actor slot, 0 to 127,
+  therefore gives the same answer. Entries start at zero and only winning
+  slots are stored. The scan does not check for larger values, which would
+  index past the mask. Grid changes, loads and resets do not clear seeds,
   and saves do not hold them.
 - The bound is inclusive and a tie needs a lower slot, so the lowest slot
   still wins equal distances.
@@ -65,7 +67,7 @@ EWRAM grows by 64 bytes. ROM text shrinks by 32 bytes. The lowest stack
 pointer in each window is unchanged.
 
 `test-frontier-target-grid` now repeats 1,024 crowded queries with each of
-the 128 possible seeds and compares every answer with the original scan.
+the 128 valid seeds and compares every answer with the original scan.
 
 ## Limits
 
