@@ -10,6 +10,17 @@ typedef struct {
     u8 lo[FRONTIER_SEPARATOR_MAX_RUNS], hi[FRONTIER_SEPARATOR_MAX_RUNS];
 } FrontierSeparator;
 static FrontierSeparator frontier_separators[2];
+/* Open tiles in a row along a portal column, counted from the cut toward
+ * lower (index 1) or higher (index 0) rows of the axis's frame; 0xff marks
+ * an unknown count. Filled on first use and reset when a cut is prepared,
+ * which every walk-grid change forces. */
+static u8 frontier_separator_runs[2][2][MAP_COLS];
+/* Leg answers for the current cuts, direct mapped. Each entry holds the
+ * key (axis, tile, portal) in bits 0-18, the answer in bit 19 and the cut
+ * epoch above. The epoch advances when a cut is prepared. */
+enum { FRONTIER_SEPARATOR_LEGS = 64 };
+static u32 frontier_separator_legs[FRONTIER_SEPARATOR_LEGS];
+static u16 frontier_separator_epoch;
 
 static inline int frontier_separator_open(int col, int row, int transpose)
 {
@@ -32,6 +43,11 @@ static int frontier_separator_same_cut(int row, int transpose)
 
 static void frontier_separator_prepare(FrontierSeparator *cut, int transpose)
 {
+    memset(frontier_separator_runs[transpose], 0xff, sizeof frontier_separator_runs[transpose]);
+    if (++frontier_separator_epoch == 1u << 12) {
+        memset(frontier_separator_legs, 0, sizeof frontier_separator_legs);
+        frontier_separator_epoch = 1;
+    }
     unsigned count = 0;
     unsigned width = 0;
     cut->valid = 1;
@@ -61,10 +77,26 @@ static void frontier_separator_prepare(FrontierSeparator *cut, int transpose)
     cut->below = (u8)below;
 }
 
+/* Walk from the cut toward row along the portal column while the next
+ * tile is open; stop at the row. The open run is counted once per portal
+ * and direction. */
+static int frontier_separator_first_clear(int transpose, int portal, int row, int step)
+{
+    u8 *run = &frontier_separator_runs[transpose][step > 0][portal];
+    if (*run == 0xff) {
+        int r = FRONTIER_SEPARATOR_ROW;
+        while ((unsigned)(r - step) < MAP_ROWS && frontier_separator_open(portal, r - step, transpose))
+            r -= step;
+        *run = (u8)(step * (FRONTIER_SEPARATOR_ROW - r));
+    }
+    int distance = step * (FRONTIER_SEPARATOR_ROW - row);
+    return FRONTIER_SEPARATOR_ROW - step * (*run < distance ? *run : distance);
+}
+
 /* A concrete monotone vertical-horizontal-vertical path to the crossing
  * cell. Probe the first four rows and the near lip of the band. */
-static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
-                                  int col, int row, int portal)
+static int frontier_separator_leg_walk(const FrontierSeparator *cut, int transpose,
+                                       int col, int row, int portal)
 {
     int step = row < FRONTIER_SEPARATOR_ROW ? 1 : -1;
     int lip = step > 0 ? cut->above : cut->below;
@@ -72,10 +104,7 @@ static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
     int turn = row;
     /* Stop just past the first obstacle encountered from the separator.
      * A turn any earlier along the leg would run into that obstacle. */
-    int first_clear = FRONTIER_SEPARATOR_ROW;
-    while (first_clear != row &&
-           frontier_separator_open(portal, first_clear - step, transpose))
-        first_clear -= step;
+    int first_clear = frontier_separator_first_clear(transpose, portal, row, step);
     for (int i = 0; ; ++i) {
         if (step * (turn - first_clear) >= 0) {
             int x = col, dx = col < portal ? 1 : -1;
@@ -96,6 +125,19 @@ static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
             if (!frontier_separator_open(col, turn, transpose)) return 0;
         }
     }
+}
+
+/* A leg depends only on the grid, its cut and its arguments. */
+static int frontier_separator_leg(const FrontierSeparator *cut, int transpose,
+                                  int col, int row, int portal)
+{
+    u32 key = (u32)transpose | (u32)col << 1 | (u32)row << 7 | (u32)portal << 13;
+    u32 *entry = &frontier_separator_legs[(key * 0x9e3779b1u) >> 26];
+    u32 tag = key | (u32)frontier_separator_epoch << 20;
+    if ((*entry & ~(1u << 19)) == tag) return (int)(*entry >> 19) & 1;
+    int clear = frontier_separator_leg_walk(cut, transpose, col, row, portal);
+    *entry = tag | (u32)clear << 19;
+    return clear;
 }
 
 static int __attribute__((noinline))
