@@ -14,7 +14,7 @@
  * build time is represented by the race rule and scaled to 30 Hz by the
  * existing building tick.
  *
- * The normal race_tick_buildings() path owns the 375-tick construction.
+ * The shared construction clock includes the eight-tick activation delay.
  * Spore Colony has the same 300 source-frame morph time, 50-mineral cost and
  * 400 HP, but requires a completed Evolution Chamber. Its existing authored
  * combat rule is air-only, 15 damage, 112 range and 19 tick cooldown. Detection is supplied separately by profiles that support it. The colony remains a Creep Colony (raw 143, 400 max HP) during
@@ -36,8 +36,10 @@
 #define SC64_Z7_SPORE_RAW 144
 #define SC64_Z7_CREEP_HP 400
 #define SC64_Z7_SPORE_HP 400
-#define SC64_Z7_SUNKEN_MORPH_TICKS ((300 * 5 + 3) / 4)
-#define SC64_Z7_SPORE_MORPH_TICKS ((300 * 5 + 3) / 4)
+/* Both targets keep the Creep Colony identity until the post hook.
+ * A HOME load accepts the same range as the live clock. */
+#define SC64_Z7_SUNKEN_MORPH_TICKS building_build_time(B_CREEP_COLONY)
+#define SC64_Z7_SPORE_MORPH_TICKS building_build_time(B_CREEP_COLONY)
 
 static int race_colony_has_evolution_chamber(void)
 {
@@ -68,6 +70,10 @@ static int race_colony_morph_state_valid_for(const Building *q, int owner, int s
     else if (morph==SC64_Z7_SPORE_MORPH_FLAG)
         target_ticks=SC64_Z7_SPORE_MORPH_TICKS;
     else return 0;
+#ifdef SC64_CONSTRUCTION_HP
+    if (q->flags & SC64_CHP1_SITE)
+        target_ticks=sc64_construction_updates_for(B_CREEP_COLONY,1);
+#endif
     /* Candidate validation must work from HOME before a runtime/map is bound,
        so this helper validates only the serialized row itself. */
     if (!q->alive || q->owner != owner ||

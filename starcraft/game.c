@@ -1011,6 +1011,7 @@ static inline int sc64_minimap_pixel(unsigned pixel,int tiles) {
 #ifdef SC64_RACES
 #include "race_rules.h"
 #include "sc64_skirmish_menu.h"
+#include "sc64_construction_time.h"
 #include "sc64_stock_motion.h"
 #include "sc64_stock_combat.h"
 #ifdef SC64_EGG_RUNTIME
@@ -3109,7 +3110,7 @@ static int
 building_build_time(int type)
 {
 #ifdef SC64_RACES
-    return (sc64_race_building_rules[type].build_frames*5+3)/4;
+    return sc64_construction_updates(type);
 #endif
     if (type == B_DEPOT || type == B_REFINERY)
 	return 750;
@@ -3117,6 +3118,17 @@ building_build_time(int type)
 	return 1500;
     return 1800;
 }
+
+#ifdef SC64_RACES
+static inline int building_construction_time(const Building *site)
+{
+#ifdef SC64_CONSTRUCTION_HP
+    return sc64_construction_updates_for(site->type, site->flags & SC64_CHP1_SITE);
+#else
+    return building_build_time(site->type);
+#endif
+}
+#endif
 
 static int
 building_cost(int type)
@@ -12275,7 +12287,7 @@ draw_building_overlay(Building *q)
     }
 #endif
     if (q->under_construction) {
-        int duration=building_build_time(q->type);
+        int duration=building_construction_time(q);
         int progress=q->build_progress;
         int race=sc64_race_building_rules[q->type].race;
 #ifdef SC64_CONSTRUCTION_SOURCE_ART

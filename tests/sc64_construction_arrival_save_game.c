@@ -186,6 +186,35 @@ static void run_race(int race)
         assert(u[worker].alive && u[worker].order == ORDER_IDLE);
     else
         assert(!u[worker].alive);
+#ifdef SC64_CONSTRUCTION_HP
+    /* The release clock belongs to the paid site, not the player or
+     * worker. A new save may contain both old and new foundations. */
+    if (race == R_TER) {
+        Building *site = &b[building];
+        assert(building_construction_time(site) == 753);
+        site->build_progress = 401;
+        site->hp = 273; /* CHP1 Depot at 401, minus 17 damage. */
+        assert(race_save_game());
+        fixture_capture_save(&good);
+        assert(good.state[SC64_CONSTRUCTION_SAVE_MARKER_INDEX] == SC64_CONSTRUCTION_SAVE_MARKER);
+        good.state[SC64_CONSTRUCTION_SAVE_MARKER_INDEX] = SC64_CONSTRUCTION_SAVE_CHP1;
+        write_candidate_record(&good);
+        assert(race_load_game() && site->hp == 273 && site->build_progress == 401);
+        assert(building_construction_time(site) == 750);
+        int fresh = spawn_build(SIDE, B_DEPOT, x + 80, y, 1);
+        assert(fresh >= 0 && building_construction_time(&b[fresh]) == 753);
+        assert(race_save_game() && race_load_game());
+        assert(building_construction_time(site) == 750 &&
+               building_construction_time(&b[fresh]) == 753);
+        for (int p = 401; p < 750; ++p) {
+            assert(site->under_construction && site->build_progress == p);
+            assert(site->hp == 50 + 450 * p / 750 - 17);
+            race_construction_worker_tick(worker);
+        }
+        assert(!site->under_construction && site->hp == 483);
+        assert(!(site->flags & SC64_CHP1_SITE) && u[worker].order == ORDER_IDLE);
+    }
+#endif
     printf("construction intent save/load/validation/commit race=%d building=%d\n",
            race, building);
 }

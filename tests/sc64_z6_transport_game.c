@@ -92,9 +92,16 @@ static void select_unit_normal(int slot)
 
 static void open_command_row(unsigned row)
 {
+    int count = field_menu_count(), start = 0;
+    assert(count > 0 && row < (unsigned)count);
+#ifdef SC_FIELD_FEEDBACK
+    /* B opens on the last command when it exists for this selection. */
+    if (menu_last < count) start = menu_last;
+#endif
     z6_transport_press(KEY_B);
-    assert(menu_open && menu_cursor == 0);
-    for (unsigned i = 0; i < row; ++i) z6_transport_press(KEY_DOWN);
+    assert(menu_open && menu_cursor == start);
+    int steps = ((int)row + count - start) % count;
+    for (int i = 0; i < steps; ++i) z6_transport_press(KEY_DOWN);
     assert(menu_cursor == (int)row);
 }
 
@@ -122,7 +129,7 @@ static void morph_starting_hatchery_to_lair(void)
        of unrelated campaign ticks in this isolated technology fixture. */
     const Sc64RaceBuildingRule *rule = sc64_race_building_rule(B_LAIR);
     assert(rule && rule->build_frames > 1);
-    b[hatchery].build_progress = (rule->build_frames * 5 + 3) / 4 - 1;
+    b[hatchery].build_progress = building_build_time(B_LAIR) - 1;
     race_tick_buildings();
     assert(!b[hatchery].under_construction && b[hatchery].raw_type == 132);
     assert(race_z6_transport_research_selected());
